@@ -98,3 +98,7 @@ export interface CatalogosGarantiasDTO {
   readonly tipos_evento: readonly string[];
   readonly transiciones: readonly TransicionGarantiaDTO[];
 }
+
+export interface UsuarioActualDTO {
+  readonly permisos: readonly string[];
+}

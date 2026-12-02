@@ -1,59 +1,57 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
+import { describe, expect, it } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
+import {
+  FakeGarantiasPort,
+  makeFakePaginaGarantias,
+} from "../../../application/__tests__/fakeGarantiasPort";
+import { GarantiasProvider } from "../../context/GarantiasProvider";
 import { useBandejaGarantias } from "../useGarantias";
 
-const mocks = vi.hoisted(() => ({
-  listar: vi.fn(),
-}));
-
-vi.mock("../../composition/crearGarantiasPort", () => ({
-  crearGarantiasPort: () => ({
-    listar: mocks.listar,
-  }),
-}));
-
 describe("useBandejaGarantias - actualización", () => {
-  beforeEach(() => {
-    mocks.listar.mockReset();
-    mocks.listar.mockResolvedValue({
+  it("vuelve a consultar al cambiar la revisión", async () => {
+    const port = new FakeGarantiasPort();
+    port.listarResponse = makeFakePaginaGarantias({
       items: [],
       has_more: false,
-      next_cursor: null,
+      next_cursor: "",
     });
-  });
-
-  it("vuelve a consultar al cambiar la revisión", async () => {
     const filtros = { estado: "en_proceso" };
+
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <GarantiasProvider port={port}>{children}</GarantiasProvider>
+    );
 
     const { rerender } = renderHook(
       ({ revision }) =>
         useBandejaGarantias(filtros, "cursor-prueba", revision),
       {
         initialProps: { revision: 0 },
+        wrapper,
       },
     );
 
     await waitFor(() => {
-      expect(mocks.listar).toHaveBeenCalledTimes(1);
+      expect(port.listarCalls).toHaveLength(1);
     });
 
-    const primera = mocks.listar.mock.calls[0];
+    const primera = port.listarCalls[0];
 
     rerender({ revision: 1 });
 
     await waitFor(() => {
-      expect(mocks.listar).toHaveBeenCalledTimes(2);
+      expect(port.listarCalls).toHaveLength(2);
     });
 
-    const segunda = mocks.listar.mock.calls[1];
+    const segunda = port.listarCalls[1];
 
-    expect(segunda[0]).toEqual(primera[0]);
-    expect(segunda[1]).toEqual(primera[1]);
-    expect(segunda[1]).toEqual({
+    expect(segunda.filtros).toEqual(primera.filtros);
+    expect(segunda.pagina).toEqual(primera.pagina);
+    expect(segunda.pagina).toEqual({
       limit: 20,
       cursor: "cursor-prueba",
     });
 
-    expect(primera[2].aborted).toBe(true);
+    expect(primera.signal?.aborted).toBe(true);
   });
 });

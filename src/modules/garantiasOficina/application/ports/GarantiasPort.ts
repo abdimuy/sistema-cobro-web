@@ -54,6 +54,8 @@ export interface GarantiasPort {
 
   obtenerCatalogos(signal?: AbortSignal): Promise<CatalogosGarantias>;
 
+  obtenerPermisos(signal?: AbortSignal): Promise<readonly string[]>;
+
   listar(
     filtros: FiltrosGarantias,
     pagina: PaginaSolicitada,

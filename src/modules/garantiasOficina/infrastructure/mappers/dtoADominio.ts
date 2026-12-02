@@ -282,3 +282,28 @@ export function mapCatalogosGarantias(raw: unknown): CatalogosGarantias {
     ),
   };
 }
+
+/**
+ * Convierte la respuesta de `GET /v2/me` en la lista de permisos efectivos.
+ * Lanza `DomainError("garantias_respuesta_invalida", "La respuesta de permisos no es válida")`
+ * si la estructura o alguno de sus códigos no es una cadena válida.
+ */
+export function mapPermisosUsuario(raw: unknown): readonly string[] {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new DomainError(
+      "garantias_respuesta_invalida",
+      "La respuesta de permisos no es válida",
+    );
+  }
+  const permisos = (raw as Obj).permisos;
+  if (
+    !Array.isArray(permisos) ||
+    !permisos.every((p) => typeof p === "string")
+  ) {
+    throw new DomainError(
+      "garantias_respuesta_invalida",
+      "La respuesta de permisos no es válida",
+    );
+  }
+  return permisos;
+}

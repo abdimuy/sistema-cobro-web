@@ -1,34 +1,29 @@
+import type { ReactNode } from "react";
 import { AxiosError, type AxiosResponse } from "axios";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
+import { FakeGarantiasPort } from "../../../application/__tests__/fakeGarantiasPort";
+import { DomainError } from "../../../domain/errors";
+import { GarantiasProvider } from "../../context/GarantiasProvider";
 import { usePermisosGarantias } from "../usePermisosGarantias";
 
-const mocks = vi.hoisted(() => ({
-  get: vi.fn(),
-}));
-
-vi.mock("../../../infrastructure/http/apiClient", () => ({
-  apiClient: {
-    get: mocks.get,
-  },
-}));
+function wrapperDe(port: FakeGarantiasPort) {
+  return ({ children }: { children: ReactNode }) => (
+    <GarantiasProvider port={port}>{children}</GarantiasProvider>
+  );
+}
 
 describe("usePermisosGarantias", () => {
-  beforeEach(() => {
-    mocks.get.mockReset();
-  });
+  it("consulta /me a través del puerto y carga los permisos efectivos", async () => {
+    const port = new FakeGarantiasPort();
+    port.obtenerPermisosResponse = [
+      "garantias:leer",
+      "garantias:actualizar",
+    ];
 
-  it("consulta /me y carga los permisos efectivos", async () => {
-    mocks.get.mockResolvedValue({
-      data: {
-        permisos: [
-          "garantias:leer",
-          "garantias:actualizar",
-        ],
-      },
+    const { result } = renderHook(() => usePermisosGarantias(), {
+      wrapper: wrapperDe(port),
     });
-
-    const { result } = renderHook(() => usePermisosGarantias());
 
     await waitFor(() => {
       expect(result.current.cargando).toBe(false);
@@ -39,20 +34,16 @@ describe("usePermisosGarantias", () => {
       "garantias:actualizar",
     ]);
     expect(result.current.error).toBeNull();
-    expect(mocks.get).toHaveBeenCalledWith(
-      "/me",
-      expect.objectContaining({
-        signal: expect.any(AbortSignal),
-      }),
-    );
+    expect(port.obtenerPermisosCalls[0].signal).toBeInstanceOf(AbortSignal);
   });
 
   it("acepta una sesión sin permisos", async () => {
-    mocks.get.mockResolvedValue({
-      data: { permisos: [] },
-    });
+    const port = new FakeGarantiasPort();
+    port.obtenerPermisosResponse = [];
 
-    const { result } = renderHook(() => usePermisosGarantias());
+    const { result } = renderHook(() => usePermisosGarantias(), {
+      wrapper: wrapperDe(port),
+    });
 
     await waitFor(() => {
       expect(result.current.cargando).toBe(false);
@@ -62,12 +53,16 @@ describe("usePermisosGarantias", () => {
     expect(result.current.error).toBeNull();
   });
 
-  it("rechaza una respuesta con permisos inválidos", async () => {
-    mocks.get.mockResolvedValue({
-      data: { permisos: ["garantias:leer", 123] },
-    });
+  it("propaga el rechazo si la respuesta de permisos es inválida", async () => {
+    const port = new FakeGarantiasPort();
+    port.throwOnNext.obtenerPermisos = new DomainError(
+      "garantias_respuesta_invalida",
+      "La respuesta de permisos no es válida",
+    );
 
-    const { result } = renderHook(() => usePermisosGarantias());
+    const { result } = renderHook(() => usePermisosGarantias(), {
+      wrapper: wrapperDe(port),
+    });
 
     await waitFor(() => {
       expect(result.current.error).toBe(
@@ -79,9 +74,12 @@ describe("usePermisosGarantias", () => {
   });
 
   it("no concede permisos si el servidor falla", async () => {
-    mocks.get.mockRejectedValue(new Error("HTTP 401"));
+    const port = new FakeGarantiasPort();
+    port.throwOnNext.obtenerPermisos = new Error("HTTP 401");
 
-    const { result } = renderHook(() => usePermisosGarantias());
+    const { result } = renderHook(() => usePermisosGarantias(), {
+      wrapper: wrapperDe(port),
+    });
 
     await waitFor(() => {
       expect(result.current.cargando).toBe(false);
@@ -92,11 +90,14 @@ describe("usePermisosGarantias", () => {
   });
 
   it("traduce a español un AxiosError 403 al consultar permisos", async () => {
+    const port = new FakeGarantiasPort();
     const err403 = new AxiosError("Request failed with status code 403");
     err403.response = { status: 403, data: {} } as AxiosResponse;
-    mocks.get.mockRejectedValue(err403);
+    port.throwOnNext.obtenerPermisos = err403;
 
-    const { result } = renderHook(() => usePermisosGarantias());
+    const { result } = renderHook(() => usePermisosGarantias(), {
+      wrapper: wrapperDe(port),
+    });
 
     await waitFor(() => {
       expect(result.current.cargando).toBe(false);
@@ -109,20 +110,18 @@ describe("usePermisosGarantias", () => {
   });
 
   it("cancela la solicitud al desmontar el componente", () => {
-    mocks.get.mockImplementation(
-      () => new Promise(() => {}),
-    );
+    const port = new FakeGarantiasPort();
+    port.obtenerPermisosResponse = () => new Promise(() => {});
 
-    const { unmount } = renderHook(() => usePermisosGarantias());
+    const { unmount } = renderHook(() => usePermisosGarantias(), {
+      wrapper: wrapperDe(port),
+    });
 
-    const opciones = mocks.get.mock.calls[0][1] as {
-      signal: AbortSignal;
-    };
-
-    expect(opciones.signal.aborted).toBe(false);
+    const signal = port.obtenerPermisosCalls[0].signal as AbortSignal;
+    expect(signal.aborted).toBe(false);
 
     unmount();
 
-    expect(opciones.signal.aborted).toBe(true);
+    expect(signal.aborted).toBe(true);
   });
 });

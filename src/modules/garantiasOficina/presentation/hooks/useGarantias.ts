@@ -1,18 +1,22 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import {
+  listarGarantias,
+  obtenerDetalleGarantia,
+} from "../../application/usecases/consultas";
 import type {
   DetalleGarantia,
   FiltrosGarantias,
   PaginaGarantias,
 } from "../../domain/garantia";
-import { crearGarantiasPort } from "../composition/crearGarantiasPort";
 import { mensajeErrorGarantias } from "../../infrastructure/mappers/errorMapper";
+import { useGarantiasPort } from "../context/useGarantiasPort";
 
 export function useBandejaGarantias(
   filtros: FiltrosGarantias,
   cursor?: string,
   revision = 0,
 ) {
-  const port = useMemo(() => crearGarantiasPort(), []);
+  const port = useGarantiasPort();
   const [pagina, setPagina] = useState<PaginaGarantias | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -27,7 +31,8 @@ export function useBandejaGarantias(
     setError(null);
     setPagina(null);
 
-    void port.listar(
+    void listarGarantias(
+      port,
       { estado, origen, cliente_id, etapa, ubicacion, desde, hasta },
       { limit: 20, cursor },
       controller.signal,
@@ -46,7 +51,7 @@ export function useBandejaGarantias(
 }
 
 export function useDetalleGarantia(id: string | null, revision = 0) {
-  const port = useMemo(() => crearGarantiasPort(), []);
+  const port = useGarantiasPort();
   const [detalle, setDetalle] = useState<DetalleGarantia | null>(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -64,7 +69,7 @@ export function useDetalleGarantia(id: string | null, revision = 0) {
     setError(null);
     setCargando(true);
 
-    void port.obtener(id, controller.signal).then((resultado) => {
+    void obtenerDetalleGarantia(port, id, controller.signal).then((resultado) => {
       if (!controller.signal.aborted) setDetalle(resultado);
     }).catch((e: unknown) => {
       if (!controller.signal.aborted) setError(mensajeErrorGarantias(e));

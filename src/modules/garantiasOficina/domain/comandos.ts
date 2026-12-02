@@ -1,3 +1,5 @@
+import { v4 as uuidv4 } from "uuid";
+
 export interface IdentidadComando {
   readonly claveIdempotencia: string;
   readonly deviceCreatedAt: string;
@@ -5,7 +7,7 @@ export interface IdentidadComando {
 
 export function nuevaIdentidadComando(): IdentidadComando {
   return {
-    claveIdempotencia: crypto.randomUUID(),
+    claveIdempotencia: uuidv4(),
     deviceCreatedAt: new Date().toISOString(),
   };
 }

@@ -299,6 +299,37 @@ describe("Catálogos de garantías", () => {
       { signal: undefined },
     );
   });
+
+  it("consulta /me para permisos y rechaza formatos inválidos o errores HTTP", async () => {
+    const { adapter, get } = crearAdapter();
+    get.mockResolvedValueOnce({
+      data: { permisos: ["garantias:leer", "garantias:actualizar"] },
+    });
+
+    await expect(adapter.obtenerPermisos()).resolves.toEqual([
+      "garantias:leer",
+      "garantias:actualizar",
+    ]);
+    expect(get).toHaveBeenCalledWith("/me", { signal: undefined });
+
+    get.mockResolvedValueOnce({
+      data: { permisos: ["garantias:leer", 123] },
+    });
+    await expect(adapter.obtenerPermisos()).rejects.toMatchObject({
+      name: "DomainError",
+      code: "garantias_respuesta_invalida",
+      message: "La respuesta de permisos no es válida",
+    });
+
+    const err403 = new AxiosError("Request failed with status code 403");
+    err403.response = { status: 403, data: {} } as AxiosResponse;
+    get.mockRejectedValueOnce(err403);
+    await expect(adapter.obtenerPermisos()).rejects.toMatchObject({
+      name: "DomainError",
+      code: "http_403",
+      message: "No tienes permiso para realizar esta operación.",
+    });
+  });
 });
 
 describe("Comandos de garantías", () => {

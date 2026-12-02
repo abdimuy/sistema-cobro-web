@@ -1,10 +1,7 @@
 import { useEffect, useState } from "react";
-import { apiClient } from "../../infrastructure/http/apiClient";
+import { obtenerPermisosGarantias } from "../../application/usecases/consultas";
 import { mensajeErrorGarantias } from "../../infrastructure/mappers/errorMapper";
-
-interface UsuarioActualDTO {
-  readonly permisos: string[];
-}
+import { useGarantiasPort } from "../context/useGarantiasPort";
 
 export interface EstadoPermisosGarantias {
   readonly permisos: readonly string[];
@@ -13,6 +10,7 @@ export interface EstadoPermisosGarantias {
 }
 
 export function usePermisosGarantias(): EstadoPermisosGarantias {
+  const port = useGarantiasPort();
   const [permisos, setPermisos] = useState<readonly string[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -20,28 +18,24 @@ export function usePermisosGarantias(): EstadoPermisosGarantias {
   useEffect(() => {
     const controller = new AbortController();
 
-    void apiClient.get<UsuarioActualDTO>("/me", {
-      signal: controller.signal,
-    }).then(({ data }) => {
-      if (controller.signal.aborted) return;
-
-      if (!Array.isArray(data.permisos) ||
-          !data.permisos.every((p) => typeof p === "string")) {
-        throw new Error("La respuesta de permisos no es válida");
-      }
-
-      setPermisos(data.permisos);
-    }).catch((e: unknown) => {
-      if (controller.signal.aborted) return;
-
-      setPermisos([]);
-      setError(mensajeErrorGarantias(e));
-    }).finally(() => {
-      if (!controller.signal.aborted) setCargando(false);
-    });
+    void obtenerPermisosGarantias(port, controller.signal)
+      .then((resultado) => {
+        if (!controller.signal.aborted) {
+          setPermisos(resultado);
+        }
+      })
+      .catch((e: unknown) => {
+        if (!controller.signal.aborted) {
+          setPermisos([]);
+          setError(mensajeErrorGarantias(e));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setCargando(false);
+      });
 
     return () => controller.abort();
-  }, []);
+  }, [port]);
 
   return { permisos, cargando, error };
 }

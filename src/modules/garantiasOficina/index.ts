@@ -1,1 +1,1 @@
-export { GarantiasOficinaScreen as GarantiasOficina } from "./components/GarantiasOficinaScreen";
+export { GarantiasOficina } from "./GarantiasOficina";

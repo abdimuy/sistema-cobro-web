@@ -1,48 +1,53 @@
+import type { ReactNode } from "react";
 import { AxiosError, type AxiosResponse } from "axios";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
+import {
+  FakeGarantiasPort,
+  makeFakeDetalleGarantia,
+  makeFakePaginaGarantias,
+} from "../../../application/__tests__/fakeGarantiasPort";
+import { GarantiasProvider } from "../../context/GarantiasProvider";
 import {
   useBandejaGarantias,
   useDetalleGarantia,
 } from "../useGarantias";
 
-const mocks = vi.hoisted(() => ({
-  listar: vi.fn(),
-  obtener: vi.fn(),
-}));
+function wrapperDe(port: FakeGarantiasPort) {
+  return ({ children }: { children: ReactNode }) => (
+    <GarantiasProvider port={port}>{children}</GarantiasProvider>
+  );
+}
 
-vi.mock("../../composition/crearGarantiasPort", () => ({
-  crearGarantiasPort: () => ({
-    listar: mocks.listar,
-    obtener: mocks.obtener,
-  }),
-}));
-
-const pagina = {
+const pagina = makeFakePaginaGarantias({
   items: [],
   next_cursor: "cursor-2",
   has_more: true,
-};
+});
 
-const detalle = {
+const detalle = makeFakeDetalleGarantia({
   garantia: {
     id: "garantia-1",
     folio: "G-001",
+    origen: "cliente",
+    estado: "abierto",
+    description: "Garantía de prueba",
+    abierto_por: "usuario-1",
+    created_at: "2026-11-15T09:00:00Z",
+    updated_at: "2026-11-15T09:00:00Z",
     articulos: [],
   },
   eventos: [],
-};
+});
 
 describe("useBandejaGarantias", () => {
-  beforeEach(() => {
-    mocks.listar.mockReset();
-  });
-
   it("solicita la primera página con límite de 20", async () => {
-    mocks.listar.mockResolvedValue(pagina);
+    const port = new FakeGarantiasPort();
+    port.listarResponse = pagina;
 
-    const { result } = renderHook(() =>
-      useBandejaGarantias({ estado: "abierto" }),
+    const { result } = renderHook(
+      () => useBandejaGarantias({ estado: "abierto" }),
+      { wrapper: wrapperDe(port) },
     );
 
     await waitFor(() => {
@@ -51,46 +56,49 @@ describe("useBandejaGarantias", () => {
 
     expect(result.current.pagina).toEqual(pagina);
     expect(result.current.error).toBeNull();
-
-    expect(mocks.listar).toHaveBeenCalledWith(
-      expect.objectContaining({ estado: "abierto" }),
-      { limit: 20, cursor: undefined },
-      expect.any(AbortSignal),
-    );
+    expect(port.listarCalls[0]).toMatchObject({
+      filtros: { estado: "abierto" },
+      pagina: { limit: 20, cursor: undefined },
+    });
+    expect(port.listarCalls[0].signal).toBeInstanceOf(AbortSignal);
   });
 
   it("consulta una página utilizando el cursor recibido", async () => {
-    mocks.listar.mockResolvedValue(pagina);
+    const port = new FakeGarantiasPort();
+    port.listarResponse = pagina;
 
-    renderHook(() =>
-      useBandejaGarantias({}, "cursor-2"),
-    );
+    renderHook(() => useBandejaGarantias({}, "cursor-2"), {
+      wrapper: wrapperDe(port),
+    });
 
     await waitFor(() => {
-      expect(mocks.listar).toHaveBeenCalledWith(
-        expect.any(Object),
-        { limit: 20, cursor: "cursor-2" },
-        expect.any(AbortSignal),
-      );
+      expect(port.listarCalls[0]?.pagina).toEqual({
+        limit: 20,
+        cursor: "cursor-2",
+      });
     });
   });
 
-  it("cancela la petición anterior al cambiar el filtro", async () => {
-    mocks.listar.mockImplementation(() => new Promise(() => {}));
+  it("cancela la petición anterior al cambiar el filtro", () => {
+    const port = new FakeGarantiasPort();
+    port.listarResponse = () => new Promise(() => {});
 
     const { rerender, unmount } = renderHook(
       ({ estado }) => useBandejaGarantias({ estado }),
-      { initialProps: { estado: "abierto" } },
+      {
+        initialProps: { estado: "abierto" },
+        wrapper: wrapperDe(port),
+      },
     );
 
-    const primeraSignal = mocks.listar.mock.calls[0][2] as AbortSignal;
+    const primeraSignal = port.listarCalls[0].signal as AbortSignal;
 
     rerender({ estado: "cerrado" });
 
     expect(primeraSignal.aborted).toBe(true);
-    expect(mocks.listar).toHaveBeenCalledTimes(2);
+    expect(port.listarCalls).toHaveLength(2);
 
-    const segundaSignal = mocks.listar.mock.calls[1][2] as AbortSignal;
+    const segundaSignal = port.listarCalls[1].signal as AbortSignal;
     expect(segundaSignal.aborted).toBe(false);
 
     unmount();
@@ -98,9 +106,12 @@ describe("useBandejaGarantias", () => {
   });
 
   it("muestra el error y no conserva una página inválida", async () => {
-    mocks.listar.mockRejectedValue(new Error("Error 500"));
+    const port = new FakeGarantiasPort();
+    port.throwOnNext.listar = new Error("Error 500");
 
-    const { result } = renderHook(() => useBandejaGarantias({}));
+    const { result } = renderHook(() => useBandejaGarantias({}), {
+      wrapper: wrapperDe(port),
+    });
 
     await waitFor(() => {
       expect(result.current.cargando).toBe(false);
@@ -111,11 +122,14 @@ describe("useBandejaGarantias", () => {
   });
 
   it("traduce a español un AxiosError 403 en bandeja", async () => {
+    const port = new FakeGarantiasPort();
     const err403 = new AxiosError("Request failed with status code 403");
     err403.response = { status: 403, data: {} } as AxiosResponse;
-    mocks.listar.mockRejectedValue(err403);
+    port.throwOnNext.listar = err403;
 
-    const { result } = renderHook(() => useBandejaGarantias({}));
+    const { result } = renderHook(() => useBandejaGarantias({}), {
+      wrapper: wrapperDe(port),
+    });
 
     await waitFor(() => {
       expect(result.current.cargando).toBe(false);
@@ -128,81 +142,90 @@ describe("useBandejaGarantias", () => {
 });
 
 describe("useDetalleGarantia", () => {
-  beforeEach(() => {
-    mocks.obtener.mockReset();
-  });
-
   it("no consulta cuando no hay folio seleccionado", () => {
-    const { result } = renderHook(() => useDetalleGarantia(null));
+    const port = new FakeGarantiasPort();
 
-    expect(mocks.obtener).not.toHaveBeenCalled();
+    const { result } = renderHook(() => useDetalleGarantia(null), {
+      wrapper: wrapperDe(port),
+    });
+
+    expect(port.obtenerCalls).toHaveLength(0);
     expect(result.current.detalle).toBeNull();
     expect(result.current.cargando).toBe(false);
   });
 
   it("obtiene el detalle del folio seleccionado", async () => {
-    mocks.obtener.mockResolvedValue(detalle);
+    const port = new FakeGarantiasPort();
+    port.obtenerResponse = detalle;
 
-    const { result } = renderHook(() =>
-      useDetalleGarantia("garantia-1"),
-    );
+    const { result } = renderHook(() => useDetalleGarantia("garantia-1"), {
+      wrapper: wrapperDe(port),
+    });
 
     await waitFor(() => {
       expect(result.current.detalle).toEqual(detalle);
     });
 
-    expect(mocks.obtener).toHaveBeenCalledWith(
-      "garantia-1",
-      expect.any(AbortSignal),
-    );
+    expect(port.obtenerCalls[0].id).toBe("garantia-1");
+    expect(port.obtenerCalls[0].signal).toBeInstanceOf(AbortSignal);
   });
 
   it("vuelve a consultar cuando cambia la revisión", async () => {
-    mocks.obtener.mockResolvedValue(detalle);
+    const port = new FakeGarantiasPort();
+    port.obtenerResponse = detalle;
 
     const { rerender } = renderHook(
       ({ revision }) => useDetalleGarantia("garantia-1", revision),
-      { initialProps: { revision: 0 } },
+      {
+        initialProps: { revision: 0 },
+        wrapper: wrapperDe(port),
+      },
     );
 
     await waitFor(() => {
-      expect(mocks.obtener).toHaveBeenCalledTimes(1);
+      expect(port.obtenerCalls).toHaveLength(1);
     });
 
     rerender({ revision: 1 });
 
     await waitFor(() => {
-      expect(mocks.obtener).toHaveBeenCalledTimes(2);
+      expect(port.obtenerCalls).toHaveLength(2);
     });
   });
 
   it("cancela el detalle anterior al seleccionar otro folio", () => {
-    mocks.obtener.mockImplementation(() => new Promise(() => {}));
+    const port = new FakeGarantiasPort();
+    port.obtenerResponse = () => new Promise(() => {});
 
     const { rerender, unmount } = renderHook(
       ({ id }) => useDetalleGarantia(id),
-      { initialProps: { id: "garantia-1" } },
+      {
+        initialProps: { id: "garantia-1" },
+        wrapper: wrapperDe(port),
+      },
     );
 
-    const primeraSignal = mocks.obtener.mock.calls[0][1] as AbortSignal;
+    const primeraSignal = port.obtenerCalls[0].signal as AbortSignal;
 
     rerender({ id: "garantia-2" });
 
     expect(primeraSignal.aborted).toBe(true);
-    expect(mocks.obtener).toHaveBeenCalledTimes(2);
+    expect(port.obtenerCalls).toHaveLength(2);
 
     unmount();
-    expect(
-      (mocks.obtener.mock.calls[1][1] as AbortSignal).aborted,
-    ).toBe(true);
+    expect((port.obtenerCalls[1].signal as AbortSignal).aborted).toBe(true);
   });
 
   it("limpia el detalle cuando se deselecciona el folio", async () => {
-    mocks.obtener.mockResolvedValue(detalle);
+    const port = new FakeGarantiasPort();
+    port.obtenerResponse = detalle;
 
     const { result, rerender } = renderHook(
       ({ id }: { id: string | null }) => useDetalleGarantia(id),
-      { initialProps: { id: "garantia-1" as string | null } },
+      {
+        initialProps: { id: "garantia-1" as string | null },
+        wrapper: wrapperDe(port),
+      },
     );
 
     await waitFor(() => {
@@ -219,10 +242,12 @@ describe("useDetalleGarantia", () => {
   });
 
   it("presenta un error de consulta", async () => {
-    mocks.obtener.mockRejectedValue(new Error("Folio no encontrado"));
+    const port = new FakeGarantiasPort();
+    port.throwOnNext.obtener = new Error("Folio no encontrado");
 
-    const { result } = renderHook(() =>
-      useDetalleGarantia("garantia-inexistente"),
+    const { result } = renderHook(
+      () => useDetalleGarantia("garantia-inexistente"),
+      { wrapper: wrapperDe(port) },
     );
 
     await waitFor(() => {

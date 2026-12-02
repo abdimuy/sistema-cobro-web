@@ -20,11 +20,13 @@ import type {
   CatalogosGarantiasDTO,
   ListarGarantiasResponseDTO,
   ObtenerGarantiaResponseDTO,
+  UsuarioActualDTO,
 } from "./dtos";
 import {
   mapCatalogosGarantias,
   mapDetalleGarantia,
   mapPaginaGarantias,
+  mapPermisosUsuario,
 } from "../mappers/dtoADominio";
 import {
   apperrorToDomainError,
@@ -98,6 +100,17 @@ export class HttpGarantiasAdapter implements GarantiasPort {
         { signal },
       );
       return mapCatalogosGarantias(data);
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
+  }
+
+  async obtenerPermisos(signal?: AbortSignal): Promise<readonly string[]> {
+    try {
+      const { data } = await this.client.get<UsuarioActualDTO>("/me", {
+        signal,
+      });
+      return mapPermisosUsuario(data);
     } catch (e) {
       throw apperrorToDomainError(e);
     }

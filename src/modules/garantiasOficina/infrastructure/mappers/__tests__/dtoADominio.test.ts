@@ -8,6 +8,7 @@ import {
   mapGarantia,
   mapImagenGarantia,
   mapPaginaGarantias,
+  mapPermisosUsuario,
 } from "../dtoADominio";
 
 function imagenDtoBase(overrides: Record<string, unknown> = {}) {
@@ -263,6 +264,18 @@ describe("dtoADominio (garantiasOficina)", () => {
     });
     expect(catalogos.etapas).toEqual(["etapa_inventada"]);
     expect(catalogos.transiciones[0].siguientes).toEqual(["otra_etapa"]);
+  });
+
+  it("mapea permisos efectivos de /me y rechaza formatos inválidos", () => {
+    expect(() =>
+      mapPermisosUsuario({ permisos: ["garantias:leer", 123] }),
+    ).toThrow("La respuesta de permisos no es válida");
+    expect(() => mapPermisosUsuario(null)).toThrow(
+      "La respuesta de permisos no es válida",
+    );
+    expect(
+      mapPermisosUsuario({ permisos: ["garantias:leer", "garantias:cerrar"] }),
+    ).toEqual(["garantias:leer", "garantias:cerrar"]);
   });
 
   it.each([
