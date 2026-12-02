@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiClient } from "../../infrastructure/http/apiClient";
+import { mensajeErrorGarantias } from "../../infrastructure/mappers/errorMapper";
 
 interface UsuarioActualDTO {
   readonly permisos: string[];
@@ -34,11 +35,7 @@ export function usePermisosGarantias(): EstadoPermisosGarantias {
       if (controller.signal.aborted) return;
 
       setPermisos([]);
-      setError(
-        e instanceof Error
-          ? e.message
-          : "No se pudieron consultar los permisos",
-      );
+      setError(mensajeErrorGarantias(e));
     }).finally(() => {
       if (!controller.signal.aborted) setCargando(false);
     });

@@ -1,3 +1,4 @@
+import { AxiosError, type AxiosResponse } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { useCatalogosGarantias } from "../useCatalogosGarantias";
@@ -54,6 +55,22 @@ describe("useCatalogosGarantias", () => {
 
     expect(result.current.error).toBe("Servicio no disponible");
     expect(result.current.catalogos).toBeNull();
+  });
+
+  it("traduce a español un AxiosError 403 al cargar catálogos", async () => {
+    const err403 = new AxiosError("Request failed with status code 403");
+    err403.response = { status: 403, data: {} } as AxiosResponse;
+    mocks.obtenerCatalogos.mockRejectedValue(err403);
+
+    const { result } = renderHook(() => useCatalogosGarantias());
+
+    await waitFor(() => {
+      expect(result.current.cargando).toBe(false);
+    });
+
+    expect(result.current.error).toBe(
+      "No tienes permiso para realizar esta operación.",
+    );
   });
 
   it("cancela la consulta al desmontarse", () => {

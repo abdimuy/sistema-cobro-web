@@ -1,4 +1,10 @@
-import type { IdentidadComando, SolicitudComandoArticulo, SolicitudComandoFolio, SolicitudAgregarArticulo, SolicitudAvanzarArticulo } from "../../domain/comandos";
+import type {
+  IdentidadComando,
+  SolicitudAgregarArticulo,
+  SolicitudAvanzarArticulo,
+  SolicitudComandoArticulo,
+  SolicitudComandoFolio,
+} from "../../domain/comandos";
 import type { CatalogosGarantias } from "../../domain/catalogos";
 import type { AxiosInstance } from "axios";
 import type {
@@ -20,6 +26,10 @@ import {
   mapDetalleGarantia,
   mapPaginaGarantias,
 } from "../mappers/dtoADominio";
+import {
+  apperrorToDomainError,
+  normalizarErrorBlob,
+} from "../mappers/errorMapper";
 
 function segmento(id: string): string {
   return encodeURIComponent(id);
@@ -34,20 +44,24 @@ export class HttpGarantiasAdapter implements GarantiasPort {
     identidad: IdentidadComando,
     signal?: AbortSignal,
   ): Promise<unknown> {
-    const { data } = await this.client.post(
-      `/garantias/${segmento(garantiaId)}/articulos`,
-      {
-        ...solicitud,
-        device_created_at: identidad.deviceCreatedAt,
-      },
-      {
-        headers: {
-          "Idempotency-Key": identidad.claveIdempotencia,
+    try {
+      const { data } = await this.client.post(
+        `/garantias/${segmento(garantiaId)}/articulos`,
+        {
+          ...solicitud,
+          device_created_at: identidad.deviceCreatedAt,
         },
-        signal,
-      },
-    );
-    return data;
+        {
+          headers: {
+            "Idempotency-Key": identidad.claveIdempotencia,
+          },
+          signal,
+        },
+      );
+      return data;
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
   }
 
   async avanzarArticulo(
@@ -57,28 +71,36 @@ export class HttpGarantiasAdapter implements GarantiasPort {
     identidad: IdentidadComando,
     signal?: AbortSignal,
   ): Promise<unknown> {
-    const { data } = await this.client.post(
-      `/garantias/${segmento(garantiaId)}/articulos/${segmento(articuloId)}/avanzar`,
-      {
-        ...solicitud,
-        device_created_at: identidad.deviceCreatedAt,
-      },
-      {
-        headers: {
-          "Idempotency-Key": identidad.claveIdempotencia,
+    try {
+      const { data } = await this.client.post(
+        `/garantias/${segmento(garantiaId)}/articulos/${segmento(articuloId)}/avanzar`,
+        {
+          ...solicitud,
+          device_created_at: identidad.deviceCreatedAt,
         },
-        signal,
-      },
-    );
-    return data;
+        {
+          headers: {
+            "Idempotency-Key": identidad.claveIdempotencia,
+          },
+          signal,
+        },
+      );
+      return data;
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
   }
 
   async obtenerCatalogos(signal?: AbortSignal): Promise<CatalogosGarantias> {
-    const { data } = await this.client.get<CatalogosGarantiasDTO>(
-      "/garantias/catalogos",
-      { signal },
-    );
-    return mapCatalogosGarantias(data);
+    try {
+      const { data } = await this.client.get<CatalogosGarantiasDTO>(
+        "/garantias/catalogos",
+        { signal },
+      );
+      return mapCatalogosGarantias(data);
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
   }
 
   async ejecutarComandoArticulo(
@@ -94,21 +116,25 @@ export class HttpGarantiasAdapter implements GarantiasPort {
       `/garantias/${segmento(garantiaId)}` +
       `/articulos/${segmento(articuloId)}/${tipo}`;
 
-    const { data } = await this.client.post<unknown>(
-      ruta,
-      {
-        ...datos,
-        device_created_at: identidad.deviceCreatedAt,
-      },
-      {
-        headers: {
-          "Idempotency-Key": identidad.claveIdempotencia,
+    try {
+      const { data } = await this.client.post<unknown>(
+        ruta,
+        {
+          ...datos,
+          device_created_at: identidad.deviceCreatedAt,
         },
-        signal,
-      },
-    );
+        {
+          headers: {
+            "Idempotency-Key": identidad.claveIdempotencia,
+          },
+          signal,
+        },
+      );
 
-    return data;
+      return data;
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
   }
 
   async entregarGarantia(
@@ -125,18 +151,22 @@ export class HttpGarantiasAdapter implements GarantiasPort {
     formulario.append("gps_lon", String(gpsLon));
     formulario.append("firma", firma, firma.name);
 
-    const { data } = await this.client.post<unknown>(
-      `/garantias/${segmento(garantiaId)}/entregar`,
-      formulario,
-      {
-        headers: {
-          "Idempotency-Key": identidad.claveIdempotencia,
+    try {
+      const { data } = await this.client.post<unknown>(
+        `/garantias/${segmento(garantiaId)}/entregar`,
+        formulario,
+        {
+          headers: {
+            "Idempotency-Key": identidad.claveIdempotencia,
+          },
+          signal,
         },
-        signal,
-      },
-    );
+      );
 
-    return data;
+      return data;
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
   }
 
   async ejecutarComandoFolio(
@@ -146,24 +176,27 @@ export class HttpGarantiasAdapter implements GarantiasPort {
     signal?: AbortSignal,
   ): Promise<unknown> {
     const { tipo, ...datos } = comando;
-
     const ruta = `/garantias/${segmento(garantiaId)}/${tipo}`;
 
-    const { data } = await this.client.post<unknown>(
-      ruta,
-      {
-        ...datos,
-        device_created_at: identidad.deviceCreatedAt,
-      },
-      {
-        headers: {
-          "Idempotency-Key": identidad.claveIdempotencia,
+    try {
+      const { data } = await this.client.post<unknown>(
+        ruta,
+        {
+          ...datos,
+          device_created_at: identidad.deviceCreatedAt,
         },
-        signal,
-      },
-    );
+        {
+          headers: {
+            "Idempotency-Key": identidad.claveIdempotencia,
+          },
+          signal,
+        },
+      );
 
-    return data;
+      return data;
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
   }
 
   async listar(
@@ -171,31 +204,39 @@ export class HttpGarantiasAdapter implements GarantiasPort {
     pagina: PaginaSolicitada,
     signal?: AbortSignal,
   ): Promise<PaginaGarantias> {
-    const { data } = await this.client.get<ListarGarantiasResponseDTO>(
-      "/garantias",
-      {
-        params: {
-          ...filtros,
-          limit: pagina.limit,
-          ...(pagina.cursor ? { cursor: pagina.cursor } : {}),
+    try {
+      const { data } = await this.client.get<ListarGarantiasResponseDTO>(
+        "/garantias",
+        {
+          params: {
+            ...filtros,
+            limit: pagina.limit,
+            ...(pagina.cursor ? { cursor: pagina.cursor } : {}),
+          },
+          signal,
         },
-        signal,
-      },
-    );
+      );
 
-    return mapPaginaGarantias(data);
+      return mapPaginaGarantias(data);
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
   }
 
   async obtener(
     id: string,
     signal?: AbortSignal,
   ): Promise<DetalleGarantia> {
-    const { data } = await this.client.get<ObtenerGarantiaResponseDTO>(
-      `/garantias/${segmento(id)}`,
-      { signal },
-    );
+    try {
+      const { data } = await this.client.get<ObtenerGarantiaResponseDTO>(
+        `/garantias/${segmento(id)}`,
+        { signal },
+      );
 
-    return mapDetalleGarantia(data);
+      return mapDetalleGarantia(data);
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
   }
 
   async descargarImagen(
@@ -209,11 +250,15 @@ export class HttpGarantiasAdapter implements GarantiasPort {
       `/eventos/${segmento(eventoId)}` +
       `/imagenes/${segmento(imagenId)}`;
 
-    const { data } = await this.client.get<Blob>(ruta, {
-      responseType: "blob",
-      signal,
-    });
+    try {
+      const { data } = await this.client.get<Blob>(ruta, {
+        responseType: "blob",
+        signal,
+      });
 
-    return data;
+      return data;
+    } catch (e) {
+      throw apperrorToDomainError(await normalizarErrorBlob(e));
+    }
   }
 }

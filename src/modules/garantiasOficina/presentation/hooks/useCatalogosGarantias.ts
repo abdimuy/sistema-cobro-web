@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CatalogosGarantias } from "../../domain/catalogos";
 import { crearGarantiasPort } from "../composition/crearGarantiasPort";
+import { mensajeErrorGarantias } from "../../infrastructure/mappers/errorMapper";
 
 export function useCatalogosGarantias() {
   const port = useMemo(() => crearGarantiasPort(), []);
@@ -19,7 +20,7 @@ export function useCatalogosGarantias() {
       })
       .catch((e: unknown) => {
         if (!controller.signal.aborted) {
-          setError(e instanceof Error ? e.message : "Error al cargar catálogos");
+          setError(mensajeErrorGarantias(e));
         }
       })
       .finally(() => {

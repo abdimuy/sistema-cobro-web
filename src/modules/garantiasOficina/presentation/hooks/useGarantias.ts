@@ -5,13 +5,7 @@ import type {
   PaginaGarantias,
 } from "../../domain/garantia";
 import { crearGarantiasPort } from "../composition/crearGarantiasPort";
-
-function mensajeError(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  return "No se pudo completar la consulta.";
-}
+import { mensajeErrorGarantias } from "../../infrastructure/mappers/errorMapper";
 
 export function useBandejaGarantias(
   filtros: FiltrosGarantias,
@@ -40,7 +34,7 @@ export function useBandejaGarantias(
     ).then((resultado) => {
       if (!controller.signal.aborted) setPagina(resultado);
     }).catch((e: unknown) => {
-      if (!controller.signal.aborted) setError(mensajeError(e));
+      if (!controller.signal.aborted) setError(mensajeErrorGarantias(e));
     }).finally(() => {
       if (!controller.signal.aborted) setCargando(false);
     });
@@ -73,7 +67,7 @@ export function useDetalleGarantia(id: string | null, revision = 0) {
     void port.obtener(id, controller.signal).then((resultado) => {
       if (!controller.signal.aborted) setDetalle(resultado);
     }).catch((e: unknown) => {
-      if (!controller.signal.aborted) setError(mensajeError(e));
+      if (!controller.signal.aborted) setError(mensajeErrorGarantias(e));
     }).finally(() => {
       if (!controller.signal.aborted) setCargando(false);
     });

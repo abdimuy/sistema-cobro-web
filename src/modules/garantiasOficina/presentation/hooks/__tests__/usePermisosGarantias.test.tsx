@@ -1,3 +1,4 @@
+import { AxiosError, type AxiosResponse } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { usePermisosGarantias } from "../usePermisosGarantias";
@@ -88,6 +89,23 @@ describe("usePermisosGarantias", () => {
 
     expect(result.current.permisos).toEqual([]);
     expect(result.current.error).toBe("HTTP 401");
+  });
+
+  it("traduce a español un AxiosError 403 al consultar permisos", async () => {
+    const err403 = new AxiosError("Request failed with status code 403");
+    err403.response = { status: 403, data: {} } as AxiosResponse;
+    mocks.get.mockRejectedValue(err403);
+
+    const { result } = renderHook(() => usePermisosGarantias());
+
+    await waitFor(() => {
+      expect(result.current.cargando).toBe(false);
+    });
+
+    expect(result.current.permisos).toEqual([]);
+    expect(result.current.error).toBe(
+      "No tienes permiso para realizar esta operación.",
+    );
   });
 
   it("cancela la solicitud al desmontar el componente", () => {

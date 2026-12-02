@@ -1,3 +1,4 @@
+import { AxiosError, type AxiosResponse } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import {
@@ -107,6 +108,22 @@ describe("useBandejaGarantias", () => {
 
     expect(result.current.error).toBe("Error 500");
     expect(result.current.pagina).toBeNull();
+  });
+
+  it("traduce a español un AxiosError 403 en bandeja", async () => {
+    const err403 = new AxiosError("Request failed with status code 403");
+    err403.response = { status: 403, data: {} } as AxiosResponse;
+    mocks.listar.mockRejectedValue(err403);
+
+    const { result } = renderHook(() => useBandejaGarantias({}));
+
+    await waitFor(() => {
+      expect(result.current.cargando).toBe(false);
+    });
+
+    expect(result.current.error).toBe(
+      "No tienes permiso para realizar esta operación.",
+    );
   });
 });
 

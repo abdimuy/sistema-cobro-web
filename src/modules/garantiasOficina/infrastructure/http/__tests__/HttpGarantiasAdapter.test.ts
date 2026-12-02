@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AxiosInstance } from "axios";
+import { AxiosError, type AxiosInstance, type AxiosResponse } from "axios";
+import { DomainError } from "../../../domain/errors";
 import { HttpGarantiasAdapter } from "../HttpGarantiasAdapter";
 
 function crearAdapter() {
@@ -245,6 +246,36 @@ describe("HttpGarantiasAdapter", () => {
     await expect(
       adapter.listar({}, { limit: 20 }),
     ).rejects.toThrow("Servidor no disponible");
+  });
+
+  it("traduce a español errores HTTP 403 al listar y errores Blob al descargar imagen", async () => {
+    const { adapter, get } = crearAdapter();
+    const error403 = new AxiosError("Request failed with status code 403");
+    error403.response = { status: 403, data: {} } as AxiosResponse;
+    get.mockRejectedValueOnce(error403);
+
+    await expect(adapter.listar({}, { limit: 20 })).rejects.toMatchObject({
+      name: "DomainError",
+      code: "http_403",
+      message: "No tienes permiso para realizar esta operación.",
+    });
+
+    const blobError = new AxiosError("Request failed with status code 404");
+    blobError.response = {
+      status: 404,
+      data: new Blob(
+        [JSON.stringify({ code: "imagen_no_encontrada", detail: "La foto no existe." })],
+        { type: "application/json" },
+      ),
+    } as AxiosResponse;
+    get.mockRejectedValueOnce(blobError);
+
+    const promesa = adapter.descargarImagen("g-1", "e-1", "img-1");
+    await expect(promesa).rejects.toBeInstanceOf(DomainError);
+    await expect(promesa).rejects.toMatchObject({
+      code: "imagen_no_encontrada",
+      message: "La foto no existe.",
+    });
   });
 });
 
