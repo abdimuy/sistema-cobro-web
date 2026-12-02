@@ -61,15 +61,157 @@ describe("HttpGarantiasAdapter", () => {
     );
   });
 
-  it("consulta el detalle del folio indicado", async () => {
+  it("mapea la bandeja con todos los campos del contrato DTO", async () => {
     const { adapter, get } = crearAdapter();
-    const detalle = {
-      garantia: { id: "folio-1", articulos: [] },
-      eventos: [],
+    const dto = {
+      items: [
+        {
+          id: "garantia-1",
+          folio: "GA-0001",
+          origen: "cliente",
+          cliente_id: 42,
+          venta_id: 901,
+          estado_cuenta: "liquidada",
+          estado: "cerrado",
+          description: "Respaldo dañado",
+          vigencia_hasta: "2026-12-31",
+          calle: "Av. Madero",
+          numero_exterior: "123",
+          colonia: "Centro",
+          localidad: "Morelia",
+          ciudad: "Morelia",
+          codigo_postal: "58000",
+          gps_lat: 19.702,
+          gps_lon: -101.192,
+          abierto_por: "uid-cobrador",
+          cerrado_en: "2026-11-20T18:00:00Z",
+          created_at: "2026-11-10T10:00:00Z",
+          updated_at: "2026-11-20T18:00:00Z",
+          articulos: [
+            {
+              id: "art-1",
+              garantia_id: "garantia-1",
+              rol: "original",
+              reemplaza_a: null,
+              articulo_id: 550,
+              clave: "SILL-01",
+              description: "Sillón reclinable",
+              ruta: "taller",
+              etapa: "entregado",
+              ubicacion: "entregado",
+              dictamen: "aceptada",
+              desenlace: "reparado",
+              cerrado_en: "2026-11-20T17:30:00Z",
+              created_at: "2026-11-10T10:00:00Z",
+              updated_at: "2026-11-20T17:30:00Z",
+            },
+          ],
+        },
+      ],
+      next_cursor: "cursor-2",
+      has_more: true,
     };
-    get.mockResolvedValue({ data: detalle });
+    get.mockResolvedValue({ data: dto });
 
-    expect(await adapter.obtener("folio-1")).toEqual(detalle);
+    const resultado = await adapter.listar({}, { limit: 20 });
+
+    expect(resultado.has_more).toBe(true);
+    expect(resultado.next_cursor).toBe("cursor-2");
+    expect(resultado.items[0]).toMatchObject({
+      id: "garantia-1",
+      vigencia_hasta: "2026-12-31",
+      calle: "Av. Madero",
+      gps_lat: 19.702,
+      cerrado_en: "2026-11-20T18:00:00Z",
+    });
+    expect(resultado.items[0].articulos[0]).toMatchObject({
+      articulo_id: 550,
+      cerrado_en: "2026-11-20T17:30:00Z",
+    });
+    expect(resultado.items[0].articulos[0]).not.toHaveProperty("reemplaza_a");
+  });
+
+  it("consulta y mapea el detalle completo del folio indicado", async () => {
+    const { adapter, get } = crearAdapter();
+    const detalleDto = {
+      garantia: {
+        id: "folio-1",
+        folio: "GA-0002",
+        origen: "piso",
+        estado: "entregado",
+        description: "Mesa de centro",
+        abierto_por: "uid-oficina",
+        created_at: "2026-11-10T10:00:00Z",
+        updated_at: "2026-11-15T12:00:00Z",
+        articulos: [
+          {
+            id: "art-reemplazo",
+            garantia_id: "folio-1",
+            rol: "reemplazo",
+            reemplaza_a: "art-original",
+            articulo_id: 777,
+            clave: "MESA-02",
+            description: "Mesa nueva",
+            etapa: "entregado",
+            ubicacion: "entregado",
+            created_at: "2026-11-12T10:00:00Z",
+            updated_at: "2026-11-15T12:00:00Z",
+          },
+        ],
+      },
+      eventos: [
+        {
+          id: "evt-1",
+          garantia_id: "folio-1",
+          articulo_ref: "art-reemplazo",
+          tipo: "entrega",
+          description: "Entregado al cliente",
+          etapa_desde: "listo_entrega",
+          etapa_hasta: "entregado",
+          usuario: "uid-chofer",
+          rol_decisor: "oficina",
+          gps_lat: 19.7,
+          gps_lon: -101.2,
+          created_at: "2026-11-15T12:00:00Z",
+          device_created_at: "2026-11-15T11:59:00Z",
+          clave_idempotencia: "key-1",
+          distancia_entrega_m: 120.5,
+          auditoria_gps: "coincide",
+          imagenes: [
+            {
+              id: "img-1",
+              tipo: "firma",
+              descripcion: "Firma de conformidad",
+              subida_por: "uid-chofer",
+              created_at: "2026-11-15T12:00:00Z",
+              url: "/garantias/folio-1/eventos/evt-1/imagenes/img-1",
+            },
+          ],
+        },
+      ],
+    };
+    get.mockResolvedValue({ data: detalleDto });
+
+    const resultado = await adapter.obtener("folio-1");
+
+    expect(resultado.garantia.articulos[0]).toMatchObject({
+      reemplaza_a: "art-original",
+      articulo_id: 777,
+    });
+    expect(resultado.eventos[0]).toMatchObject({
+      etapa_desde: "listo_entrega",
+      etapa_hasta: "entregado",
+      distancia_entrega_m: 120.5,
+      auditoria_gps: "coincide",
+    });
+    expect(resultado.eventos[0].imagenes[0]).toEqual({
+      id: "img-1",
+      tipo: "firma",
+      descripcion: "Firma de conformidad",
+      subida_por: "uid-chofer",
+      created_at: "2026-11-15T12:00:00Z",
+      url: "/garantias/folio-1/eventos/evt-1/imagenes/img-1",
+    });
     expect(get).toHaveBeenCalledWith(
       "/garantias/folio-1",
       expect.objectContaining({ signal: undefined }),

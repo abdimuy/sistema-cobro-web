@@ -1,0 +1,327 @@
+import { describe, expect, it } from "vitest";
+import { DomainError } from "../../../domain/errors";
+import {
+  mapArticuloGarantia,
+  mapCatalogosGarantias,
+  mapDetalleGarantia,
+  mapEventoGarantia,
+  mapGarantia,
+  mapImagenGarantia,
+  mapPaginaGarantias,
+} from "../dtoADominio";
+
+function imagenDtoBase(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "img-1",
+    tipo: "evidencia",
+    descripcion: "Foto del daño lateral",
+    subida_por: "uid-agente",
+    created_at: "2026-11-15T10:00:00Z",
+    url: "/garantias/gar-1/eventos/evt-1/imagenes/img-1",
+    ...overrides,
+  };
+}
+
+function articuloDtoBase(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "art-1",
+    garantia_id: "gar-1",
+    rol: "original",
+    clave: "SILL-01",
+    description: "Sillón reclinable",
+    etapa: "registrado",
+    ubicacion: "domicilio_cliente",
+    created_at: "2026-11-15T09:00:00Z",
+    updated_at: "2026-11-15T09:00:00Z",
+    ...overrides,
+  };
+}
+
+function garantiaDtoBase(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "gar-1",
+    folio: "GA-0010",
+    origen: "cliente",
+    estado: "abierto",
+    description: "Costura abierta",
+    abierto_por: "uid-agente",
+    created_at: "2026-11-15T09:00:00Z",
+    updated_at: "2026-11-15T09:00:00Z",
+    articulos: [],
+    ...overrides,
+  };
+}
+
+function eventoDtoBase(overrides: Record<string, unknown> = {}) {
+  return {
+    id: "evt-1",
+    garantia_id: "gar-1",
+    tipo: "apertura",
+    description: "Se abrió el folio",
+    usuario: "uid-agente",
+    created_at: "2026-11-15T09:00:00Z",
+    device_created_at: "2026-11-15T08:59:50Z",
+    clave_idempotencia: "key-apertura",
+    imagenes: [],
+    ...overrides,
+  };
+}
+
+describe("dtoADominio (garantiasOficina)", () => {
+  it("mapea una imagen completa incluyendo tipo, descripcion, subida_por y url", () => {
+    const imagen = mapImagenGarantia(
+      imagenDtoBase({ tipo: "firma", descripcion: "Firma de conformidad" }),
+    );
+
+    expect(imagen).toEqual({
+      id: "img-1",
+      tipo: "firma",
+      descripcion: "Firma de conformidad",
+      subida_por: "uid-agente",
+      created_at: "2026-11-15T10:00:00Z",
+      url: "/garantias/gar-1/eventos/evt-1/imagenes/img-1",
+    });
+  });
+
+  it("mapea un artículo con todos sus campos opcionales (reemplaza_a, articulo_id, cerrado_en)", () => {
+    const articulo = mapArticuloGarantia(
+      articuloDtoBase({
+        rol: "reemplazo",
+        reemplaza_a: "art-0",
+        articulo_id: 991,
+        ruta: "proveedor",
+        dictamen: "aceptada",
+        desenlace: "reemplazado",
+        cerrado_en: "2026-11-20T18:00:00Z",
+      }),
+    );
+
+    expect(articulo).toEqual({
+      id: "art-1",
+      garantia_id: "gar-1",
+      rol: "reemplazo",
+      reemplaza_a: "art-0",
+      articulo_id: 991,
+      clave: "SILL-01",
+      description: "Sillón reclinable",
+      ruta: "proveedor",
+      etapa: "registrado",
+      ubicacion: "domicilio_cliente",
+      dictamen: "aceptada",
+      desenlace: "reemplazado",
+      cerrado_en: "2026-11-20T18:00:00Z",
+      created_at: "2026-11-15T09:00:00Z",
+      updated_at: "2026-11-15T09:00:00Z",
+    });
+  });
+
+  it("omite los campos opcionales nulos en artículo, garantía y evento", () => {
+    const articulo = mapArticuloGarantia(
+      articuloDtoBase({
+        reemplaza_a: null,
+        articulo_id: null,
+        ruta: null,
+        dictamen: null,
+        desenlace: null,
+        cerrado_en: null,
+      }),
+    );
+
+    expect("reemplaza_a" in articulo).toBe(false);
+    expect("articulo_id" in articulo).toBe(false);
+    expect("ruta" in articulo).toBe(false);
+    expect("dictamen" in articulo).toBe(false);
+    expect("desenlace" in articulo).toBe(false);
+    expect("cerrado_en" in articulo).toBe(false);
+
+    const garantia = mapGarantia(
+      garantiaDtoBase({
+        cliente_id: null,
+        venta_id: null,
+        estado_cuenta: null,
+        vigencia_hasta: null,
+        calle: null,
+        numero_exterior: null,
+        colonia: null,
+        localidad: null,
+        ciudad: null,
+        codigo_postal: null,
+        gps_lat: null,
+        gps_lon: null,
+        cerrado_en: null,
+      }),
+    );
+
+    expect("vigencia_hasta" in garantia).toBe(false);
+    expect("calle" in garantia).toBe(false);
+    expect("gps_lat" in garantia).toBe(false);
+    expect("cerrado_en" in garantia).toBe(false);
+
+    const evento = mapEventoGarantia(
+      eventoDtoBase({
+        articulo_ref: null,
+        etapa_desde: null,
+        etapa_hasta: null,
+        rol_decisor: null,
+        gps_lat: null,
+        gps_lon: null,
+        distancia_entrega_m: null,
+        auditoria_gps: null,
+      }),
+    );
+
+    expect("etapa_desde" in evento).toBe(false);
+    expect("etapa_hasta" in evento).toBe(false);
+    expect("distancia_entrega_m" in evento).toBe(false);
+    expect("auditoria_gps" in evento).toBe(false);
+  });
+
+  it("mapea una garantía completa con vigencia, domicilio, GPS, cerrado_en y artículos", () => {
+    const garantia = mapGarantia(
+      garantiaDtoBase({
+        cliente_id: 120,
+        venta_id: 456,
+        estado_cuenta: "liquidada",
+        vigencia_hasta: "2026-12-31",
+        calle: "Av. Camelinas",
+        numero_exterior: "400",
+        colonia: "Chapultepec",
+        localidad: "Morelia",
+        ciudad: "Morelia",
+        codigo_postal: "58260",
+        gps_lat: 19.69,
+        gps_lon: -101.18,
+        cerrado_en: "2026-11-22T15:30:00Z",
+        articulos: [articuloDtoBase()],
+      }),
+    );
+
+    expect(garantia).toMatchObject({
+      cliente_id: 120,
+      venta_id: 456,
+      estado_cuenta: "liquidada",
+      vigencia_hasta: "2026-12-31",
+      calle: "Av. Camelinas",
+      numero_exterior: "400",
+      colonia: "Chapultepec",
+      localidad: "Morelia",
+      ciudad: "Morelia",
+      codigo_postal: "58260",
+      gps_lat: 19.69,
+      gps_lon: -101.18,
+      cerrado_en: "2026-11-22T15:30:00Z",
+    });
+    expect(garantia.articulos).toHaveLength(1);
+  });
+
+  it("mapea página, detalle con etapa_desde/etapa_hasta e imágenes, y catálogos dinámicos", () => {
+    const pagina = mapPaginaGarantias({
+      items: [garantiaDtoBase()],
+      next_cursor: "c-2",
+      has_more: true,
+    });
+    expect(pagina.items).toHaveLength(1);
+    expect(pagina.next_cursor).toBe("c-2");
+    expect(pagina.has_more).toBe(true);
+
+    const detalle = mapDetalleGarantia({
+      garantia: garantiaDtoBase(),
+      eventos: [
+        eventoDtoBase({
+          articulo_ref: "art-1",
+          etapa_desde: "registrado",
+          etapa_hasta: "en_revision",
+          rol_decisor: "oficina",
+          gps_lat: 19.7,
+          gps_lon: -101.1,
+          distancia_entrega_m: 85.4,
+          auditoria_gps: "aproximada",
+          imagenes: [imagenDtoBase()],
+        }),
+      ],
+    });
+    expect(detalle.eventos[0]).toMatchObject({
+      etapa_desde: "registrado",
+      etapa_hasta: "en_revision",
+      distancia_entrega_m: 85.4,
+      auditoria_gps: "aproximada",
+    });
+    expect(detalle.eventos[0].imagenes).toHaveLength(1);
+
+    const catalogos = mapCatalogosGarantias({
+      etapas: ["etapa_inventada"],
+      ubicaciones: ["bodega_nueva"],
+      estados: ["estado_nuevo"],
+      tipos_evento: ["evento_custom"],
+      transiciones: [
+        {
+          origen: "piso",
+          etapa: "etapa_inventada",
+          siguientes: ["otra_etapa"],
+        },
+      ],
+    });
+    expect(catalogos.etapas).toEqual(["etapa_inventada"]);
+    expect(catalogos.transiciones[0].siguientes).toEqual(["otra_etapa"]);
+  });
+
+  it.each([
+    ["raíz de página nula", () => mapPaginaGarantias(null)],
+    ["raíz de detalle como arreglo", () => mapDetalleGarantia([])],
+    [
+      "items no es arreglo",
+      () => mapPaginaGarantias({ items: null, next_cursor: "", has_more: false }),
+    ],
+    [
+      "has_more no es booleano",
+      () => mapPaginaGarantias({ items: [], next_cursor: "", has_more: "si" }),
+    ],
+    [
+      "campo requerido de garantía inválido",
+      () => mapGarantia(garantiaDtoBase({ folio: 123 })),
+    ],
+    [
+      "campo numérico opcional con NaN",
+      () => mapGarantia(garantiaDtoBase({ gps_lat: Number.NaN })),
+    ],
+    [
+      "campo opcional de texto con número",
+      () => mapArticuloGarantia(articuloDtoBase({ reemplaza_a: 42 })),
+    ],
+    [
+      "artículos de garantía no es arreglo",
+      () => mapGarantia(garantiaDtoBase({ articulos: "invalido" })),
+    ],
+    [
+      "eventos de detalle no es arreglo",
+      () => mapDetalleGarantia({ garantia: garantiaDtoBase(), eventos: null }),
+    ],
+    [
+      "imágenes de evento no es arreglo",
+      () => mapEventoGarantia(eventoDtoBase({ imagenes: {} })),
+    ],
+    [
+      "imagen sin url válida",
+      () => mapImagenGarantia(imagenDtoBase({ url: 100 })),
+    ],
+    [
+      "catálogos con transiciones inválidas",
+      () =>
+        mapCatalogosGarantias({
+          etapas: [],
+          ubicaciones: [],
+          estados: [],
+          tipos_evento: [],
+          transiciones: [{ origen: "piso", etapa: "registrado", siguientes: [1] }],
+        }),
+    ],
+  ])("lanza DomainError garantias_respuesta_invalida cuando %s", (_caso, fn) => {
+    expect(fn).toThrowError(DomainError);
+    try {
+      fn();
+    } catch (error) {
+      expect(error).toBeInstanceOf(DomainError);
+      expect((error as DomainError).code).toBe("garantias_respuesta_invalida");
+    }
+  });
+});

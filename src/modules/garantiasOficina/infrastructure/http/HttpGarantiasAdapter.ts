@@ -10,6 +10,16 @@ import type {
   FiltrosGarantias,
   PaginaGarantias,
 } from "../../domain/garantia";
+import type {
+  CatalogosGarantiasDTO,
+  ListarGarantiasResponseDTO,
+  ObtenerGarantiaResponseDTO,
+} from "./dtos";
+import {
+  mapCatalogosGarantias,
+  mapDetalleGarantia,
+  mapPaginaGarantias,
+} from "../mappers/dtoADominio";
 
 function segmento(id: string): string {
   return encodeURIComponent(id);
@@ -64,11 +74,11 @@ export class HttpGarantiasAdapter implements GarantiasPort {
   }
 
   async obtenerCatalogos(signal?: AbortSignal): Promise<CatalogosGarantias> {
-    const { data } = await this.client.get<CatalogosGarantias>(
+    const { data } = await this.client.get<CatalogosGarantiasDTO>(
       "/garantias/catalogos",
       { signal },
     );
-    return data;
+    return mapCatalogosGarantias(data);
   }
 
   async ejecutarComandoArticulo(
@@ -161,7 +171,7 @@ export class HttpGarantiasAdapter implements GarantiasPort {
     pagina: PaginaSolicitada,
     signal?: AbortSignal,
   ): Promise<PaginaGarantias> {
-    const { data } = await this.client.get<PaginaGarantias>(
+    const { data } = await this.client.get<ListarGarantiasResponseDTO>(
       "/garantias",
       {
         params: {
@@ -173,19 +183,19 @@ export class HttpGarantiasAdapter implements GarantiasPort {
       },
     );
 
-    return data;
+    return mapPaginaGarantias(data);
   }
 
   async obtener(
     id: string,
     signal?: AbortSignal,
   ): Promise<DetalleGarantia> {
-    const { data } = await this.client.get<DetalleGarantia>(
+    const { data } = await this.client.get<ObtenerGarantiaResponseDTO>(
       `/garantias/${segmento(id)}`,
       { signal },
     );
 
-    return data;
+    return mapDetalleGarantia(data);
   }
 
   async descargarImagen(

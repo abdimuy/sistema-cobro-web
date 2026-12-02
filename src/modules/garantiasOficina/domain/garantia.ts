@@ -2,6 +2,8 @@ export interface ArticuloGarantia {
   readonly id: string;
   readonly garantia_id: string;
   readonly rol: string;
+  readonly reemplaza_a?: string;
+  readonly articulo_id?: number;
   readonly clave: string;
   readonly description: string;
   readonly ruta?: string;
@@ -9,6 +11,7 @@ export interface ArticuloGarantia {
   readonly ubicacion: string;
   readonly dictamen?: string;
   readonly desenlace?: string;
+  readonly cerrado_en?: string;
   readonly created_at: string;
   readonly updated_at: string;
 }
@@ -22,7 +25,17 @@ export interface Garantia {
   readonly estado_cuenta?: string;
   readonly estado: string;
   readonly description: string;
+  readonly vigencia_hasta?: string;
+  readonly calle?: string;
+  readonly numero_exterior?: string;
+  readonly colonia?: string;
+  readonly localidad?: string;
+  readonly ciudad?: string;
+  readonly codigo_postal?: string;
+  readonly gps_lat?: number;
+  readonly gps_lon?: number;
   readonly abierto_por: string;
+  readonly cerrado_en?: string;
   readonly created_at: string;
   readonly updated_at: string;
   readonly articulos: readonly ArticuloGarantia[];
@@ -30,7 +43,11 @@ export interface Garantia {
 
 export interface ImagenGarantia {
   readonly id: string;
+  readonly tipo: string;
+  readonly descripcion: string;
+  readonly subida_por: string;
   readonly created_at: string;
+  readonly url: string;
 }
 
 export interface EventoGarantia {
@@ -39,6 +56,8 @@ export interface EventoGarantia {
   readonly articulo_ref?: string;
   readonly tipo: string;
   readonly description: string;
+  readonly etapa_desde?: string;
+  readonly etapa_hasta?: string;
   readonly usuario: string;
   readonly rol_decisor?: string;
   readonly gps_lat?: number;
