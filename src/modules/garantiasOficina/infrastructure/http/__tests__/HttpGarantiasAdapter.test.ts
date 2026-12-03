@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { AxiosError, type AxiosInstance, type AxiosResponse } from "axios";
 import { DomainError } from "../../../domain/errors";
+import { rangoFiltroGarantias } from "../../../domain/fechas";
 import { HttpGarantiasAdapter } from "../HttpGarantiasAdapter";
 
 function crearAdapter() {
@@ -57,6 +58,27 @@ describe("HttpGarantiasAdapter", () => {
           ubicacion: "taller",
           limit: 10,
           cursor: "cursor-abc",
+        },
+      }),
+    );
+  });
+
+  it("envía filtros desde/hasta en RFC3339 anclados a zona del negocio", async () => {
+    const { adapter, get } = crearAdapter();
+    get.mockResolvedValue({
+      data: { items: [], next_cursor: "", has_more: false },
+    });
+
+    const filtros = rangoFiltroGarantias("2026-11-10", "2026-11-15");
+    await adapter.listar(filtros, { limit: 20 });
+
+    expect(get).toHaveBeenCalledWith(
+      "/garantias",
+      expect.objectContaining({
+        params: {
+          desde: "2026-11-10T06:00:00Z",
+          hasta: "2026-11-16T06:00:00Z",
+          limit: 20,
         },
       }),
     );
