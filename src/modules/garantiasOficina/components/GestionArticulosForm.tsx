@@ -5,6 +5,7 @@ import {
 } from "../domain/comandos";
 import { crearGarantiasPort } from "../presentation/composition/crearGarantiasPort";
 import { mensajeErrorGarantias } from "../infrastructure/mappers/errorMapper";
+import { etiquetaEtapa } from "./etiquetasGarantias";
 
 interface Articulo {
   id: string;
@@ -44,15 +45,14 @@ type Preparada =
 export function GestionArticulosForm({
   garantiaId,
   origen,
-  estado,
   articulos,
   transiciones,
   permisos,
   onSuccess,
 }: Props) {
   const port = useMemo(() => crearGarantiasPort(), []);
-  const puedeCrear = permisos.includes("garantias:crear") && estado === "abierto";
-  const puedeActualizar = permisos.includes("garantias:actualizar") && estado === "en_proceso";
+  const puedeCrear = permisos.includes("garantias:crear");
+  const puedeActualizar = permisos.includes("garantias:actualizar");
 
   const [clave, setClave] = useState("");
   const [descripcion, setDescripcion] = useState("");
@@ -197,7 +197,7 @@ export function GestionArticulosForm({
               <option value="">Seleccionar artículo</option>
               {articulos.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.clave} — {a.etapa}
+                  {a.clave} — {etiquetaEtapa(a.etapa)}
                 </option>
               ))}
             </select>
@@ -210,7 +210,7 @@ export function GestionArticulosForm({
               <option value="">Seleccionar etapa</option>
               {siguientes.map((etapa) => (
                 <option key={etapa} value={etapa}>
-                  {etapa.replace(/_/g, " ")}
+                  {etiquetaEtapa(etapa)}
                 </option>
               ))}
             </select>
@@ -228,7 +228,7 @@ export function GestionArticulosForm({
           <p role="status">
             {preparada.tipo === "agregar"
               ? `Agregar artículo: ${preparada.datos.clave}`
-              : `Avanzar artículo a: ${preparada.etapaDestino}`}
+              : `Avanzar artículo a: ${etiquetaEtapa(preparada.etapaDestino)}`}
           </p>
           <div className="flex flex-wrap gap-2">
             <button type="button" disabled={enviando}

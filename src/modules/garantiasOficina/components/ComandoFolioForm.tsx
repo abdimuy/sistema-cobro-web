@@ -10,6 +10,8 @@ import {
 } from "../domain/permisos";
 import { crearGarantiasPort } from "../presentation/composition/crearGarantiasPort";
 import { mensajeErrorGarantias } from "../infrastructure/mappers/errorMapper";
+import { esErrorJustificacionDesvio } from "./erroresGarantiaUi";
+import { etiquetaComandoFolio } from "./etiquetasGarantias";
 
 interface Props {
   garantiaId: string;
@@ -38,6 +40,7 @@ export function ComandoFolioForm({
   const [motivo, setMotivo] = useState("");
   const [justificacion, setJustificacion] = useState("");
   const [preparada, setPreparada] = useState<Preparada | null>(null);
+  const [requiereJustificacion, setRequiereJustificacion] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<string | null>(null);
@@ -73,6 +76,7 @@ export function ComandoFolioForm({
       comando,
       identidad: nuevaIdentidadComando(),
     });
+    setRequiereJustificacion(false);
     setError(null);
     setMensaje(null);
   }
@@ -90,17 +94,31 @@ export function ComandoFolioForm({
       return;
     }
 
+    let comandoAEnviar = preparada.comando;
+    if (preparada.comando.tipo === "cerrar" && requiereJustificacion) {
+      const texto = justificacion.trim();
+      if (!texto) {
+        setError("La justificación de desvío es obligatoria para cerrar la garantía.");
+        return;
+      }
+      comandoAEnviar = {
+        tipo: "cerrar",
+        justificacion_desvio: texto,
+      };
+    }
+
     setEnviando(true);
     setError(null);
 
     try {
       await port.ejecutarComandoFolio(
         garantiaId,
-        preparada.comando,
+        comandoAEnviar,
         preparada.identidad,
       );
 
       setPreparada(null);
+      setRequiereJustificacion(false);
       setTipo("");
       setMotivo("");
       setJustificacion("");
@@ -108,6 +126,9 @@ export function ComandoFolioForm({
       onSuccess();
     } catch (e) {
       setError(mensajeErrorGarantias(e));
+      if (preparada.comando.tipo === "cerrar" && esErrorJustificacionDesvio(e)) {
+        setRequiereJustificacion(true);
+      }
       // Se conserva la identidad y el cuerpo para reintentar.
     } finally {
       setEnviando(false);
@@ -115,6 +136,8 @@ export function ComandoFolioForm({
   }
 
   const bloqueado = preparada !== null || enviando;
+  const justificacionBloqueada =
+    enviando || (preparada !== null && !requiereJustificacion);
 
   return (
     <section
@@ -167,13 +190,28 @@ export function ComandoFolioForm({
 
       {tipo === "cerrar" && (
         <label className="block text-sm">
-          Justificación de desvío (opcional)
+          {requiereJustificacion
+            ? "Justificación de desvío (requerida)"
+            : "Justificación de desvío (opcional)"}
           <textarea
             aria-label="Justificación de desvío"
             className="mt-1 w-full rounded border border-input bg-background p-2 text-foreground"
             value={justificacion}
-            disabled={bloqueado}
-            onChange={(e) => setJustificacion(e.target.value)}
+            disabled={justificacionBloqueada}
+            onChange={(e) => {
+              const nuevoValor = e.target.value;
+              setJustificacion(nuevoValor);
+              if (preparada?.comando.tipo === "cerrar" && requiereJustificacion) {
+                const texto = nuevoValor.trim();
+                setPreparada({
+                  ...preparada,
+                  comando: {
+                    tipo: "cerrar",
+                    ...(texto ? { justificacion_desvio: texto } : {}),
+                  },
+                });
+              }
+            }}
           />
         </label>
       )}
@@ -189,7 +227,7 @@ export function ComandoFolioForm({
       ) : (
         <div className="space-y-2">
           <p role="status" className="text-sm">
-            Operación preparada: {preparada.comando.tipo}
+            Operación preparada: {etiquetaComandoFolio(preparada.comando.tipo)}
           </p>
           <button
             type="button"
@@ -209,6 +247,7 @@ export function ComandoFolioForm({
             disabled={enviando}
             onClick={() => {
               setPreparada(null);
+              setRequiereJustificacion(false);
               setError(null);
             }}
           >

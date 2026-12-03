@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
+import { mensajeErrorGarantias } from "../infrastructure/mappers/errorMapper";
 import { crearGarantiasPort } from "../presentation/composition/crearGarantiasPort";
 
 interface Props {
   garantiaId: string;
   eventoId: string;
   imagenId: string;
+  esFirma?: boolean;
 }
 
 export function VisorImagenGarantia({
   garantiaId,
   eventoId,
   imagenId,
+  esFirma = false,
 }: Props) {
   const port = useMemo(() => crearGarantiasPort(), []);
   const [abierto, setAbierto] = useState(false);
@@ -22,6 +25,7 @@ export function VisorImagenGarantia({
     if (!abierto) {
       setUrl(null);
       setCargando(false);
+      setError(null);
       return;
     }
 
@@ -49,11 +53,7 @@ export function VisorImagenGarantia({
     }).catch((e: unknown) => {
       if (controller.signal.aborted) return;
 
-      setError(
-        e instanceof Error
-          ? e.message
-          : "No se pudo descargar la imagen.",
-      );
+      setError(mensajeErrorGarantias(e));
     }).finally(() => {
       if (!controller.signal.aborted) setCargando(false);
     });
@@ -64,15 +64,28 @@ export function VisorImagenGarantia({
     };
   }, [abierto, garantiaId, eventoId, imagenId, port]);
 
+  const etiquetaAbrir = esFirma ? "Ver firma de conformidad" : "Ver imagen";
+  const etiquetaCerrar = esFirma ? "Cerrar firma" : "Cerrar imagen";
+  const textoAlternativo = esFirma
+    ? "Firma de conformidad"
+    : "Evidencia fotográfica de garantía";
+
   return (
     <div className="space-y-2">
-      <button
-        type="button"
-        className="rounded border px-3 py-2 text-sm"
-        onClick={() => setAbierto((anterior) => !anterior)}
-      >
-        {abierto ? "Cerrar imagen" : "Ver imagen"}
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        {esFirma && (
+          <span className="rounded bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
+            Firma de conformidad
+          </span>
+        )}
+        <button
+          type="button"
+          className="rounded border px-3 py-2 text-sm"
+          onClick={() => setAbierto((anterior) => !anterior)}
+        >
+          {abierto ? etiquetaCerrar : etiquetaAbrir}
+        </button>
+      </div>
 
       {abierto && (
         <div className="space-y-2">
@@ -81,7 +94,7 @@ export function VisorImagenGarantia({
           {url && (
             <img
               src={url}
-              alt="Evidencia fotográfica de garantía"
+              alt={textoAlternativo}
               className="max-h-96 max-w-full rounded border object-contain"
             />
           )}

@@ -9,6 +9,12 @@ import { nuevaIdentidadComando } from "../domain/comandos";
 import { puedeEjecutarComando } from "../domain/permisos";
 import { crearGarantiasPort } from "../presentation/composition/crearGarantiasPort";
 import { mensajeErrorGarantias } from "../infrastructure/mappers/errorMapper";
+import {
+  etiquetaComandoArticulo,
+  etiquetaDesenlace,
+  etiquetaDictamen,
+  etiquetaRuta,
+} from "./etiquetasGarantias";
 
 interface Props {
   garantiaId: string;
@@ -168,7 +174,7 @@ export function ComandoArticuloForm({
           <option value="">Seleccionar operación</option>
           {disponibles.map((opcion) => (
             <option key={opcion} value={opcion}>
-              {opcion.replace(/-/g, " ")}
+              {etiquetaComandoArticulo(opcion)}
             </option>
           ))}
         </select>
@@ -192,7 +198,11 @@ export function ComandoArticuloForm({
                 : ["reparado", "reemplazado", "devuelto", "segunda_mano", "desarmado", "merma"]
             ).map((opcion) => (
               <option key={opcion} value={opcion}>
-                {opcion.replace(/_/g, " ")}
+                {tipo === "diagnostico"
+                  ? etiquetaRuta(opcion)
+                  : tipo === "dictamen"
+                    ? etiquetaDictamen(opcion)
+                    : etiquetaDesenlace(opcion)}
               </option>
             ))}
           </select>
@@ -229,7 +239,7 @@ export function ComandoArticuloForm({
       ) : (
         <div className="space-y-2">
           <p className="text-sm" role="status">
-            Operación preparada: {preparada.comando.tipo}
+            Operación preparada: {etiquetaComandoArticulo(preparada.comando.tipo)}
           </p>
           <button
             type="button"
