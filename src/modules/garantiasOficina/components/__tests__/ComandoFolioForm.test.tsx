@@ -278,4 +278,64 @@ describe("ComandoFolioForm", () => {
     const clave3 = mocks.ejecutar.mock.calls[2][2].claveIdempotencia;
     expect(clave3).not.toBe(clave2);
   });
+
+  it("permite editar la justificación y reenviar con la misma clave tras 422 warranty_deviation_justification_required", async () => {
+    const error422 = new AxiosError("Request failed with status code 422");
+    error422.response = {
+      status: 422,
+      data: {
+        detail: "Se requiere justificación de desvío.",
+        code: "warranty_deviation_justification_required",
+      },
+    } as AxiosResponse;
+
+    mocks.ejecutar
+      .mockRejectedValueOnce(error422)
+      .mockResolvedValueOnce({});
+
+    const onSuccess = montar(["garantias:cerrar"]);
+
+    fireEvent.change(screen.getByLabelText("Operación de folio"), {
+      target: { value: "cerrar" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Preparar operación de folio" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirmar operación de folio" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Se requiere justificación de desvío.",
+    );
+    expect(
+      screen.getByText("Justificación de desvío (requerida)"),
+    ).toBeInTheDocument();
+
+    const campoJustificacion = screen.getByLabelText(
+      "Justificación de desvío",
+    ) as HTMLTextAreaElement;
+    expect(campoJustificacion.disabled).toBe(false);
+
+    fireEvent.change(campoJustificacion, {
+      target: { value: "Cliente autorizó cierre anticipado" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Reintentar operación de folio" }),
+    );
+
+    await waitFor(() => {
+      expect(mocks.ejecutar).toHaveBeenCalledTimes(2);
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+    });
+
+    expect(mocks.ejecutar.mock.calls[0][1]).toEqual({ tipo: "cerrar" });
+    expect(mocks.ejecutar.mock.calls[1][1]).toEqual({
+      tipo: "cerrar",
+      justificacion_desvio: "Cliente autorizó cierre anticipado",
+    });
+    expect(mocks.ejecutar.mock.calls[0][2].claveIdempotencia).toBe(
+      mocks.ejecutar.mock.calls[1][2].claveIdempotencia,
+    );
+  });
 });

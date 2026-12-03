@@ -136,4 +136,33 @@ describe("VisorImagenGarantia", () => {
     expect(signal?.aborted).toBe(true);
     expect(URL.createObjectURL).not.toHaveBeenCalled();
   });
+
+  it("muestra etiqueta y botones específicos cuando la evidencia es firma de conformidad", async () => {
+    mocks.descargar.mockResolvedValue(
+      new Blob(["firma"], { type: "image/png" }),
+    );
+
+    render(
+      <VisorImagenGarantia
+        garantiaId="garantia-1"
+        eventoId="evento-1"
+        imagenId="firma-1"
+        esFirma
+      />,
+    );
+
+    expect(screen.getByText("Firma de conformidad")).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Ver firma de conformidad" }),
+    );
+
+    const imagen = await screen.findByRole("img", {
+      name: "Firma de conformidad",
+    });
+    expect(imagen.getAttribute("src")).toBe("blob:imagen-de-prueba");
+    expect(
+      screen.getByRole("button", { name: "Cerrar firma" }),
+    ).toBeInTheDocument();
+  });
 });

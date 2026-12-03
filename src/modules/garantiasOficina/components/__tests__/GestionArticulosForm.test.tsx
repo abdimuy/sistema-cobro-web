@@ -247,4 +247,40 @@ describe("GestionArticulosForm", () => {
       );
     });
   });
+
+  it("ofrece agregar artículo en en_proceso y avanzar en listo_entrega según permisos y transiciones (E3)", () => {
+    render(
+      <GestionArticulosForm
+        garantiaId="garantia-1"
+        origen="cliente"
+        estado="en_proceso"
+        articulos={[{ id: "art-le", clave: "LE-1", etapa: "listo_entrega" }]}
+        transiciones={[
+          {
+            origen: "cliente",
+            etapa: "listo_entrega",
+            siguientes: ["entregado"],
+          },
+        ]}
+        permisos={["garantias:crear", "garantias:actualizar"]}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Preparar artículo" }),
+    ).toBeEnabled();
+
+    fireEvent.change(screen.getByLabelText("Artículo"), {
+      target: { value: "art-le" },
+    });
+
+    const opciones = Array.from(
+      screen.getByLabelText("Siguiente etapa").querySelectorAll("option"),
+    ).map((o) => o.value);
+    expect(opciones).toEqual(["", "entregado"]);
+    expect(
+      screen.getByRole("button", { name: "Preparar avance" }),
+    ).toBeEnabled();
+  });
 });
