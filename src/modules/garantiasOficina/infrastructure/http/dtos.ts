@@ -51,7 +51,7 @@ export interface GarantiaDTO {
   readonly cerrado_en?: string | null;
   readonly created_at: string;
   readonly updated_at: string;
-  readonly articulos: readonly ArticuloDTO[] | null;
+  readonly articulos: readonly ArticuloDTO[];
 }
 
 export interface EventoDTO {
@@ -71,18 +71,18 @@ export interface EventoDTO {
   readonly clave_idempotencia: string;
   readonly distancia_entrega_m?: number | null;
   readonly auditoria_gps?: string | null;
-  readonly imagenes: readonly ImagenDTO[] | null;
+  readonly imagenes: readonly ImagenDTO[];
 }
 
 export interface ListarGarantiasResponseDTO {
-  readonly items: readonly GarantiaDTO[] | null;
+  readonly items: readonly GarantiaDTO[];
   readonly next_cursor: string;
   readonly has_more: boolean;
 }
 
 export interface ObtenerGarantiaResponseDTO {
   readonly garantia: GarantiaDTO;
-  readonly eventos: readonly EventoDTO[] | null;
+  readonly eventos: readonly EventoDTO[];
 }
 
 export interface TransicionGarantiaDTO {
