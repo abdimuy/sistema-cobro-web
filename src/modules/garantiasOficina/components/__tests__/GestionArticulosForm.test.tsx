@@ -202,4 +202,49 @@ describe("GestionArticulosForm", () => {
 
     expect(mocks.crearIdentidad).toHaveBeenCalledOnce();
   });
+
+  it("ofrece únicamente transiciones inventadas recibidas del catálogo del API", async () => {
+    render(
+      <GestionArticulosForm
+        garantiaId="garantia-1"
+        origen="piso"
+        estado="en_proceso"
+        articulos={[{ id: "art-inv", clave: "INV-1", etapa: "etapa_inventada_1" }]}
+        transiciones={[
+          {
+            origen: "piso",
+            etapa: "etapa_inventada_1",
+            siguientes: ["etapa_inventada_2"],
+          },
+        ]}
+        permisos={["garantias:actualizar"]}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Artículo"), {
+      target: { value: "art-inv" },
+    });
+
+    const opciones = Array.from(
+      screen.getByLabelText("Siguiente etapa").querySelectorAll("option"),
+    ).map((o) => o.value);
+
+    expect(opciones).toEqual(["", "etapa_inventada_2"]);
+
+    fireEvent.change(screen.getByLabelText("Siguiente etapa"), {
+      target: { value: "etapa_inventada_2" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Preparar avance" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+
+    await waitFor(() => {
+      expect(mocks.avanzarArticulo).toHaveBeenCalledWith(
+        "garantia-1",
+        "art-inv",
+        { etapa_destino: "etapa_inventada_2" },
+        identidad,
+      );
+    });
+  });
 });

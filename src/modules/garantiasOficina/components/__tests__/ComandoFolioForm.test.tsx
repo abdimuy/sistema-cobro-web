@@ -180,4 +180,102 @@ describe("ComandoFolioForm", () => {
       .toEqual(mocks.ejecutar.mock.calls[1]);
   });
 
+  it("no reintenta automáticamente ante un conflicto HTTP 409", async () => {
+    const error409 = new AxiosError("Request failed with status code 409");
+    error409.response = {
+      status: 409,
+      data: { detail: "El folio ya fue cerrado." },
+    } as AxiosResponse;
+    mocks.ejecutar.mockRejectedValue(error409);
+
+    const onSuccess = montar(["garantias:cerrar"]);
+
+    fireEvent.change(screen.getByLabelText("Operación de folio"), {
+      target: { value: "cerrar" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Preparar operación de folio" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirmar operación de folio" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "El folio ya fue cerrado.",
+    );
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mocks.ejecutar).toHaveBeenCalledTimes(1);
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it("cambia la clave de idempotencia al descartar o cerrar y volver a abrir", async () => {
+    mocks.ejecutar
+      .mockRejectedValueOnce(new Error("Fallo temporal"))
+      .mockResolvedValue({});
+
+    const vista1 = render(
+      <ComandoFolioForm
+        garantiaId="garantia-1"
+        permisos={["garantias:actualizar"]}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Operación de folio"), {
+      target: { value: "listo-entrega" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Preparar operación de folio" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirmar operación de folio" }),
+    );
+
+    expect(await screen.findByText("Fallo temporal")).toBeTruthy();
+
+    // Descartar y volver a preparar genera una clave nueva.
+    fireEvent.click(
+      screen.getByRole("button", { name: "Descartar operación de folio" }),
+    );
+    fireEvent.change(screen.getByLabelText("Operación de folio"), {
+      target: { value: "listo-entrega" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Preparar operación de folio" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirmar operación de folio" }),
+    );
+
+    await waitFor(() => expect(mocks.ejecutar).toHaveBeenCalledTimes(2));
+    const clave1 = mocks.ejecutar.mock.calls[0][2].claveIdempotencia;
+    const clave2 = mocks.ejecutar.mock.calls[1][2].claveIdempotencia;
+    expect(clave1).not.toBe(clave2);
+
+    // Cerrar (unmount) y reabrir genera una tercera clave distinta.
+    vista1.unmount();
+
+    render(
+      <ComandoFolioForm
+        garantiaId="garantia-1"
+        permisos={["garantias:actualizar"]}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText("Operación de folio"), {
+      target: { value: "listo-entrega" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Preparar operación de folio" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirmar operación de folio" }),
+    );
+
+    await waitFor(() => expect(mocks.ejecutar).toHaveBeenCalledTimes(3));
+    const clave3 = mocks.ejecutar.mock.calls[2][2].claveIdempotencia;
+    expect(clave3).not.toBe(clave2);
+  });
 });

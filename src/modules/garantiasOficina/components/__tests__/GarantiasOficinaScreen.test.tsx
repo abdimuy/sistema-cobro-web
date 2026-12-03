@@ -290,4 +290,32 @@ describe("GarantiasOficinaScreen", () => {
     expect(screen.getByText("Error 500")).toBeTruthy();
   });
 
+  it("pinta únicamente los códigos del catálogo inventado recibido del servidor", () => {
+    mocks.catalogos.mockReturnValue({
+      catalogos: {
+        estados: ["estado_inventado_x"],
+        etapas: ["etapa_inventada_y"],
+        ubicaciones: ["ubicacion_inventada_z"],
+        tipos_evento: ["evento_inventado"],
+        transiciones: [],
+      },
+      cargando: false,
+      error: null,
+    });
+
+    render(<GarantiasOficinaScreen />);
+
+    const valores = (label: string) =>
+      Array.from(screen.getByLabelText(label).querySelectorAll("option")).map(
+        (o) => o.value,
+      );
+
+    expect(valores("Estado")).toEqual(["", "estado_inventado_x"]);
+    expect(valores("Etapa")).toEqual(["", "etapa_inventada_y"]);
+    expect(valores("Ubicación")).toEqual(["", "ubicacion_inventada_z"]);
+
+    expect(valores("Estado")).not.toContain("abierto");
+    expect(valores("Etapa")).not.toContain("registrado");
+    expect(valores("Ubicación")).not.toContain("taller");
+  });
 });

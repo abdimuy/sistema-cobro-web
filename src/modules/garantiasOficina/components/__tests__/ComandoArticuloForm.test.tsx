@@ -1,3 +1,4 @@
+import { AxiosError, type AxiosResponse } from "axios";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { ComandoArticuloForm } from "../ComandoArticuloForm";
@@ -133,5 +134,46 @@ describe("ComandoArticuloForm", () => {
       expect(screen.getByText("Operación registrada correctamente.")).toBeTruthy();
     });
     expect(mocks.ejecutar).toHaveBeenCalledTimes(1);
+  });
+
+  it("no reintenta automáticamente ante un conflicto HTTP 409", async () => {
+    const error409 = new AxiosError("Request failed with status code 409");
+    error409.response = {
+      status: 409,
+      data: { detail: "La etapa ya cambió." },
+    } as AxiosResponse;
+    mocks.ejecutar.mockRejectedValue(error409);
+
+    const { onSuccess } = montar(["garantias:actualizar"]);
+    prepararDiagnostico();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar operación" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "La etapa ya cambió.",
+    );
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mocks.ejecutar).toHaveBeenCalledTimes(1);
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it("cambia la clave de idempotencia al cerrar y reabrir el formulario", async () => {
+    mocks.ejecutar.mockResolvedValue({});
+
+    const primeraVista = montar(["garantias:actualizar"]);
+    prepararDiagnostico();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar operación" }));
+    await waitFor(() => expect(mocks.ejecutar).toHaveBeenCalledTimes(1));
+
+    primeraVista.unmount();
+
+    montar(["garantias:actualizar"]);
+    prepararDiagnostico();
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar operación" }));
+    await waitFor(() => expect(mocks.ejecutar).toHaveBeenCalledTimes(2));
+
+    expect(mocks.ejecutar.mock.calls[0][3].claveIdempotencia).not.toBe(
+      mocks.ejecutar.mock.calls[1][3].claveIdempotencia,
+    );
   });
 });
