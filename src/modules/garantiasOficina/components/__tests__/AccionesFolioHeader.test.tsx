@@ -159,4 +159,46 @@ describe("AccionesFolioHeader", () => {
       mocks.ejecutarComandoFolio.mock.calls[1][2].claveIdempotencia;
     expect(clave1).not.toBe(clave2);
   });
+
+  it("conserva deviceCreatedAt al reintentar aunque avance el reloj (F3)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
+      mocks.ejecutarComandoFolio
+        .mockRejectedValueOnce(new DomainError("http_500", "Error temporal."))
+        .mockResolvedValueOnce({});
+
+      const onSuccess = montar(["garantias:cerrar"]);
+
+      fireEvent.click(screen.getByRole("button", { name: "Cerrar garantía" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Confirmar cierre" }),
+      );
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Error temporal.",
+      );
+
+      vi.setSystemTime(new Date("2026-11-15T10:05:00.000Z"));
+
+      fireEvent.click(screen.getByRole("button", { name: "Reintentar cierre" }));
+
+      await waitFor(() => {
+        expect(mocks.ejecutarComandoFolio).toHaveBeenCalledTimes(2);
+        expect(onSuccess).toHaveBeenCalledTimes(1);
+      });
+
+      expect(mocks.ejecutarComandoFolio.mock.calls[0][2].deviceCreatedAt).toBe(
+        "2026-11-15T10:00:00.000Z",
+      );
+      expect(mocks.ejecutarComandoFolio.mock.calls[1][2].deviceCreatedAt).toBe(
+        "2026-11-15T10:00:00.000Z",
+      );
+      expect(mocks.ejecutarComandoFolio.mock.calls[0][2].claveIdempotencia).toBe(
+        mocks.ejecutarComandoFolio.mock.calls[1][2].claveIdempotencia,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

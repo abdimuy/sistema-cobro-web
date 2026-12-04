@@ -139,6 +139,31 @@ describe("useBandejaGarantias", () => {
       "No tienes permiso para realizar esta operación.",
     );
   });
+
+  it("envía el filtro etapa al puerto al listar garantías (F6)", async () => {
+    const port = new FakeGarantiasPort();
+    port.listarResponse = pagina;
+
+    const { rerender } = renderHook(
+      ({ etapa }) => useBandejaGarantias({ etapa }),
+      {
+        initialProps: { etapa: "en_taller" },
+        wrapper: wrapperDe(port),
+      },
+    );
+
+    await waitFor(() => {
+      expect(port.listarCalls).toHaveLength(1);
+    });
+    expect(port.listarCalls[0].filtros).toEqual({ etapa: "en_taller" });
+
+    rerender({ etapa: "reparado_taller" });
+
+    await waitFor(() => {
+      expect(port.listarCalls).toHaveLength(2);
+    });
+    expect(port.listarCalls[1].filtros).toEqual({ etapa: "reparado_taller" });
+  });
 });
 
 describe("useDetalleGarantia", () => {

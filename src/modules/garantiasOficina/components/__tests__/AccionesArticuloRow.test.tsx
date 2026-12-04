@@ -184,4 +184,52 @@ describe("AccionesArticuloRow", () => {
       { tipo: "diagnostico", ruta: "taller", rol_decisor: "oficina" },
     ]);
   });
+
+  it("muestra Cambio físico y Desenlace con permiso garantias:autorizar y los oculta sin él (F5)", () => {
+    const vistaConAutorizar = render(
+      <AccionesArticuloRow
+        garantiaId="gar-1"
+        origen="piso"
+        articulo={articuloBase}
+        transiciones={[]}
+        permisos={["garantias:autorizar"]}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Cambio físico" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Desenlace" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Diagnóstico" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Dictamen" })).toBeNull();
+
+    vistaConAutorizar.unmount();
+
+    render(
+      <AccionesArticuloRow
+        garantiaId="gar-1"
+        origen="piso"
+        articulo={articuloBase}
+        transiciones={[]}
+        permisos={["garantias:actualizar"]}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Diagnóstico" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Dictamen" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cambio físico" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "Desenlace" })).toBeNull();
+  });
 });

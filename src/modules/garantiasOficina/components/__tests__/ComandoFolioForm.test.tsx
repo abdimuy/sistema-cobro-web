@@ -338,4 +338,51 @@ describe("ComandoFolioForm", () => {
       mocks.ejecutar.mock.calls[1][2].claveIdempotencia,
     );
   });
+
+  it("conserva deviceCreatedAt al reintentar aunque avance el reloj (F3)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
+      mocks.ejecutar
+        .mockRejectedValueOnce(new Error("Fallo temporal"))
+        .mockResolvedValueOnce({});
+
+      const onSuccess = montar(["garantias:actualizar"]);
+
+      fireEvent.change(screen.getByLabelText("Operación de folio"), {
+        target: { value: "listo-entrega" },
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Preparar operación de folio" }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Confirmar operación de folio" }),
+      );
+
+      expect(await screen.findByText("Fallo temporal")).toBeInTheDocument();
+
+      vi.setSystemTime(new Date("2026-11-15T10:05:00.000Z"));
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reintentar operación de folio" }),
+      );
+
+      await waitFor(() => {
+        expect(mocks.ejecutar).toHaveBeenCalledTimes(2);
+        expect(onSuccess).toHaveBeenCalledTimes(1);
+      });
+
+      expect(mocks.ejecutar.mock.calls[0][2].deviceCreatedAt).toBe(
+        "2026-11-15T10:00:00.000Z",
+      );
+      expect(mocks.ejecutar.mock.calls[1][2].deviceCreatedAt).toBe(
+        "2026-11-15T10:00:00.000Z",
+      );
+      expect(mocks.ejecutar.mock.calls[0][2].claveIdempotencia).toBe(
+        mocks.ejecutar.mock.calls[1][2].claveIdempotencia,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

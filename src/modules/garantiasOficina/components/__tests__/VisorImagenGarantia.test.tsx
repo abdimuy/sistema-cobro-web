@@ -165,4 +165,25 @@ describe("VisorImagenGarantia", () => {
       screen.getByRole("button", { name: "Cerrar firma" }),
     ).toBeInTheDocument();
   });
+
+  it("libera la URL temporal al desmontar el componente con la imagen abierta (F9)", async () => {
+    mocks.descargar.mockResolvedValue(
+      new Blob(["imagen"], { type: "image/png" }),
+    );
+
+    const { unmount } = montar();
+
+    fireEvent.click(screen.getByRole("button", { name: "Ver imagen" }));
+
+    await screen.findByRole("img", {
+      name: "Evidencia fotográfica de garantía",
+    });
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+    unmount();
+
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith(
+      "blob:imagen-de-prueba",
+    );
+  });
 });
