@@ -143,7 +143,6 @@ export class FakeGarantiasPort implements GarantiasPort {
   avanzarArticuloResponse: Respuesta<unknown> = { ok: true };
   ejecutarComandoArticuloResponse: Respuesta<unknown> = { ok: true };
   ejecutarComandoFolioResponse: Respuesta<unknown> = { ok: true };
-  entregarGarantiaResponse: Respuesta<unknown> = { ok: true };
 
   throwOnNext: Partial<Record<keyof GarantiasPort, unknown>> = {};
 
@@ -184,14 +183,6 @@ export class FakeGarantiasPort implements GarantiasPort {
   ejecutarComandoFolioCalls: Array<{
     garantiaId: string;
     comando: SolicitudComandoFolio;
-    identidad: IdentidadComando;
-    signal?: AbortSignal;
-  }> = [];
-  entregarGarantiaCalls: Array<{
-    garantiaId: string;
-    firma: File;
-    gpsLat: number;
-    gpsLon: number;
     identidad: IdentidadComando;
     signal?: AbortSignal;
   }> = [];
@@ -314,25 +305,5 @@ export class FakeGarantiasPort implements GarantiasPort {
     });
     this.consumirError("ejecutarComandoFolio");
     return resolver(this.ejecutarComandoFolioResponse);
-  }
-
-  async entregarGarantia(
-    garantiaId: string,
-    firma: File,
-    gpsLat: number,
-    gpsLon: number,
-    identidad: IdentidadComando,
-    signal?: AbortSignal,
-  ): Promise<unknown> {
-    this.entregarGarantiaCalls.push({
-      garantiaId,
-      firma,
-      gpsLat,
-      gpsLon,
-      identidad,
-      signal,
-    });
-    this.consumirError("entregarGarantia");
-    return resolver(this.entregarGarantiaResponse);
   }
 }

@@ -18,7 +18,6 @@ import {
   avanzarArticuloGarantia,
   ejecutarComandoArticuloGarantia,
   ejecutarComandoFolioGarantia,
-  entregarGarantia,
 } from "../comandos";
 
 describe("Casos de uso de Garantías de oficina", () => {
@@ -91,7 +90,6 @@ describe("Casos de uso de Garantías de oficina", () => {
     const port = new FakeGarantiasPort();
     const identidad = nuevaIdentidadComando();
     const controller = new AbortController();
-    const firma = new File(["firma"], "firma.png", { type: "image/png" });
 
     await agregarArticuloGarantia(
       port,
@@ -123,15 +121,6 @@ describe("Casos de uso de Garantías de oficina", () => {
       identidad,
       controller.signal,
     );
-    await entregarGarantia(
-      port,
-      "gar-1",
-      firma,
-      19.7,
-      -101.2,
-      identidad,
-      controller.signal,
-    );
 
     expect(port.agregarArticuloCalls[0].identidad).toBe(identidad);
     expect(port.avanzarArticuloCalls[0].solicitud.etapa_destino).toBe(
@@ -143,14 +132,6 @@ describe("Casos de uso de Garantías de oficina", () => {
     });
     expect(port.ejecutarComandoFolioCalls[0].comando).toEqual({
       tipo: "iniciar-proceso",
-    });
-    expect(port.entregarGarantiaCalls[0]).toMatchObject({
-      garantiaId: "gar-1",
-      firma,
-      gpsLat: 19.7,
-      gpsLon: -101.2,
-      identidad,
-      signal: controller.signal,
     });
   });
 });

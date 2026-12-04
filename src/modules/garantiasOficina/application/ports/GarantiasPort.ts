@@ -27,16 +27,6 @@ export interface GarantiasPort {
     signal?: AbortSignal,
   ): Promise<unknown>;
 
-  entregarGarantia(
-    garantiaId: string,
-    firma: File,
-    gpsLat: number,
-    gpsLon: number,
-    identidad: IdentidadComando,
-    signal?: AbortSignal,
-  ): Promise<unknown>;
-
-
   ejecutarComandoFolio(
     garantiaId: string,
     comando: SolicitudComandoFolio,

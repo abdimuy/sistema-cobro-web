@@ -62,22 +62,3 @@ export function ejecutarComandoFolioGarantia(
 ): Promise<unknown> {
   return port.ejecutarComandoFolio(garantiaId, comando, identidad, signal);
 }
-
-export function entregarGarantia(
-  port: GarantiasPort,
-  garantiaId: string,
-  firma: File,
-  gpsLat: number,
-  gpsLon: number,
-  identidad: IdentidadComando,
-  signal?: AbortSignal,
-): Promise<unknown> {
-  return port.entregarGarantia(
-    garantiaId,
-    firma,
-    gpsLat,
-    gpsLon,
-    identidad,
-    signal,
-  );
-}

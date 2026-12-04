@@ -150,38 +150,6 @@ export class HttpGarantiasAdapter implements GarantiasPort {
     }
   }
 
-  async entregarGarantia(
-    garantiaId: string,
-    firma: File,
-    gpsLat: number,
-    gpsLon: number,
-    identidad: IdentidadComando,
-    signal?: AbortSignal,
-  ): Promise<unknown> {
-    const formulario = new FormData();
-    formulario.append("device_created_at", identidad.deviceCreatedAt);
-    formulario.append("gps_lat", String(gpsLat));
-    formulario.append("gps_lon", String(gpsLon));
-    formulario.append("firma", firma, firma.name);
-
-    try {
-      const { data } = await this.client.post<unknown>(
-        `/garantias/${segmento(garantiaId)}/entregar`,
-        formulario,
-        {
-          headers: {
-            "Idempotency-Key": identidad.claveIdempotencia,
-          },
-          signal,
-        },
-      );
-
-      return data;
-    } catch (e) {
-      throw apperrorToDomainError(e);
-    }
-  }
-
   async ejecutarComandoFolio(
     garantiaId: string,
     comando: SolicitudComandoFolio,
