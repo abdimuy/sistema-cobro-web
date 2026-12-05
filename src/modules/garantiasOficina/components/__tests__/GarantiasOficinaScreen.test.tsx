@@ -1,0 +1,497 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { rangoFiltroGarantias } from "../../domain/fechas";
+import { GarantiasOficinaScreen } from "../GarantiasOficinaScreen";
+
+const mocks = vi.hoisted(() => ({
+  permisos: vi.fn(),
+  bandeja: vi.fn(),
+  detalle: vi.fn(),
+  catalogos: vi.fn(),
+}));
+
+vi.mock("../../presentation/hooks/usePermisosGarantias", () => ({
+  usePermisosGarantias: mocks.permisos,
+}));
+
+vi.mock("../../presentation/hooks/useGarantias", () => ({
+  useBandejaGarantias: mocks.bandeja,
+  useDetalleGarantia: mocks.detalle,
+}));
+
+vi.mock("../../presentation/hooks/useCatalogosGarantias", () => ({
+  useCatalogosGarantias: mocks.catalogos,
+}));
+
+vi.mock("../AccionesFolioHeader", () => ({
+  AccionesFolioHeader: () => <div>Acciones de folio</div>,
+}));
+
+vi.mock("../AccionesArticuloRow", () => ({
+  AccionesArticuloRow: () => <div>Acciones de artículo</div>,
+}));
+
+vi.mock("../VisorImagenGarantia", () => ({
+  VisorImagenGarantia: ({ esFirma }: { esFirma?: boolean }) => (
+    <div>{esFirma ? "Visor de firma" : "Visor de evidencia"}</div>
+  ),
+}));
+
+const garantia = {
+  id: "garantia-1",
+  folio: "G-001",
+  origen: "cliente",
+  cliente_id: 15,
+  estado: "abierto",
+  description: "Garantía de prueba",
+  abierto_por: "usuario-1",
+  created_at: "2026-11-13T14:00:00Z",
+  updated_at: "2026-11-13T14:00:00Z",
+  articulos: [],
+};
+
+const garantia2 = {
+  ...garantia,
+  id: "garantia-2",
+  folio: "G-002",
+  description: "Segunda garantía",
+};
+
+const detalle = {
+  garantia,
+  eventos: [],
+};
+
+describe("GarantiasOficinaScreen", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+
+    mocks.permisos.mockReturnValue({
+      permisos: ["garantias:leer"],
+      cargando: false,
+      error: null,
+    });
+
+    mocks.catalogos.mockReturnValue({
+      catalogos: {
+        estados: ["abierto", "cerrado"],
+        etapas: ["registrado"],
+        ubicaciones: ["taller"],
+        tipos_evento: [],
+        transiciones: [
+          {
+            origen: "cliente",
+            etapa: "registrado",
+            siguientes: ["en_revision"],
+          },
+          {
+            origen: "piso",
+            etapa: "registrado",
+            siguientes: ["en_taller"],
+          },
+        ],
+      },
+      cargando: false,
+      error: null,
+    });
+
+    mocks.bandeja.mockReturnValue({
+      pagina: {
+        items: [garantia],
+        next_cursor: "cursor-2",
+        has_more: true,
+      },
+      cargando: false,
+      error: null,
+    });
+
+    mocks.detalle.mockImplementation((id: string | null) => ({
+      detalle: id === "garantia-1" ? detalle : null,
+      cargando: false,
+      error: null,
+    }));
+  });
+
+  it("espera los permisos antes de montar la bandeja", () => {
+    mocks.permisos.mockReturnValue({
+      permisos: [],
+      cargando: true,
+      error: null,
+    });
+
+    render(<GarantiasOficinaScreen />);
+
+    expect(
+      screen.getByText("Comprobando permisos de Garantías..."),
+    ).toBeTruthy();
+    expect(mocks.bandeja).not.toHaveBeenCalled();
+    expect(mocks.catalogos).not.toHaveBeenCalled();
+  });
+
+  it("bloquea la bandeja si falla la consulta de permisos", () => {
+    mocks.permisos.mockReturnValue({
+      permisos: [],
+      cargando: false,
+      error: "HTTP 401",
+    });
+
+    render(<GarantiasOficinaScreen />);
+
+    expect(screen.getByRole("alert").textContent).toContain("HTTP 401");
+    expect(mocks.bandeja).not.toHaveBeenCalled();
+  });
+
+  it("impide consultar garantías sin permiso de lectura", () => {
+    mocks.permisos.mockReturnValue({
+      permisos: ["garantias:crear"],
+      cargando: false,
+      error: null,
+    });
+
+    render(<GarantiasOficinaScreen />);
+
+    expect(
+      screen.getByText("No tienes permiso para consultar garantías."),
+    ).toBeTruthy();
+    expect(mocks.bandeja).not.toHaveBeenCalled();
+  });
+
+  it("muestra la bandeja con un folio autorizado", () => {
+    render(<GarantiasOficinaScreen />);
+
+    expect(screen.getByText("Garantías de oficina")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /G-001/ })).toBeTruthy();
+    expect(mocks.bandeja).toHaveBeenCalled();
+  });
+
+  it("muestra el detalle al seleccionar un folio", () => {
+    render(<GarantiasOficinaScreen />);
+
+    fireEvent.click(screen.getByRole("button", { name: /G-001/ }));
+
+    expect(mocks.detalle).toHaveBeenLastCalledWith("garantia-1", 0);
+    expect(screen.getByText("Acciones de folio")).toBeTruthy();
+    expect(screen.getByText("Cierre y auditoría")).toBeTruthy();
+    expect(screen.getByText("Historial de eventos")).toBeTruthy();
+  });
+
+  it("aplica los filtros seleccionados a la bandeja", () => {
+    render(<GarantiasOficinaScreen />);
+
+    fireEvent.change(screen.getByLabelText("Estado"), {
+      target: { value: "cerrado" },
+    });
+
+    expect(mocks.bandeja).toHaveBeenLastCalledWith(
+      expect.objectContaining({ estado: "cerrado" }),
+      undefined,
+      0,
+    );
+  });
+
+  it("envía el cursor al presionar Cargar más", () => {
+    render(<GarantiasOficinaScreen />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cargar más" }));
+
+    expect(mocks.bandeja).toHaveBeenLastCalledWith(
+      expect.any(Object),
+      "cursor-2",
+      0,
+    );
+  });
+
+  it("muestra el mensaje de bandeja vacía", () => {
+    mocks.bandeja.mockReturnValue({
+      pagina: {
+        items: [],
+        next_cursor: "",
+        has_more: false,
+      },
+      cargando: false,
+      error: null,
+    });
+
+    render(<GarantiasOficinaScreen />);
+
+    expect(
+      screen.getByText("No se encontraron garantías con esos filtros."),
+    ).toBeTruthy();
+
+    expect(
+      (screen.getByRole("button", { name: "Cargar más" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  });
+
+  it("acumula folios sin duplicar al presionar Cargar más", () => {
+    const pagina1 = {
+      pagina: {
+        items: [garantia],
+        next_cursor: "cursor-2",
+        has_more: true,
+      },
+      cargando: false,
+      error: null,
+    };
+    const pagina2 = {
+      pagina: {
+        items: [garantia, garantia2],
+        next_cursor: "",
+        has_more: false,
+      },
+      cargando: false,
+      error: null,
+    };
+
+    mocks.bandeja.mockImplementation((_filtros, cursor?: string) =>
+      cursor === "cursor-2" ? pagina2 : pagina1,
+    );
+
+    render(<GarantiasOficinaScreen />);
+
+    expect(screen.getByText("Mostrando 1 folio")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cargar más" }));
+
+    expect(screen.getByRole("button", { name: /G-001/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /G-002/ })).toBeTruthy();
+    expect(screen.getByText("Mostrando 2 folios")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Cargar más" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+  });
+
+  it("reinicia la paginación al cambiar el origen", () => {
+    render(<GarantiasOficinaScreen />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cargar más" }));
+
+    expect(mocks.bandeja).toHaveBeenLastCalledWith(
+      expect.any(Object),
+      "cursor-2",
+      0,
+    );
+
+    fireEvent.change(screen.getByLabelText("Origen"), {
+      target: { value: "piso" },
+    });
+
+    expect(mocks.bandeja).toHaveBeenLastCalledWith(
+      expect.objectContaining({ origen: "piso" }),
+      undefined,
+      0,
+    );
+  });
+
+  it("aplica filtros de etapa, ubicación y cliente", () => {
+    render(<GarantiasOficinaScreen />);
+
+    fireEvent.change(screen.getByLabelText("Etapa"), {
+      target: { value: "registrado" },
+    });
+
+    fireEvent.change(screen.getByLabelText("Ubicación"), {
+      target: { value: "taller" },
+    });
+
+    fireEvent.change(screen.getByLabelText("ID cliente"), {
+      target: { value: "15" },
+    });
+
+    expect(mocks.bandeja).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        etapa: "registrado",
+        ubicacion: "taller",
+        cliente_id: 15,
+      }),
+      undefined,
+      0,
+    );
+  });
+
+  it("aplica filtros desde y hasta con rango de negocio y valida rangos invertidos", () => {
+    render(<GarantiasOficinaScreen />);
+
+    fireEvent.change(screen.getByLabelText("Desde"), {
+      target: { value: "2026-11-10" },
+    });
+    fireEvent.change(screen.getByLabelText("Hasta"), {
+      target: { value: "2026-11-12" },
+    });
+
+    expect(mocks.bandeja).toHaveBeenLastCalledWith(
+      expect.objectContaining(rangoFiltroGarantias("2026-11-10", "2026-11-12")),
+      undefined,
+      0,
+    );
+
+    fireEvent.change(screen.getByLabelText("Hasta"), {
+      target: { value: "2026-11-05" },
+    });
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      "El rango de fechas no es válido",
+    );
+  });
+
+  it("muestra un error de catálogos sin ocultar la bandeja", () => {
+    mocks.catalogos.mockReturnValue({
+      catalogos: null,
+      cargando: false,
+      error: "No disponibles",
+    });
+
+    render(<GarantiasOficinaScreen />);
+
+    expect(screen.getByText(/No se pudieron cargar los filtros/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /G-001/ })).toBeTruthy();
+  });
+
+  it("muestra un error de la bandeja", () => {
+    mocks.bandeja.mockReturnValue({
+      pagina: null,
+      cargando: false,
+      error: "Error 500",
+    });
+
+    render(<GarantiasOficinaScreen />);
+
+    expect(screen.getByText("Error 500")).toBeTruthy();
+  });
+
+  it("pinta únicamente los códigos del catálogo inventado recibido del servidor", () => {
+    mocks.catalogos.mockReturnValue({
+      catalogos: {
+        estados: ["estado_inventado_x"],
+        etapas: ["etapa_inventada_y"],
+        ubicaciones: ["ubicacion_inventada_z"],
+        tipos_evento: ["evento_inventado"],
+        transiciones: [
+          {
+            origen: "origen_inventado_w",
+            etapa: "etapa_inventada_y",
+            siguientes: ["etapa_inventada_2"],
+          },
+        ],
+      },
+      cargando: false,
+      error: null,
+    });
+
+    render(<GarantiasOficinaScreen />);
+
+    const valores = (label: string) =>
+      Array.from(screen.getByLabelText(label).querySelectorAll("option")).map(
+        (o) => o.value,
+      );
+
+    expect(valores("Estado")).toEqual(["", "estado_inventado_x"]);
+    expect(valores("Origen")).toEqual(["", "origen_inventado_w"]);
+    expect(valores("Etapa")).toEqual(["", "etapa_inventada_y"]);
+    expect(valores("Ubicación")).toEqual(["", "ubicacion_inventada_z"]);
+
+    expect(valores("Estado")).not.toContain("abierto");
+    expect(valores("Origen")).not.toContain("cliente");
+    expect(valores("Origen")).not.toContain("piso");
+    expect(valores("Etapa")).not.toContain("registrado");
+    expect(valores("Ubicación")).not.toContain("taller");
+  });
+
+  it("muestra el detalle completo con firma, distancia de entrega, auditoría GPS y ruta del artículo", () => {
+    const detalleCompleto = {
+      garantia: {
+        ...garantia,
+        calle: "Av. Reforma",
+        numero_exterior: "123",
+        colonia: "Centro",
+        ciudad: "León",
+        codigo_postal: "37000",
+        vigencia_hasta: "2026-12-31",
+        gps_lat: 21.1234,
+        gps_lon: -101.6789,
+        cerrado_en: "2026-11-15T18:00:00Z",
+        articulos: [
+          {
+            id: "art-1",
+            garantia_id: "garantia-1",
+            rol: "reemplazo",
+            reemplaza_a: "art-0",
+            clave: "SAL-100",
+            description: "Sala modular",
+            ruta: "taller",
+            etapa: "reparado_taller",
+            ubicacion: "taller",
+            dictamen: "aceptada",
+            desenlace: "reemplazado",
+            created_at: "2026-11-13T14:00:00Z",
+            updated_at: "2026-11-14T10:00:00Z",
+          },
+        ],
+      },
+      eventos: [
+        {
+          id: "evt-1",
+          garantia_id: "garantia-1",
+          articulo_ref: "art-1",
+          tipo: "entrega",
+          description: "Entrega en domicilio",
+          usuario: "chofer-1",
+          created_at: "2026-11-15T17:30:00Z",
+          device_created_at: "2026-11-15T17:29:00Z",
+          clave_idempotencia: "idem-1",
+          distancia_entrega_m: 42,
+          auditoria_gps: "aproximada",
+          gps_lat: 21.1235,
+          gps_lon: -101.6788,
+          imagenes: [
+            {
+              id: "img-1",
+              tipo: "evidencia",
+              descripcion: "Fachada",
+              subida_por: "chofer-1",
+              created_at: "2026-11-15T17:29:00Z",
+              url: "/garantias/garantia-1/eventos/evt-1/imagenes/img-1",
+            },
+            {
+              id: "img-2",
+              tipo: "firma",
+              descripcion: "Firma cliente",
+              subida_por: "chofer-1",
+              created_at: "2026-11-15T17:29:30Z",
+              url: "/garantias/garantia-1/eventos/evt-1/imagenes/img-2",
+            },
+          ],
+        },
+      ],
+    };
+
+    mocks.detalle.mockImplementation((id: string | null) => ({
+      detalle: id === "garantia-1" ? detalleCompleto : null,
+      cargando: false,
+      error: null,
+    }));
+
+    render(<GarantiasOficinaScreen />);
+
+    fireEvent.click(screen.getByRole("button", { name: /G-001/ }));
+
+    expect(
+      screen.getByText("Av. Reforma 123, Centro, León, CP 37000"),
+    ).toBeTruthy();
+    expect(screen.getByText("Ruta").parentElement?.textContent).toContain(
+      "Taller",
+    );
+    expect(screen.getByText("Acciones de artículo")).toBeTruthy();
+    expect(
+      screen.getAllByText(/Distancia de entrega: 42 m/).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByText(/ubicación aproximada/i).length,
+    ).toBeGreaterThan(0);
+    expect(screen.getByText("Imágenes del evento (2)")).toBeTruthy();
+    expect(screen.getByText("Visor de evidencia")).toBeTruthy();
+    expect(screen.getByText("Visor de firma")).toBeTruthy();
+  });
+});

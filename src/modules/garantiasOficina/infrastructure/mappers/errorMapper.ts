@@ -1,0 +1,116 @@
+import axios from "axios";
+import { DomainError } from "../../domain/errors";
+
+const MENSAJES_HTTP: Record<number, string> = {
+  401: "Tu sesión expiró o no tienes autorización. Inicia sesión nuevamente.",
+  403: "No tienes permiso para realizar esta operación.",
+  404: "No se encontró el recurso solicitado.",
+  409: "La operación entra en conflicto con el estado actual.",
+  422: "La operación no cumple las reglas de la garantía.",
+};
+
+function codigoHuma(data: Record<string, unknown>): string | null {
+  if (!Array.isArray(data.errors)) return null;
+  for (const e of data.errors) {
+    const m =
+      e && typeof e === "object"
+        ? (e as { message?: unknown }).message
+        : null;
+    if (typeof m !== "string") continue;
+    const igual = /^code=([a-z0-9_]+)$/.exec(m);
+    if (igual) return igual[1];
+    const dosPuntos = /^([a-z0-9_]+):/.exec(m);
+    if (dosPuntos) return dosPuntos[1];
+  }
+  return null;
+}
+
+function primerTexto(
+  data: Record<string, unknown>,
+  campos: readonly string[],
+): string | null {
+  for (const campo of campos) {
+    const valor = data[campo];
+    if (typeof valor === "string" && valor.trim()) {
+      return valor.trim();
+    }
+  }
+  return null;
+}
+
+/**
+ * Traduce cualquier error HTTP, de red o inesperado a un `DomainError`
+ * con `code` estable y mensaje en español apto para la interfaz.
+ */
+export function apperrorToDomainError(error: unknown): DomainError {
+  if (error instanceof DomainError) return error;
+
+  if (axios.isAxiosError(error)) {
+    if (!error.response) {
+      const code = error.code === "ECONNABORTED" ? "timeout" : "network_error";
+      const message =
+        code === "timeout"
+          ? "El servidor tardó demasiado en responder."
+          : "No hay conexión con el servidor.";
+      return new DomainError(code, message);
+    }
+
+    const status = error.response.status;
+    const raw = error.response.data;
+    const data = (
+      raw && typeof raw === "object" ? raw : {}
+    ) as Record<string, unknown>;
+
+    const code =
+      (typeof data.code === "string" && data.code.trim()) ||
+      codigoHuma(data) ||
+      `http_${status}`;
+
+    const message =
+      primerTexto(data, ["detail", "message"]) ??
+      MENSAJES_HTTP[status] ??
+      primerTexto(data, ["title"]) ??
+      `No se pudo completar la operación (HTTP ${status}).`;
+
+    return new DomainError(code, message);
+  }
+
+  return error instanceof Error
+    ? new DomainError("error_inesperado", error.message)
+    : new DomainError("error_inesperado", "Ocurrió un error inesperado.");
+}
+
+export function mensajeErrorGarantias(error: unknown): string {
+  return apperrorToDomainError(error).message;
+}
+
+/**
+ * Con `responseType: "blob"`, los errores JSON del API llegan envueltos en `Blob`.
+ * Lee el contenido como JSON para que `apperrorToDomainError` pueda extraer `detail` y `code`.
+ */
+export async function normalizarErrorBlob(err: unknown): Promise<unknown> {
+  if (
+    !axios.isAxiosError(err) ||
+    !err.response ||
+    !(err.response.data instanceof Blob)
+  ) {
+    return err;
+  }
+
+  const respuesta = err.response;
+  const cuerpo = respuesta.data as Blob;
+
+  try {
+    const texto = await new Promise<string>((resolve, reject) => {
+      const lector = new FileReader();
+      lector.onload = () => resolve(String(lector.result ?? ""));
+      lector.onerror = () => reject(lector.error);
+      lector.readAsText(cuerpo);
+    });
+    respuesta.data = JSON.parse(texto);
+  } catch {
+    // Cuerpo no JSON: conserva el Blob para caer en el mensaje español del HTTP status.
+  }
+
+  return err;
+}

@@ -1,0 +1,204 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { DomainError } from "../../domain/errors";
+import { AccionesFolioHeader } from "../AccionesFolioHeader";
+
+const mocks = vi.hoisted(() => ({
+  agregarArticulo: vi.fn(),
+  ejecutarComandoFolio: vi.fn(),
+}));
+
+vi.mock("../../presentation/composition/crearGarantiasPort", () => ({
+  crearGarantiasPort: () => ({
+    agregarArticulo: mocks.agregarArticulo,
+    ejecutarComandoFolio: mocks.ejecutarComandoFolio,
+  }),
+}));
+
+function montar(permisos: string[]) {
+  const onSuccess = vi.fn();
+  render(
+    <AccionesFolioHeader
+      garantiaId="garantia-1"
+      permisos={permisos}
+      onSuccess={onSuccess}
+    />,
+  );
+  return onSuccess;
+}
+
+describe("AccionesFolioHeader", () => {
+  beforeEach(() => {
+    mocks.agregarArticulo.mockReset();
+    mocks.ejecutarComandoFolio.mockReset();
+  });
+
+  it("oculta acciones cuando el usuario solo tiene permiso de lectura", () => {
+    montar(["garantias:leer"]);
+    expect(screen.queryByLabelText("Acciones de folio")).toBeNull();
+  });
+
+  it("permite agregar un artículo y notifica onSuccess", async () => {
+    mocks.agregarArticulo.mockResolvedValueOnce({ ok: true });
+    const onSuccess = montar(["garantias:crear"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Agregar artículo" }));
+    fireEvent.change(screen.getByLabelText("Clave del artículo"), {
+      target: { value: "ART-900" },
+    });
+    fireEvent.change(screen.getByLabelText("Descripción del artículo"), {
+      target: { value: "Buró lateral" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar artículo" }));
+
+    await waitFor(() => {
+      expect(mocks.agregarArticulo).toHaveBeenCalledTimes(1);
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+    });
+
+    expect(mocks.agregarArticulo.mock.calls[0][0]).toBe("garantia-1");
+    expect(mocks.agregarArticulo.mock.calls[0][1]).toEqual({
+      clave: "ART-900",
+      description: "Buró lateral",
+    });
+  });
+
+  it("permite editar justificación y reintentar con la misma clave tras 422 de desvío", async () => {
+    mocks.ejecutarComandoFolio
+      .mockRejectedValueOnce(
+        new DomainError(
+          "warranty_deviation_justification_required",
+          "Falta justificación de desvío.",
+        ),
+      )
+      .mockResolvedValueOnce({});
+
+    const onSuccess = montar(["garantias:cerrar"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar garantía" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar cierre" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Falta justificación de desvío.",
+    );
+    expect(
+      screen.getByText("Justificación de desvío (requerida)"),
+    ).toBeInTheDocument();
+
+    const campoJustificacion = screen.getByLabelText(
+      "Justificación de desvío",
+    ) as HTMLTextAreaElement;
+    expect(campoJustificacion.disabled).toBe(false);
+
+    fireEvent.change(campoJustificacion, {
+      target: { value: "Desvío aprobado por gerencia" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar cierre" }));
+
+    await waitFor(() => {
+      expect(mocks.ejecutarComandoFolio).toHaveBeenCalledTimes(2);
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+    });
+
+    expect(mocks.ejecutarComandoFolio.mock.calls[0][1]).toEqual({
+      tipo: "cerrar",
+    });
+    expect(mocks.ejecutarComandoFolio.mock.calls[1][1]).toEqual({
+      tipo: "cerrar",
+      justificacion_desvio: "Desvío aprobado por gerencia",
+    });
+    expect(mocks.ejecutarComandoFolio.mock.calls[0][2].claveIdempotencia).toBe(
+      mocks.ejecutarComandoFolio.mock.calls[1][2].claveIdempotencia,
+    );
+  });
+
+  it("no reintenta automáticamente ante conflicto HTTP 409", async () => {
+    mocks.ejecutarComandoFolio.mockRejectedValue(
+      new DomainError("http_409", "Conflicto de estado."),
+    );
+
+    const onSuccess = montar(["garantias:cerrar"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar garantía" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar cierre" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Conflicto de estado.",
+    );
+
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mocks.ejecutarComandoFolio).toHaveBeenCalledTimes(1);
+    expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it("cambia la clave de idempotencia al descartar o cerrar y reabrir el panel", async () => {
+    mocks.ejecutarComandoFolio
+      .mockRejectedValueOnce(new DomainError("http_500", "Error temporal."))
+      .mockResolvedValue({});
+
+    montar(["garantias:cerrar"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar garantía" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar cierre" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Error temporal.",
+    );
+
+    // Descartar y volver a abrir el panel genera una nueva clave.
+    fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar garantía" }));
+    fireEvent.click(screen.getByRole("button", { name: "Confirmar cierre" }));
+
+    await waitFor(() =>
+      expect(mocks.ejecutarComandoFolio).toHaveBeenCalledTimes(2),
+    );
+    const clave1 =
+      mocks.ejecutarComandoFolio.mock.calls[0][2].claveIdempotencia;
+    const clave2 =
+      mocks.ejecutarComandoFolio.mock.calls[1][2].claveIdempotencia;
+    expect(clave1).not.toBe(clave2);
+  });
+
+  it("conserva deviceCreatedAt al reintentar aunque avance el reloj (F3)", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
+      mocks.ejecutarComandoFolio
+        .mockRejectedValueOnce(new DomainError("http_500", "Error temporal."))
+        .mockResolvedValueOnce({});
+
+      const onSuccess = montar(["garantias:cerrar"]);
+
+      fireEvent.click(screen.getByRole("button", { name: "Cerrar garantía" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Confirmar cierre" }),
+      );
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Error temporal.",
+      );
+
+      vi.setSystemTime(new Date("2026-11-15T10:05:00.000Z"));
+
+      fireEvent.click(screen.getByRole("button", { name: "Reintentar cierre" }));
+
+      await waitFor(() => {
+        expect(mocks.ejecutarComandoFolio).toHaveBeenCalledTimes(2);
+        expect(onSuccess).toHaveBeenCalledTimes(1);
+      });
+
+      expect(mocks.ejecutarComandoFolio.mock.calls[0][2].deviceCreatedAt).toBe(
+        "2026-11-15T10:00:00.000Z",
+      );
+      expect(mocks.ejecutarComandoFolio.mock.calls[1][2].deviceCreatedAt).toBe(
+        "2026-11-15T10:00:00.000Z",
+      );
+      expect(mocks.ejecutarComandoFolio.mock.calls[0][2].claveIdempotencia).toBe(
+        mocks.ejecutarComandoFolio.mock.calls[1][2].claveIdempotencia,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
