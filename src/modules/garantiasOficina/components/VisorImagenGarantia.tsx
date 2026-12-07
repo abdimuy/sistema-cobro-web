@@ -1,3 +1,5 @@
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { useEffect, useMemo, useState } from "react";
 import { mensajeErrorGarantias } from "../infrastructure/mappers/errorMapper";
 import { crearGarantiasPort } from "../presentation/composition/crearGarantiasPort";
@@ -74,17 +76,16 @@ export function VisorImagenGarantia({
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         {esFirma && (
-          <span className="rounded bg-muted px-2 py-0.5 text-xs font-medium text-foreground">
-            Firma de conformidad
-          </span>
+          <Badge variant="secondary">Firma de conformidad</Badge>
         )}
-        <button
+        <Button
           type="button"
-          className="rounded border px-3 py-2 text-sm"
+          variant="outline"
+          size="sm"
           onClick={() => setAbierto((anterior) => !anterior)}
         >
           {abierto ? etiquetaCerrar : etiquetaAbrir}
-        </button>
+        </Button>
       </div>
 
       {abierto && (

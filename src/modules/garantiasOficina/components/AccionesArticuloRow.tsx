@@ -1,4 +1,7 @@
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import type { TransicionGarantia } from "../domain/catalogos";
 import {
   nuevaIdentidadComando,
@@ -8,8 +11,8 @@ import {
 } from "../domain/comandos";
 import type { ArticuloGarantia } from "../domain/garantia";
 import { puedeEjecutarComando } from "../domain/permisos";
-import { crearGarantiasPort } from "../presentation/composition/crearGarantiasPort";
 import { mensajeErrorGarantias } from "../infrastructure/mappers/errorMapper";
+import { crearGarantiasPort } from "../presentation/composition/crearGarantiasPort";
 import {
   etiquetaComandoArticulo,
   etiquetaDesenlace,
@@ -18,6 +21,13 @@ import {
   etiquetaRolDecisor,
   etiquetaRuta,
 } from "./etiquetasGarantias";
+import {
+  obtenerOpcionesComandosArticulo,
+  type DesenlaceOpcion,
+  type DictamenOpcion,
+  type RolDecisor,
+  type RutaDiagnostico,
+} from "./opcionesComandosArticulo";
 
 interface Props {
   garantiaId: string;
@@ -35,20 +45,6 @@ const TIPOS_COMANDO: readonly TipoComandoArticulo[] = [
   "desenlace",
 ];
 
-const RUTAS_DIAGNOSTICO = ["proveedor", "taller"] as const;
-const DICTAMENES = ["aceptada", "rechazada", "sin_falla"] as const;
-const DESENLACES = [
-  "reparado",
-  "reemplazado",
-  "devuelto",
-  "segunda_mano",
-  "desarmado",
-  "merma",
-] as const;
-const ROLES_DECISOR = ["oficina", "tecnica", "carpinteria"] as const;
-
-type RolDecisor = (typeof ROLES_DECISOR)[number];
-
 type PanelArticulo = "avanzar" | TipoComandoArticulo | null;
 
 type OperacionArticuloPendiente =
@@ -62,6 +58,39 @@ type OperacionArticuloPendiente =
       comando: SolicitudComandoArticulo;
       identidad: IdentidadComando;
     };
+
+const TEXTOS_ACCION_COMANDO: Record<
+  TipoComandoArticulo,
+  { enviar: string; enviando: string; reintentar: string }
+> = {
+  diagnostico: {
+    enviar: "Registrar diagnóstico",
+    enviando: "Registrando...",
+    reintentar: "Reintentar diagnóstico",
+  },
+  dictamen: {
+    enviar: "Registrar dictamen",
+    enviando: "Registrando...",
+    reintentar: "Reintentar dictamen",
+  },
+  "cambio-fisico": {
+    enviar: "Autorizar cambio físico",
+    enviando: "Autorizando...",
+    reintentar: "Reintentar cambio físico",
+  },
+  desenlace: {
+    enviar: "Registrar desenlace",
+    enviando: "Registrando...",
+    reintentar: "Reintentar desenlace",
+  },
+};
+
+function esOpcionValida<T extends string>(
+  lista: readonly T[],
+  valor: string,
+): valor is T {
+  return (lista as readonly string[]).includes(valor);
+}
 
 function mismoComandoArticulo(
   a: SolicitudComandoArticulo,
@@ -97,6 +126,7 @@ export function AccionesArticuloRow({
   onSuccess,
 }: Props) {
   const port = useMemo(() => crearGarantiasPort(), []);
+  const opcionesComandos = useMemo(() => obtenerOpcionesComandosArticulo(), []);
 
   const puedeAvanzar = permisos.includes("garantias:actualizar");
   const siguientes =
@@ -110,11 +140,11 @@ export function AccionesArticuloRow({
   const [panel, setPanel] = useState<PanelArticulo>(null);
   const [etapaDestino, setEtapaDestino] = useState("");
   const [valor, setValor] = useState("");
-  const [rol, setRol] = useState<RolDecisor>("oficina");
-  const [pendiente, setPendiente] = useState<OperacionArticuloPendiente | null>(null);
+  const [rol, setRol] = useState<RolDecisor | "">("");
+  const [pendiente, setPendiente] =
+    useState<OperacionArticuloPendiente | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mensaje, setMensaje] = useState<string | null>(null);
 
   const hayAcciones =
     (puedeAvanzar && siguientes.length > 0) || comandosDisponibles.length > 0;
@@ -127,6 +157,7 @@ export function AccionesArticuloRow({
     setPanel(null);
     setEtapaDestino("");
     setValor("");
+    setRol("");
     setPendiente(null);
     setError(null);
   }
@@ -136,9 +167,9 @@ export function AccionesArticuloRow({
     setPanel((actual) => (actual === nuevo ? null : nuevo));
     setEtapaDestino("");
     setValor("");
+    setRol("");
     setPendiente(null);
     setError(null);
-    setMensaje(null);
   }
 
   async function ejecutar(operacion: OperacionArticuloPendiente) {
@@ -146,7 +177,6 @@ export function AccionesArticuloRow({
     setPendiente(operacion);
     setEnviando(true);
     setError(null);
-    setMensaje(null);
 
     try {
       if (operacion.tipo === "avanzar") {
@@ -165,35 +195,43 @@ export function AccionesArticuloRow({
         );
       }
       reiniciarEstado();
-      setMensaje("Acción registrada.");
+      toast.success("Acción registrada.");
       onSuccess();
     } catch (e) {
-      setError(mensajeErrorGarantias(e));
+      const mensaje = mensajeErrorGarantias(e);
+      setError(mensaje);
+      toast.error(mensaje);
     } finally {
       setEnviando(false);
     }
   }
 
-  function construirComando(tipo: TipoComandoArticulo): SolicitudComandoArticulo | null {
+  function construirComando(
+    tipo: TipoComandoArticulo,
+  ): SolicitudComandoArticulo | null {
     switch (tipo) {
       case "diagnostico":
-        if (valor !== "taller" && valor !== "proveedor") return null;
+        if (
+          !esOpcionValida<RutaDiagnostico>(opcionesComandos.rutas, valor) ||
+          !esOpcionValida<RolDecisor>(opcionesComandos.rolesDecisor, rol)
+        ) {
+          return null;
+        }
         return { tipo, ruta: valor, rol_decisor: rol };
       case "dictamen":
-        if (valor !== "aceptada" && valor !== "rechazada" && valor !== "sin_falla") {
+        if (!esOpcionValida<DictamenOpcion>(opcionesComandos.dictamenes, valor)) {
           return null;
         }
         return { tipo, dictamen: valor };
       case "cambio-fisico":
+        if (!esOpcionValida<RolDecisor>(opcionesComandos.rolesDecisor, rol)) {
+          return null;
+        }
         return { tipo, rol_decisor: rol };
       case "desenlace":
         if (
-          valor !== "reparado" &&
-          valor !== "reemplazado" &&
-          valor !== "devuelto" &&
-          valor !== "segunda_mano" &&
-          valor !== "desarmado" &&
-          valor !== "merma"
+          !esOpcionValida<DesenlaceOpcion>(opcionesComandos.desenlaces, valor) ||
+          !esOpcionValida<RolDecisor>(opcionesComandos.rolesDecisor, rol)
         ) {
           return null;
         }
@@ -202,8 +240,10 @@ export function AccionesArticuloRow({
   }
 
   function enviarAvance(destino: string) {
-    if (!puedeAvanzar || !siguientes.includes(destino)) {
-      setError("Selecciona una etapa válida.");
+    if (!puedeAvanzar || enviando || !siguientes.includes(destino)) {
+      if (!enviando) {
+        setError("Selecciona una etapa válida.");
+      }
       return;
     }
 
@@ -220,10 +260,10 @@ export function AccionesArticuloRow({
   }
 
   function enviarComando(tipo: TipoComandoArticulo) {
-    if (!puedeEjecutarComando(permisos, tipo)) return;
+    if (!puedeEjecutarComando(permisos, tipo) || enviando) return;
     const comando = construirComando(tipo);
     if (!comando) {
-      setError("Selecciona una opción válida.");
+      setError("Selecciona las opciones requeridas para continuar.");
       return;
     }
 
@@ -240,54 +280,63 @@ export function AccionesArticuloRow({
     });
   }
 
-  const botonBase =
-    "rounded border px-2 py-1 text-xs font-medium hover:bg-accent disabled:opacity-50";
   const selectClass =
-    "mt-1 w-full rounded border border-input bg-background px-2 py-1 text-xs text-foreground";
+    "mt-1 flex h-8 w-full rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
+  const campoEtapaId = `articulo-etapa-${articulo.id}`;
+  const campoValorId = `articulo-valor-${articulo.id}`;
+  const campoRolId = `articulo-rol-${articulo.id}`;
 
   return (
     <div className="mt-3 space-y-2 border-t pt-2">
       <div className="flex flex-wrap items-center gap-1.5">
         {puedeAvanzar && siguientes.length === 1 && (
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             disabled={enviando}
-            className={botonBase}
             onClick={() => enviarAvance(siguientes[0])}
           >
-            Avanzar a {etiquetaEtapa(siguientes[0])}
-          </button>
+            {enviando && pendiente?.tipo === "avanzar"
+              ? "Avanzando..."
+              : `Avanzar a ${etiquetaEtapa(siguientes[0])}`}
+          </Button>
         )}
 
         {puedeAvanzar && siguientes.length > 1 && (
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             disabled={enviando}
-            className={botonBase}
             onClick={() => seleccionarPanel("avanzar")}
           >
             Avanzar etapa
-          </button>
+          </Button>
         )}
 
         {comandosDisponibles.map((tipo) => (
-          <button
+          <Button
             key={tipo}
             type="button"
+            variant="outline"
+            size="sm"
             disabled={enviando}
-            className={botonBase}
             onClick={() => seleccionarPanel(tipo)}
           >
             {etiquetaComandoArticulo(tipo)}
-          </button>
+          </Button>
         ))}
       </div>
 
       {panel === "avanzar" && siguientes.length > 1 && (
         <div className="space-y-2 rounded border bg-muted/30 p-2.5">
-          <label className="block text-xs font-medium">
-            Siguiente etapa
+          <div className="space-y-1">
+            <Label htmlFor={campoEtapaId} className="text-xs">
+              Siguiente etapa
+            </Label>
             <select
+              id={campoEtapaId}
               className={selectClass}
               value={etapaDestino}
               disabled={enviando}
@@ -306,28 +355,29 @@ export function AccionesArticuloRow({
                 </option>
               ))}
             </select>
-          </label>
+          </div>
           <div className="flex flex-wrap gap-2">
-            <button
+            <Button
               type="button"
+              size="sm"
               disabled={enviando}
-              className="rounded bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground disabled:opacity-50"
               onClick={() => enviarAvance(etapaDestino)}
             >
               {enviando
-                ? "Guardando..."
+                ? "Avanzando..."
                 : pendiente?.tipo === "avanzar" && error
-                  ? "Reintentar"
-                  : "Aplicar"}
-            </button>
-            <button
+                  ? "Reintentar avance"
+                  : "Confirmar avance"}
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               disabled={enviando}
-              className="rounded border px-2.5 py-1 text-xs"
               onClick={reiniciarEstado}
             >
-              Cancelar
-            </button>
+              Cerrar
+            </Button>
           </div>
         </div>
       )}
@@ -336,13 +386,16 @@ export function AccionesArticuloRow({
         <div className="space-y-2 rounded border bg-muted/30 p-2.5">
           <div className="grid gap-2 sm:grid-cols-2">
             {panel !== "cambio-fisico" && (
-              <label className="block text-xs font-medium">
-                {panel === "diagnostico"
-                  ? "Ruta"
-                  : panel === "dictamen"
-                    ? "Dictamen"
-                    : "Desenlace"}
+              <div className="space-y-1">
+                <Label htmlFor={campoValorId} className="text-xs">
+                  {panel === "diagnostico"
+                    ? "Ruta"
+                    : panel === "dictamen"
+                      ? "Dictamen"
+                      : "Desenlace"}
+                </Label>
                 <select
+                  id={campoValorId}
                   className={selectClass}
                   value={valor}
                   disabled={enviando}
@@ -356,110 +409,111 @@ export function AccionesArticuloRow({
                 >
                   <option value="">Seleccionar</option>
                   {panel === "diagnostico" &&
-                    RUTAS_DIAGNOSTICO.map((opcion) => (
+                    opcionesComandos.rutas.map((opcion) => (
                       <option key={opcion} value={opcion}>
                         {etiquetaRuta(opcion)}
                       </option>
                     ))}
                   {panel === "dictamen" &&
-                    DICTAMENES.map((opcion) => (
+                    opcionesComandos.dictamenes.map((opcion) => (
                       <option key={opcion} value={opcion}>
                         {etiquetaDictamen(opcion)}
                       </option>
                     ))}
                   {panel === "desenlace" &&
-                    DESENLACES.map((opcion) => (
+                    opcionesComandos.desenlaces.map((opcion) => (
                       <option key={opcion} value={opcion}>
                         {etiquetaDesenlace(opcion)}
                       </option>
                     ))}
                 </select>
-              </label>
+              </div>
             )}
 
             {(panel === "diagnostico" ||
               panel === "cambio-fisico" ||
               panel === "desenlace") && (
-              <label className="block text-xs font-medium">
-                Rol decisor
+              <div className="space-y-1">
+                <Label htmlFor={campoRolId} className="text-xs">
+                  Rol decisor
+                </Label>
                 <select
+                  id={campoRolId}
                   className={selectClass}
                   value={rol}
                   disabled={enviando}
                   onChange={(e) => {
-                    setRol(e.target.value as RolDecisor);
+                    setRol(e.target.value as RolDecisor | "");
                     if (pendiente?.tipo === "comando") {
                       setPendiente(null);
                       setError(null);
                     }
                   }}
                 >
-                  {ROLES_DECISOR.map((opcion) => (
+                  <option value="">Seleccionar rol decisor</option>
+                  {opcionesComandos.rolesDecisor.map((opcion) => (
                     <option key={opcion} value={opcion}>
                       {etiquetaRolDecisor(opcion)}
                     </option>
                   ))}
                 </select>
-              </label>
+              </div>
             )}
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <button
+            <Button
               type="button"
+              size="sm"
               disabled={enviando}
-              className="rounded bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground disabled:opacity-50"
               onClick={() => enviarComando(panel)}
             >
               {enviando
-                ? "Guardando..."
+                ? TEXTOS_ACCION_COMANDO[panel].enviando
                 : pendiente?.tipo === "comando" &&
                     pendiente.comando.tipo === panel &&
                     error
-                  ? "Reintentar"
-                  : "Guardar"}
-            </button>
-            <button
+                  ? TEXTOS_ACCION_COMANDO[panel].reintentar
+                  : TEXTOS_ACCION_COMANDO[panel].enviar}
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               disabled={enviando}
-              className="rounded border px-2.5 py-1 text-xs"
               onClick={reiniciarEstado}
             >
-              Cancelar
-            </button>
+              Cerrar
+            </Button>
           </div>
         </div>
       )}
 
       {pendiente?.tipo === "avanzar" && panel === null && error && (
         <div className="flex flex-wrap items-center gap-2">
-          <button
+          <Button
             type="button"
+            size="sm"
             disabled={enviando}
-            className="rounded bg-primary px-2.5 py-1 text-xs text-primary-foreground disabled:opacity-50"
             onClick={() => void ejecutar(pendiente)}
           >
             Reintentar avance
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             disabled={enviando}
-            className="rounded border px-2.5 py-1 text-xs"
             onClick={reiniciarEstado}
           >
             Descartar
-          </button>
+          </Button>
         </div>
       )}
 
       {error && (
         <p role="alert" className="text-xs text-destructive">
           {error}
-        </p>
-      )}
-      {mensaje && (
-        <p role="status" className="text-xs text-foreground">
-          {mensaje}
         </p>
       )}
     </div>

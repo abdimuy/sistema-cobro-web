@@ -6,6 +6,15 @@ import { AccionesFolioHeader } from "../AccionesFolioHeader";
 const mocks = vi.hoisted(() => ({
   agregarArticulo: vi.fn(),
   ejecutarComandoFolio: vi.fn(),
+  toastSuccess: vi.fn(),
+  toastError: vi.fn(),
+}));
+
+vi.mock("sonner", () => ({
+  toast: {
+    success: mocks.toastSuccess,
+    error: mocks.toastError,
+  },
 }));
 
 vi.mock("../../presentation/composition/crearGarantiasPort", () => ({
@@ -31,6 +40,8 @@ describe("AccionesFolioHeader", () => {
   beforeEach(() => {
     mocks.agregarArticulo.mockReset();
     mocks.ejecutarComandoFolio.mockReset();
+    mocks.toastSuccess.mockReset();
+    mocks.toastError.mockReset();
   });
 
   it("oculta acciones cuando el usuario solo tiene permiso de lectura", () => {
@@ -61,6 +72,40 @@ describe("AccionesFolioHeader", () => {
       clave: "ART-900",
       description: "Buró lateral",
     });
+    expect(mocks.toastSuccess).toHaveBeenCalledWith(
+      "Artículo agregado correctamente.",
+    );
+  });
+
+  it("evita un segundo envío mientras se procesa una operación de folio", async () => {
+    let resolver: ((value: unknown) => void) | undefined;
+    mocks.ejecutarComandoFolio.mockImplementation(
+      () => new Promise((resolve) => { resolver = resolve; }),
+    );
+
+    montar(["garantias:actualizar"]);
+
+    const boton = screen.getByRole("button", { name: "Listo para entrega" });
+    fireEvent.click(boton);
+    fireEvent.click(boton);
+
+    expect(mocks.ejecutarComandoFolio).toHaveBeenCalledTimes(1);
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Actualizando...",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+
+    resolver?.({});
+
+    await waitFor(() => {
+      expect(mocks.toastSuccess).toHaveBeenCalledWith(
+        "Operación de folio registrada correctamente.",
+      );
+    });
+    expect(mocks.ejecutarComandoFolio).toHaveBeenCalledTimes(1);
   });
 
   it("permite editar justificación y reintentar con la misma clave tras 422 de desvío", async () => {
@@ -79,6 +124,9 @@ describe("AccionesFolioHeader", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar cierre" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Falta justificación de desvío.",
+    );
+    expect(mocks.toastError).toHaveBeenCalledWith(
       "Falta justificación de desvío.",
     );
     expect(

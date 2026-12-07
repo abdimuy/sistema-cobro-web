@@ -1,3 +1,8 @@
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   esRangoFechasValido,
@@ -28,6 +33,7 @@ import {
   etiquetaDesenlace,
   etiquetaDictamen,
   etiquetaEstado,
+  etiquetaEstadoCuenta,
   etiquetaEtapa,
   etiquetaOrigen,
   etiquetaRolArticulo,
@@ -90,7 +96,7 @@ function eventosSustitucionArticulo(
 ): readonly EventoGarantia[] {
   return eventos.filter(
     (evento) =>
-      (evento.tipo === "cambio_fisico" || evento.tipo === "cambio-fisico") &&
+      evento.tipo === "cambio_autorizado" &&
       (evento.articulo_ref === articulo.id ||
         evento.articulo_ref === articulo.clave),
   );
@@ -276,15 +282,11 @@ function BandejaGarantiasAutorizada({
     setRevision((n) => n + 1);
   }
 
-  const inputClass =
-    "w-full rounded-md border border-input bg-background text-foreground px-3 py-2 text-sm";
+  const selectClass =
+    "flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
 
   const eventoCierre = detalle?.eventos.find(
-    (e) =>
-      e.tipo === "cierre" ||
-      e.tipo === "cerrado" ||
-      e.tipo === "cancelacion" ||
-      e.tipo === "cancelado",
+    (e) => e.tipo === "folio_cerrado" || e.tipo === "folio_cancelado",
   );
   const eventosGps =
     detalle?.eventos.filter(
@@ -301,19 +303,17 @@ function BandejaGarantiasAutorizada({
     <main className="mx-auto max-w-7xl space-y-6 p-6">
       <header>
         <h1 className="text-2xl font-semibold">Garantías de oficina</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Consulta de folios, artículos y seguimiento de eventos.
-        </p>
       </header>
 
       <section
         aria-label="Filtros de garantías"
         className="grid gap-3 md:grid-cols-4 lg:grid-cols-7"
       >
-        <label className="space-y-1 text-sm">
-          <span>Estado</span>
+        <div className="space-y-1.5">
+          <Label htmlFor="filtro-garantia-estado">Estado</Label>
           <select
-            className={inputClass}
+            id="filtro-garantia-estado"
+            className={selectClass}
             value={estado}
             disabled={cargandoCatalogos || !catalogos}
             onChange={(e) => {
@@ -328,11 +328,12 @@ function BandejaGarantiasAutorizada({
               </option>
             ))}
           </select>
-        </label>
-        <label className="space-y-1 text-sm">
-          <span>Origen</span>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="filtro-garantia-origen">Origen</Label>
           <select
-            className={inputClass}
+            id="filtro-garantia-origen"
+            className={selectClass}
             value={origen}
             disabled={
               cargandoCatalogos || !catalogos || origenesDisponibles.length === 0
@@ -349,11 +350,12 @@ function BandejaGarantiasAutorizada({
               </option>
             ))}
           </select>
-        </label>
-        <label className="space-y-1 text-sm">
-          <span>Etapa</span>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="filtro-garantia-etapa">Etapa</Label>
           <select
-            className={inputClass}
+            id="filtro-garantia-etapa"
+            className={selectClass}
             value={etapa}
             disabled={cargandoCatalogos || !catalogos}
             onChange={(e) => {
@@ -368,11 +370,12 @@ function BandejaGarantiasAutorizada({
               </option>
             ))}
           </select>
-        </label>
-        <label className="space-y-1 text-sm">
-          <span>Ubicación</span>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="filtro-garantia-ubicacion">Ubicación</Label>
           <select
-            className={inputClass}
+            id="filtro-garantia-ubicacion"
+            className={selectClass}
             value={ubicacion}
             disabled={cargandoCatalogos || !catalogos}
             onChange={(e) => {
@@ -387,11 +390,11 @@ function BandejaGarantiasAutorizada({
               </option>
             ))}
           </select>
-        </label>
-        <label className="space-y-1 text-sm">
-          <span>ID cliente</span>
-          <input
-            className={inputClass}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="filtro-garantia-cliente">ID cliente</Label>
+          <Input
+            id="filtro-garantia-cliente"
             type="number"
             min="1"
             value={cliente}
@@ -413,25 +416,25 @@ function BandejaGarantiasAutorizada({
               }
             }}
           />
-        </label>
-        <label className="space-y-1 text-sm">
-          <span>Desde</span>
-          <input
-            className={inputClass}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="filtro-garantia-desde">Desde</Label>
+          <Input
+            id="filtro-garantia-desde"
             type="date"
             value={desdeDia}
             onChange={(e) => actualizarRangoFechas(e.target.value, hastaDia)}
           />
-        </label>
-        <label className="space-y-1 text-sm">
-          <span>Hasta</span>
-          <input
-            className={inputClass}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="filtro-garantia-hasta">Hasta</Label>
+          <Input
+            id="filtro-garantia-hasta"
             type="date"
             value={hastaDia}
             onChange={(e) => actualizarRangoFechas(desdeDia, e.target.value)}
           />
-        </label>
+        </div>
       </section>
 
       {clienteInvalido && (
@@ -465,13 +468,14 @@ function BandejaGarantiasAutorizada({
                 {error}
               </p>
               {itemsAcumulados.length === 0 && !cargando && (
-                <button
+                <Button
                   type="button"
-                  className="rounded border px-3 py-1 text-xs"
+                  variant="outline"
+                  size="sm"
                   onClick={() => setReintentoBandeja((n) => n + 1)}
                 >
                   Reintentar
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -493,9 +497,7 @@ function BandejaGarantiasAutorizada({
               >
                 <div className="flex items-center justify-between gap-3">
                   <strong>{g.folio}</strong>
-                  <span className="rounded bg-muted px-2 py-0.5 text-xs font-medium">
-                    {etiquetaEstado(g.estado)}
-                  </span>
+                  <Badge variant="secondary">{etiquetaEstado(g.estado)}</Badge>
                 </div>
                 <p className="mt-1 text-sm">{g.description}</p>
                 <p className="mt-2 text-xs text-muted-foreground">
@@ -512,9 +514,10 @@ function BandejaGarantiasAutorizada({
             aria-label="Paginación de garantías"
             className="flex items-center gap-3"
           >
-            <button
+            <Button
               type="button"
-              className="rounded border px-3 py-2 text-sm disabled:opacity-50"
+              variant="outline"
+              size="sm"
               disabled={cargando || !ultimoHasMore || !ultimoNextCursor}
               onClick={cargarMas}
             >
@@ -523,7 +526,7 @@ function BandejaGarantiasAutorizada({
                 : error && cursorActual
                   ? "Reintentar cargar más"
                   : "Cargar más"}
-            </button>
+            </Button>
             {itemsAcumulados.length > 0 && (
               <span className="text-xs text-muted-foreground">
                 Mostrando {itemsAcumulados.length}{" "}
@@ -548,21 +551,24 @@ function BandejaGarantiasAutorizada({
 
           {detalle && (
             <>
-              <section
-                aria-label="Información general"
-                className="space-y-3 rounded-md border p-4"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h3 className="text-base font-semibold">
-                      {detalle.garantia.folio}
-                    </h3>
-                    <p className="mt-1 text-sm">{detalle.garantia.description}</p>
+              <Card className="p-4">
+                <section
+                  aria-label="Información general"
+                  className="space-y-3"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="text-base font-semibold">
+                        {detalle.garantia.folio}
+                      </h3>
+                      <p className="mt-1 text-sm">
+                        {detalle.garantia.description}
+                      </p>
+                    </div>
+                    <Badge variant="secondary">
+                      {etiquetaEstado(detalle.garantia.estado)}
+                    </Badge>
                   </div>
-                  <span className="rounded bg-muted px-2.5 py-1 text-xs font-medium">
-                    {etiquetaEstado(detalle.garantia.estado)}
-                  </span>
-                </div>
 
                 <dl className="grid gap-2 text-xs sm:grid-cols-2">
                   <div>
@@ -588,7 +594,7 @@ function BandejaGarantiasAutorizada({
                   {detalle.garantia.estado_cuenta && (
                     <div>
                       <dt className="text-muted-foreground">Estado de cuenta</dt>
-                      <dd>{detalle.garantia.estado_cuenta}</dd>
+                      <dd>{etiquetaEstadoCuenta(detalle.garantia.estado_cuenta)}</dd>
                     </div>
                   )}
                   {detalle.garantia.vigencia_hasta && (
@@ -638,7 +644,8 @@ function BandejaGarantiasAutorizada({
                     onSuccess={recargarTrasOperacion}
                   />
                 </div>
-              </section>
+                </section>
+              </Card>
 
               <section
                 aria-label="Artículos relacionados"
@@ -658,16 +665,16 @@ function BandejaGarantiasAutorizada({
                     );
 
                     return (
-                      <div key={a.id} className="rounded-md border p-3 text-sm">
+                      <Card key={a.id} className="p-3 text-sm">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <strong>{a.clave}</strong>
                           <div className="flex flex-wrap gap-1.5 text-xs">
-                            <span className="rounded bg-muted px-2 py-0.5">
+                            <Badge variant="secondary">
                               {etiquetaRolArticulo(a.rol)}
-                            </span>
-                            <span className="rounded bg-muted px-2 py-0.5">
+                            </Badge>
+                            <Badge variant="secondary">
                               {etiquetaEtapa(a.etapa)}
-                            </span>
+                            </Badge>
                           </div>
                         </div>
 
@@ -754,16 +761,17 @@ function BandejaGarantiasAutorizada({
                           permisos={permisos}
                           onSuccess={recargarTrasOperacion}
                         />
-                      </div>
+                      </Card>
                     );
                   })
                 )}
               </section>
 
-              <section
-                aria-label="Información de cierre y auditoría"
-                className="space-y-2 rounded-md border p-4 text-sm"
-              >
+              <Card className="p-4 text-sm">
+                <section
+                  aria-label="Información de cierre y auditoría"
+                  className="space-y-2"
+                >
                 <h3 className="font-semibold">Cierre y auditoría</h3>
                 <dl className="grid gap-2 text-xs sm:grid-cols-2">
                   <div>
@@ -840,7 +848,8 @@ function BandejaGarantiasAutorizada({
                     ))}
                   </div>
                 )}
-              </section>
+                </section>
+              </Card>
 
               <section
                 aria-label="Historial de eventos"
@@ -862,10 +871,7 @@ function BandejaGarantiasAutorizada({
                       evento.gps_lon !== undefined;
 
                     return (
-                      <div
-                        key={evento.id}
-                        className="space-y-2 rounded-md border p-3 text-sm"
-                      >
+                      <Card key={evento.id} className="space-y-2 p-3 text-sm">
                         <div className="flex flex-wrap justify-between gap-3">
                           <strong>{etiquetaTipoEvento(evento.tipo)}</strong>
                           <time className="text-xs text-muted-foreground">
@@ -952,7 +958,7 @@ function BandejaGarantiasAutorizada({
                             ))}
                           </div>
                         )}
-                      </div>
+                      </Card>
                     );
                   })
                 )}

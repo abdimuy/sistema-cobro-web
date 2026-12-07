@@ -493,5 +493,75 @@ describe("GarantiasOficinaScreen", () => {
     expect(screen.getByText("Imágenes del evento (2)")).toBeTruthy();
     expect(screen.getByText("Visor de evidencia")).toBeTruthy();
     expect(screen.getByText("Visor de firma")).toBeTruthy();
+    expect(
+      screen.queryByText("Consulta de folios, artículos y seguimiento de eventos."),
+    ).toBeNull();
+  });
+
+  it("muestra Registro de Folio cerrado, Cambio físico autorizado y Estado de cuenta etiquetado", () => {
+    const detalleCerrado = {
+      garantia: {
+        ...garantia,
+        estado: "cerrado",
+        estado_cuenta: "saldo_pendiente",
+        cerrado_en: "2026-11-15T18:00:00Z",
+        articulos: [
+          {
+            id: "art-1",
+            garantia_id: "garantia-1",
+            rol: "original",
+            clave: "SAL-100",
+            description: "Sala modular",
+            etapa: "cambio_autorizado",
+            ubicacion: "almacen_revision",
+            created_at: "2026-11-13T14:00:00Z",
+            updated_at: "2026-11-14T10:00:00Z",
+          },
+        ],
+      },
+      eventos: [
+        {
+          id: "evt-cambio",
+          garantia_id: "garantia-1",
+          articulo_ref: "art-1",
+          tipo: "cambio_autorizado",
+          description: "Cambio autorizado por oficina",
+          usuario: "usuario-1",
+          rol_decisor: "oficina",
+          created_at: "2026-11-14T11:00:00Z",
+          device_created_at: "2026-11-14T11:00:00Z",
+          clave_idempotencia: "idem-cambio",
+          imagenes: [],
+        },
+        {
+          id: "evt-cierre",
+          garantia_id: "garantia-1",
+          tipo: "folio_cerrado",
+          description: "Folio cerrado correctamente",
+          usuario: "usuario-1",
+          created_at: "2026-11-15T18:00:00Z",
+          device_created_at: "2026-11-15T18:00:00Z",
+          clave_idempotencia: "idem-cierre",
+          imagenes: [],
+        },
+      ],
+    };
+
+    mocks.detalle.mockImplementation((id: string | null) => ({
+      detalle: id === "garantia-1" ? detalleCerrado : null,
+      cargando: false,
+      error: null,
+    }));
+
+    render(<GarantiasOficinaScreen />);
+    fireEvent.click(screen.getByRole("button", { name: /G-001/ }));
+
+    expect(screen.getByText("Saldo pendiente")).toBeInTheDocument();
+    expect(screen.queryByText("saldo_pendiente")).toBeNull();
+    expect(screen.getByText("Registro de Folio cerrado")).toBeInTheDocument();
+    expect(screen.getByText("Sustitución de artículo")).toBeInTheDocument();
+    expect(
+      screen.getByText("Cambio autorizado por oficina"),
+    ).toBeInTheDocument();
   });
 });

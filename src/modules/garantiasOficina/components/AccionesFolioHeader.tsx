@@ -1,4 +1,9 @@
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import {
   nuevaIdentidadComando,
   type IdentidadComando,
@@ -8,8 +13,8 @@ import {
   puedeCerrarGarantia,
   puedeListoEntrega,
 } from "../domain/permisos";
-import { crearGarantiasPort } from "../presentation/composition/crearGarantiasPort";
 import { mensajeErrorGarantias } from "../infrastructure/mappers/errorMapper";
+import { crearGarantiasPort } from "../presentation/composition/crearGarantiasPort";
 import { esErrorJustificacionDesvio } from "./erroresGarantiaUi";
 import { etiquetaComandoFolio } from "./etiquetasGarantias";
 
@@ -53,7 +58,6 @@ export function AccionesFolioHeader({
   const [pendiente, setPendiente] = useState<OperacionFolioPendiente | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [mensaje, setMensaje] = useState<string | null>(null);
 
   if (!puedeCrear && !puedeActualizar && !puedeCerrar) {
     return null;
@@ -76,7 +80,6 @@ export function AccionesFolioHeader({
     setPendiente(null);
     setRequiereJustificacion(false);
     setError(null);
-    setMensaje(null);
   }
 
   async function ejecutar(operacion: OperacionFolioPendiente) {
@@ -84,7 +87,6 @@ export function AccionesFolioHeader({
     setPendiente(operacion);
     setEnviando(true);
     setError(null);
-    setMensaje(null);
 
     try {
       if (operacion.tipo === "agregar-articulo") {
@@ -94,7 +96,7 @@ export function AccionesFolioHeader({
           operacion.identidad,
         );
         limpiarFormulario();
-        setMensaje("Artículo agregado correctamente.");
+        toast.success("Artículo agregado correctamente.");
       } else {
         await port.ejecutarComandoFolio(
           garantiaId,
@@ -102,11 +104,13 @@ export function AccionesFolioHeader({
           operacion.identidad,
         );
         limpiarFormulario();
-        setMensaje("Operación de folio registrada correctamente.");
+        toast.success("Operación de folio registrada correctamente.");
       }
       onSuccess();
     } catch (e) {
-      setError(mensajeErrorGarantias(e));
+      const mensaje = mensajeErrorGarantias(e);
+      setError(mensaje);
+      toast.error(mensaje);
       if (
         operacion.tipo === "comando" &&
         operacion.comando.tipo === "cerrar" &&
@@ -213,30 +217,32 @@ export function AccionesFolioHeader({
     });
   }
 
-  const botonBase =
-    "rounded border px-2.5 py-1 text-xs font-medium hover:bg-accent disabled:opacity-50";
-  const inputClass =
-    "mt-1 w-full rounded border border-input bg-background px-2.5 py-1.5 text-sm text-foreground";
+  const claveId = `folio-agregar-clave-${garantiaId}`;
+  const descripcionId = `folio-agregar-descripcion-${garantiaId}`;
+  const justificacionId = `folio-cerrar-justificacion-${garantiaId}`;
+  const motivoId = `folio-cancelar-motivo-${garantiaId}`;
 
   return (
     <div className="space-y-3" aria-label="Acciones de folio">
       <div className="flex flex-wrap items-center gap-2">
         {puedeCrear && (
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             disabled={enviando}
-            className={botonBase}
             onClick={() => abrirPanel("agregar")}
           >
             Agregar artículo
-          </button>
+          </Button>
         )}
         {puedeActualizar && (
           <>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               disabled={enviando}
-              className={botonBase}
               onClick={() => lanzarComandoDirecto("iniciar-proceso")}
             >
               {enviando &&
@@ -244,11 +250,12 @@ export function AccionesFolioHeader({
               pendiente.comando.tipo === "iniciar-proceso"
                 ? "Iniciando..."
                 : etiquetaComandoFolio("iniciar-proceso")}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               disabled={enviando}
-              className={botonBase}
               onClick={() => lanzarComandoDirecto("listo-entrega")}
             >
               {enviando &&
@@ -256,27 +263,29 @@ export function AccionesFolioHeader({
               pendiente.comando.tipo === "listo-entrega"
                 ? "Actualizando..."
                 : etiquetaComandoFolio("listo-entrega")}
-            </button>
+            </Button>
           </>
         )}
         {puedeCerrar && (
           <>
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               disabled={enviando}
-              className={botonBase}
               onClick={() => abrirPanel("cerrar")}
             >
               {etiquetaComandoFolio("cerrar")}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               disabled={enviando}
-              className={botonBase}
               onClick={() => abrirPanel("cancelar")}
             >
               {etiquetaComandoFolio("cancelar")}
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -284,11 +293,13 @@ export function AccionesFolioHeader({
       {panel === "agregar" && puedeCrear && (
         <div className="space-y-2 rounded border bg-muted/30 p-3">
           <div className="grid gap-2 sm:grid-cols-2">
-            <label className="block text-xs font-medium">
-              Clave del artículo
-              <input
+            <div className="space-y-1">
+              <Label htmlFor={claveId} className="text-xs">
+                Clave del artículo
+              </Label>
+              <Input
+                id={claveId}
                 aria-label="Clave del artículo"
-                className={inputClass}
                 value={clave}
                 maxLength={50}
                 disabled={enviando}
@@ -300,12 +311,14 @@ export function AccionesFolioHeader({
                   }
                 }}
               />
-            </label>
-            <label className="block text-xs font-medium">
-              Descripción
-              <input
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor={descripcionId} className="text-xs">
+                Descripción
+              </Label>
+              <Input
+                id={descripcionId}
                 aria-label="Descripción del artículo"
-                className={inputClass}
                 value={descripcion}
                 maxLength={500}
                 disabled={enviando}
@@ -317,13 +330,13 @@ export function AccionesFolioHeader({
                   }
                 }}
               />
-            </label>
+            </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
+            <Button
               type="button"
+              size="sm"
               disabled={enviando}
-              className="rounded bg-primary px-3 py-1 text-xs font-medium text-primary-foreground disabled:opacity-50"
               onClick={enviarAgregarArticulo}
             >
               {enviando
@@ -331,28 +344,31 @@ export function AccionesFolioHeader({
                 : pendiente?.tipo === "agregar-articulo" && error
                   ? "Reintentar"
                   : "Guardar artículo"}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               disabled={enviando}
-              className="rounded border px-3 py-1 text-xs"
               onClick={limpiarFormulario}
             >
               Descartar
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
       {panel === "cerrar" && puedeCerrar && (
         <div className="space-y-2 rounded border bg-muted/30 p-3">
-          <label className="block text-xs font-medium">
-            {requiereJustificacion
-              ? "Justificación de desvío (requerida)"
-              : "Justificación de desvío (opcional)"}
-            <textarea
+          <div className="space-y-1">
+            <Label htmlFor={justificacionId} className="text-xs">
+              {requiereJustificacion
+                ? "Justificación de desvío (requerida)"
+                : "Justificación de desvío (opcional)"}
+            </Label>
+            <Textarea
+              id={justificacionId}
               aria-label="Justificación de desvío"
-              className={inputClass}
               value={justificacion}
               disabled={enviando}
               onChange={(e) => {
@@ -367,12 +383,12 @@ export function AccionesFolioHeader({
                 }
               }}
             />
-          </label>
+          </div>
           <div className="flex flex-wrap gap-2">
-            <button
+            <Button
               type="button"
+              size="sm"
               disabled={enviando}
-              className="rounded bg-primary px-3 py-1 text-xs font-medium text-primary-foreground disabled:opacity-50"
               onClick={enviarCerrar}
             >
               {enviando
@@ -382,26 +398,29 @@ export function AccionesFolioHeader({
                     error
                   ? "Reintentar cierre"
                   : "Confirmar cierre"}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               disabled={enviando}
-              className="rounded border px-3 py-1 text-xs"
               onClick={limpiarFormulario}
             >
               Descartar
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
       {panel === "cancelar" && puedeCerrar && (
         <div className="space-y-2 rounded border bg-muted/30 p-3">
-          <label className="block text-xs font-medium">
-            Motivo de cancelación
-            <textarea
+          <div className="space-y-1">
+            <Label htmlFor={motivoId} className="text-xs">
+              Motivo de cancelación
+            </Label>
+            <Textarea
+              id={motivoId}
               aria-label="Motivo de cancelación"
-              className={inputClass}
               value={motivo}
               disabled={enviando}
               onChange={(e) => {
@@ -415,12 +434,12 @@ export function AccionesFolioHeader({
                 }
               }}
             />
-          </label>
+          </div>
           <div className="flex flex-wrap gap-2">
-            <button
+            <Button
               type="button"
+              size="sm"
               disabled={enviando}
-              className="rounded bg-primary px-3 py-1 text-xs font-medium text-primary-foreground disabled:opacity-50"
               onClick={enviarCancelar}
             >
               {enviando
@@ -430,15 +449,16 @@ export function AccionesFolioHeader({
                     error
                   ? "Reintentar cancelación"
                   : "Confirmar cancelación"}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               disabled={enviando}
-              className="rounded border px-3 py-1 text-xs"
               onClick={limpiarFormulario}
             >
               Descartar
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -448,33 +468,29 @@ export function AccionesFolioHeader({
           pendiente.comando.tipo === "listo-entrega") &&
         error && (
           <div className="flex flex-wrap items-center gap-2">
-            <button
+            <Button
               type="button"
+              size="sm"
               disabled={enviando}
-              className="rounded bg-primary px-2.5 py-1 text-xs text-primary-foreground disabled:opacity-50"
               onClick={() => void ejecutar(pendiente)}
             >
               Reintentar {etiquetaComandoFolio(pendiente.comando.tipo)}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               disabled={enviando}
-              className="rounded border px-2.5 py-1 text-xs"
               onClick={limpiarFormulario}
             >
               Descartar
-            </button>
+            </Button>
           </div>
         )}
 
       {error && (
         <p role="alert" className="text-xs text-destructive">
           {error}
-        </p>
-      )}
-      {mensaje && (
-        <p role="status" className="text-xs text-foreground">
-          {mensaje}
         </p>
       )}
     </div>

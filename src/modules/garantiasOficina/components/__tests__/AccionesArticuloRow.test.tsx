@@ -7,6 +7,15 @@ import { AccionesArticuloRow } from "../AccionesArticuloRow";
 const mocks = vi.hoisted(() => ({
   avanzarArticulo: vi.fn(),
   ejecutarComandoArticulo: vi.fn(),
+  toastSuccess: vi.fn(),
+  toastError: vi.fn(),
+}));
+
+vi.mock("sonner", () => ({
+  toast: {
+    success: mocks.toastSuccess,
+    error: mocks.toastError,
+  },
 }));
 
 vi.mock("../../presentation/composition/crearGarantiasPort", () => ({
@@ -32,9 +41,11 @@ describe("AccionesArticuloRow", () => {
   beforeEach(() => {
     mocks.avanzarArticulo.mockReset();
     mocks.ejecutarComandoArticulo.mockReset();
+    mocks.toastSuccess.mockReset();
+    mocks.toastError.mockReset();
   });
 
-  it("ofrece avance desde listo_entrega usando únicamente transiciones inventadas del API", async () => {
+  it("ofrece avance desde listo_entrega usando únicamente transiciones inventadas del API sin filtrar códigos crudos", async () => {
     mocks.avanzarArticulo.mockResolvedValueOnce({ ok: true });
     const onSuccess = vi.fn();
 
@@ -55,8 +66,10 @@ describe("AccionesArticuloRow", () => {
       />,
     );
 
+    expect(screen.queryByText(/etapa_inventada_fin/)).toBeNull();
+
     fireEvent.click(
-      screen.getByRole("button", { name: "Avanzar a etapa_inventada_fin" }),
+      screen.getByRole("button", { name: "Avanzar a Otra etapa" }),
     );
 
     await waitFor(() => {
@@ -69,6 +82,7 @@ describe("AccionesArticuloRow", () => {
       "art-1",
       { etapa_destino: "etapa_inventada_fin" },
     ]);
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Acción registrada.");
   });
 
   it("abre selector con múltiples transiciones disponibles sin opciones escritas a mano", () => {
@@ -96,6 +110,10 @@ describe("AccionesArticuloRow", () => {
     ).map((o) => o.value);
 
     expect(opciones).toEqual(["", "etapa_inv_b", "etapa_inv_c"]);
+    expect(
+      screen.getByRole("button", { name: "Confirmar avance" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cerrar" })).toBeInTheDocument();
   });
 
   it("no reintenta automáticamente en 409, conserva clave en reintento manual y la cambia al descartar", async () => {
@@ -122,12 +140,13 @@ describe("AccionesArticuloRow", () => {
     );
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Avanzar a etapa_inventada_fin" }),
+      screen.getByRole("button", { name: "Avanzar a Otra etapa" }),
     );
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Conflicto 409.",
     );
+    expect(mocks.toastError).toHaveBeenCalledWith("Conflicto 409.");
     await new Promise((r) => setTimeout(r, 20));
     expect(mocks.avanzarArticulo).toHaveBeenCalledTimes(1);
 
@@ -144,7 +163,7 @@ describe("AccionesArticuloRow", () => {
     // Descartar y volver a ejecutar genera una clave nueva.
     fireEvent.click(screen.getByRole("button", { name: "Descartar" }));
     fireEvent.click(
-      screen.getByRole("button", { name: "Avanzar a etapa_inventada_fin" }),
+      screen.getByRole("button", { name: "Avanzar a Otra etapa" }),
     );
 
     await waitFor(() => expect(mocks.avanzarArticulo).toHaveBeenCalledTimes(3));
@@ -152,7 +171,7 @@ describe("AccionesArticuloRow", () => {
     expect(clave3).not.toBe(clave2);
   });
 
-  it("ejecuta comando de artículo inline y notifica onSuccess", async () => {
+  it("exige elegir Rol decisor antes de enviar diagnóstico y usa acciones concretas", async () => {
     mocks.ejecutarComandoArticulo.mockResolvedValueOnce({ ok: true });
     const onSuccess = vi.fn();
 
@@ -168,10 +187,29 @@ describe("AccionesArticuloRow", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Diagnóstico" }));
+    expect(
+      (screen.getByLabelText("Rol decisor") as HTMLSelectElement).value,
+    ).toBe("");
+    expect(screen.queryByRole("button", { name: "Guardar" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancelar" })).toBeNull();
+
     fireEvent.change(screen.getByLabelText("Ruta"), {
       target: { value: "taller" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Registrar diagnóstico" }),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Selecciona las opciones requeridas para continuar.",
+    );
+    expect(mocks.ejecutarComandoArticulo).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("Rol decisor"), {
+      target: { value: "oficina" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Registrar diagnóstico" }),
+    );
 
     await waitFor(() => {
       expect(mocks.ejecutarComandoArticulo).toHaveBeenCalledTimes(1);
@@ -183,6 +221,71 @@ describe("AccionesArticuloRow", () => {
       "art-1",
       { tipo: "diagnostico", ruta: "taller", rol_decisor: "oficina" },
     ]);
+    expect(mocks.toastSuccess).toHaveBeenCalledWith("Acción registrada.");
+  });
+
+  it("evita doble clic mientras una operación de artículo está en curso", async () => {
+    let resolver: ((value: unknown) => void) | undefined;
+    mocks.ejecutarComandoArticulo.mockImplementation(
+      () => new Promise((resolve) => { resolver = resolve; }),
+    );
+
+    render(
+      <AccionesArticuloRow
+        garantiaId="gar-1"
+        origen="piso"
+        articulo={articuloBase}
+        transiciones={[]}
+        permisos={["garantias:autorizar"]}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Cambio físico" }));
+    fireEvent.change(screen.getByLabelText("Rol decisor"), {
+      target: { value: "tecnica" },
+    });
+
+    const botonEnviar = screen.getByRole("button", {
+      name: "Autorizar cambio físico",
+    });
+    fireEvent.click(botonEnviar);
+    fireEvent.click(botonEnviar);
+
+    expect(mocks.ejecutarComandoArticulo).toHaveBeenCalledTimes(1);
+    expect(
+      (
+        screen.getByRole("button", {
+          name: "Autorizando...",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+
+    resolver?.({});
+    await waitFor(() => {
+      expect(mocks.toastSuccess).toHaveBeenCalledWith("Acción registrada.");
+    });
+    expect(mocks.ejecutarComandoArticulo).toHaveBeenCalledTimes(1);
+  });
+
+  it("cierra el panel inline con el botón Cerrar sin enviar operación", () => {
+    render(
+      <AccionesArticuloRow
+        garantiaId="gar-1"
+        origen="piso"
+        articulo={articuloBase}
+        transiciones={[]}
+        permisos={["garantias:autorizar"]}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Desenlace" }));
+    expect(screen.getByLabelText("Desenlace")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
+    expect(screen.queryByLabelText("Desenlace")).toBeNull();
+    expect(mocks.ejecutarComandoArticulo).not.toHaveBeenCalled();
   });
 
   it("muestra Cambio físico y Desenlace con permiso garantias:autorizar y los oculta sin él (F5)", () => {
