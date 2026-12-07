@@ -2,8 +2,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
+import {
+  agregarArticuloGarantia,
+  ejecutarComandoFolioGarantia,
+} from "../application/usecases/comandos";
 import {
   nuevaIdentidadComando,
   type IdentidadComando,
@@ -14,7 +18,7 @@ import {
   puedeListoEntrega,
 } from "../domain/permisos";
 import { mensajeErrorGarantias } from "../infrastructure/mappers/errorMapper";
-import { crearGarantiasPort } from "../presentation/composition/crearGarantiasPort";
+import { useGarantiasPort } from "../presentation/context/useGarantiasPort";
 import { esErrorJustificacionDesvio } from "./erroresGarantiaUi";
 import { etiquetaComandoFolio } from "./etiquetasGarantias";
 
@@ -43,7 +47,7 @@ export function AccionesFolioHeader({
   permisos,
   onSuccess,
 }: Props) {
-  const port = useMemo(() => crearGarantiasPort(), []);
+  const port = useGarantiasPort();
 
   const puedeCrear = permisos.includes("garantias:crear");
   const puedeActualizar = puedeListoEntrega(permisos);
@@ -90,7 +94,8 @@ export function AccionesFolioHeader({
 
     try {
       if (operacion.tipo === "agregar-articulo") {
-        await port.agregarArticulo(
+        await agregarArticuloGarantia(
+          port,
           garantiaId,
           operacion.datos,
           operacion.identidad,
@@ -98,7 +103,8 @@ export function AccionesFolioHeader({
         limpiarFormulario();
         toast.success("Artículo agregado correctamente.");
       } else {
-        await port.ejecutarComandoFolio(
+        await ejecutarComandoFolioGarantia(
+          port,
           garantiaId,
           operacion.comando,
           operacion.identidad,
@@ -369,6 +375,7 @@ export function AccionesFolioHeader({
             <Textarea
               id={justificacionId}
               aria-label="Justificación de desvío"
+              maxLength={500}
               value={justificacion}
               disabled={enviando}
               onChange={(e) => {
@@ -421,6 +428,7 @@ export function AccionesFolioHeader({
             <Textarea
               id={motivoId}
               aria-label="Motivo de cancelación"
+              maxLength={500}
               value={motivo}
               disabled={enviando}
               onChange={(e) => {

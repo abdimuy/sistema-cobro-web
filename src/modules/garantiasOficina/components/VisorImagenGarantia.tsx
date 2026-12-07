@@ -1,8 +1,9 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { descargarImagenGarantia } from "../application/usecases/consultas";
 import { mensajeErrorGarantias } from "../infrastructure/mappers/errorMapper";
-import { crearGarantiasPort } from "../presentation/composition/crearGarantiasPort";
+import { useGarantiasPort } from "../presentation/context/useGarantiasPort";
 
 interface Props {
   garantiaId: string;
@@ -17,7 +18,7 @@ export function VisorImagenGarantia({
   imagenId,
   esFirma = false,
 }: Props) {
-  const port = useMemo(() => crearGarantiasPort(), []);
+  const port = useGarantiasPort();
   const [abierto, setAbierto] = useState(false);
   const [url, setUrl] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
@@ -38,17 +39,14 @@ export function VisorImagenGarantia({
     setCargando(true);
     setError(null);
 
-    void port.descargarImagen(
+    void descargarImagenGarantia(
+      port,
       garantiaId,
       eventoId,
       imagenId,
       controller.signal,
     ).then((blob) => {
       if (controller.signal.aborted) return;
-
-      if (!blob.type.startsWith("image/")) {
-        throw new Error("El archivo recibido no es una imagen.");
-      }
 
       urlCreada = URL.createObjectURL(blob);
       setUrl(urlCreada);

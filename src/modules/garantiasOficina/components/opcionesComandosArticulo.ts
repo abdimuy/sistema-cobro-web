@@ -5,9 +5,6 @@ export const DICTAMENES_ARTICULO = [
   "sin_falla",
 ] as const;
 export const DESENLACES_ARTICULO = [
-  "reparado",
-  "reemplazado",
-  "devuelto",
   "segunda_mano",
   "desarmado",
   "merma",

@@ -2,6 +2,10 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import {
+  avanzarArticuloGarantia,
+  ejecutarComandoArticuloGarantia,
+} from "../application/usecases/comandos";
 import type { TransicionGarantia } from "../domain/catalogos";
 import {
   nuevaIdentidadComando,
@@ -12,7 +16,7 @@ import {
 import type { ArticuloGarantia } from "../domain/garantia";
 import { puedeEjecutarComando } from "../domain/permisos";
 import { mensajeErrorGarantias } from "../infrastructure/mappers/errorMapper";
-import { crearGarantiasPort } from "../presentation/composition/crearGarantiasPort";
+import { useGarantiasPort } from "../presentation/context/useGarantiasPort";
 import {
   etiquetaComandoArticulo,
   etiquetaDesenlace,
@@ -125,7 +129,7 @@ export function AccionesArticuloRow({
   permisos,
   onSuccess,
 }: Props) {
-  const port = useMemo(() => crearGarantiasPort(), []);
+  const port = useGarantiasPort();
   const opcionesComandos = useMemo(() => obtenerOpcionesComandosArticulo(), []);
 
   const puedeAvanzar = permisos.includes("garantias:actualizar");
@@ -180,14 +184,16 @@ export function AccionesArticuloRow({
 
     try {
       if (operacion.tipo === "avanzar") {
-        await port.avanzarArticulo(
+        await avanzarArticuloGarantia(
+          port,
           garantiaId,
           articulo.id,
           { etapa_destino: operacion.etapaDestino },
           operacion.identidad,
         );
       } else {
-        await port.ejecutarComandoArticulo(
+        await ejecutarComandoArticuloGarantia(
+          port,
           garantiaId,
           articulo.id,
           operacion.comando,
