@@ -1,31 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { FakeGarantiasPort } from "../../application/__tests__/fakeGarantiasPort";
+import { DomainError } from "../../domain/errors";
+import { renderConGarantias } from "../../test/renderConGarantias";
 import { VisorImagenGarantia } from "../VisorImagenGarantia";
 
-const mocks = vi.hoisted(() => ({
-  descargar: vi.fn(),
-}));
-
-vi.mock("../../presentation/composition/crearGarantiasPort", () => ({
-  crearGarantiasPort: () => ({
-    descargarImagen: mocks.descargar,
-  }),
-}));
-
-function montar(imagenId = "imagen-1") {
-  return render(
+function montar(imagenId = "imagen-1", port = new FakeGarantiasPort()) {
+  return renderConGarantias(
     <VisorImagenGarantia
       garantiaId="garantia-1"
       eventoId="evento-1"
       imagenId={imagenId}
     />,
+    { port },
   );
 }
 
 describe("VisorImagenGarantia", () => {
   beforeEach(() => {
-    mocks.descargar.mockReset();
-
     vi.stubGlobal("URL", {
       ...URL,
       createObjectURL: vi.fn(() => "blob:imagen-de-prueba"),
@@ -40,16 +32,15 @@ describe("VisorImagenGarantia", () => {
   });
 
   it("no descarga imágenes antes de abrir el visor", () => {
-    montar();
-    expect(mocks.descargar).not.toHaveBeenCalled();
+    const { port } = montar();
+    expect(port.descargarImagenCalls).toHaveLength(0);
   });
 
   it("descarga y muestra una imagen autenticada", async () => {
-    mocks.descargar.mockResolvedValue(
-      new Blob(["imagen"], { type: "image/png" }),
-    );
+    const port = new FakeGarantiasPort();
+    port.descargarImagenResponse = new Blob(["imagen"], { type: "image/png" });
 
-    montar();
+    montar("imagen-1", port);
 
     fireEvent.click(screen.getByRole("button", { name: "Ver imagen" }));
 
@@ -58,20 +49,20 @@ describe("VisorImagenGarantia", () => {
     });
 
     expect(imagen.getAttribute("src")).toBe("blob:imagen-de-prueba");
-    expect(mocks.descargar).toHaveBeenCalledWith(
-      "garantia-1",
-      "evento-1",
-      "imagen-1",
-      expect.any(AbortSignal),
-    );
+    expect(port.descargarImagenCalls).toHaveLength(1);
+    expect(port.descargarImagenCalls[0]).toMatchObject({
+      garantiaId: "garantia-1",
+      eventoId: "evento-1",
+      imagenId: "imagen-1",
+    });
+    expect(port.descargarImagenCalls[0].signal).toBeInstanceOf(AbortSignal);
   });
 
   it("libera la URL temporal al cerrar", async () => {
-    mocks.descargar.mockResolvedValue(
-      new Blob(["imagen"], { type: "image/jpeg" }),
-    );
+    const port = new FakeGarantiasPort();
+    port.descargarImagenResponse = new Blob(["imagen"], { type: "image/jpeg" });
 
-    montar();
+    montar("imagen-1", port);
 
     fireEvent.click(screen.getByRole("button", { name: "Ver imagen" }));
 
@@ -91,9 +82,13 @@ describe("VisorImagenGarantia", () => {
   });
 
   it("presenta el error HTTP sin mostrar imagen", async () => {
-    mocks.descargar.mockRejectedValue(new Error("Acceso denegado"));
+    const port = new FakeGarantiasPort();
+    port.throwOnNext.descargarImagen = new DomainError(
+      "http_403",
+      "Acceso denegado",
+    );
 
-    montar();
+    montar("imagen-1", port);
     fireEvent.click(screen.getByRole("button", { name: "Ver imagen" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -103,11 +98,12 @@ describe("VisorImagenGarantia", () => {
   });
 
   it("rechaza contenido que no sea una imagen", async () => {
-    mocks.descargar.mockResolvedValue(
-      new Blob(["error"], { type: "application/json" }),
-    );
+    const port = new FakeGarantiasPort();
+    port.descargarImagenResponse = new Blob(["error"], {
+      type: "application/json",
+    });
 
-    montar();
+    montar("imagen-1", port);
     fireEvent.click(screen.getByRole("button", { name: "Ver imagen" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -117,18 +113,13 @@ describe("VisorImagenGarantia", () => {
   });
 
   it("cancela una descarga pendiente al cerrar", async () => {
-    let signal: AbortSignal | undefined;
+    const port = new FakeGarantiasPort();
+    port.descargarImagenResponse = () => new Promise<Blob>(() => {});
 
-    mocks.descargar.mockImplementation(
-      (_garantia: string, _evento: string, _imagen: string, s: AbortSignal) => {
-        signal = s;
-        return new Promise(() => {});
-      },
-    );
-
-    montar();
+    montar("imagen-1", port);
     fireEvent.click(screen.getByRole("button", { name: "Ver imagen" }));
 
+    const signal = port.descargarImagenCalls[0]?.signal;
     expect(signal?.aborted).toBe(false);
 
     fireEvent.click(screen.getByRole("button", { name: "Cerrar imagen" }));
@@ -138,17 +129,17 @@ describe("VisorImagenGarantia", () => {
   });
 
   it("muestra etiqueta y botones específicos cuando la evidencia es firma de conformidad", async () => {
-    mocks.descargar.mockResolvedValue(
-      new Blob(["firma"], { type: "image/png" }),
-    );
+    const port = new FakeGarantiasPort();
+    port.descargarImagenResponse = new Blob(["firma"], { type: "image/png" });
 
-    render(
+    renderConGarantias(
       <VisorImagenGarantia
         garantiaId="garantia-1"
         eventoId="evento-1"
         imagenId="firma-1"
         esFirma
       />,
+      { port },
     );
 
     expect(screen.getByText("Firma de conformidad")).toBeInTheDocument();
@@ -167,11 +158,10 @@ describe("VisorImagenGarantia", () => {
   });
 
   it("libera la URL temporal al desmontar el componente con la imagen abierta (F9)", async () => {
-    mocks.descargar.mockResolvedValue(
-      new Blob(["imagen"], { type: "image/png" }),
-    );
+    const port = new FakeGarantiasPort();
+    port.descargarImagenResponse = new Blob(["imagen"], { type: "image/png" });
 
-    const { unmount } = montar();
+    const { unmount } = montar("imagen-1", port);
 
     fireEvent.click(screen.getByRole("button", { name: "Ver imagen" }));
 

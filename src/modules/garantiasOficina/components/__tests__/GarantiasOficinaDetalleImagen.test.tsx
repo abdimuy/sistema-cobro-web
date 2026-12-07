@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import {
   FakeGarantiasPort,
   makeFakeCatalogosGarantias,
@@ -11,16 +11,8 @@ import {
   makeFakeArticulo,
 } from "../../application/__tests__/fakeGarantiasPort";
 import { DomainError } from "../../domain/errors";
-import { GarantiasProvider } from "../../presentation/context/GarantiasProvider";
+import { renderConGarantias } from "../../test/renderConGarantias";
 import { GarantiasOficinaScreen } from "../GarantiasOficinaScreen";
-
-const mocks = vi.hoisted(() => ({
-  portActual: null as FakeGarantiasPort | null,
-}));
-
-vi.mock("../../presentation/composition/crearGarantiasPort", () => ({
-  crearGarantiasPort: () => mocks.portActual,
-}));
 
 describe("GarantiasOficinaScreen — detalle e imágenes", () => {
   beforeEach(() => {
@@ -33,13 +25,11 @@ describe("GarantiasOficinaScreen — detalle e imágenes", () => {
 
   afterEach(() => {
     cleanup();
-    mocks.portActual = null;
     vi.unstubAllGlobals();
   });
 
   it("mantiene visible la información del folio y artículos cuando falla la descarga de una imagen", async () => {
     const port = new FakeGarantiasPort();
-    mocks.portActual = port;
 
     const garantia = makeFakeGarantia({
       id: "gar-1",
@@ -75,11 +65,7 @@ describe("GarantiasOficinaScreen — detalle e imágenes", () => {
       "No se encontró el recurso solicitado.",
     );
 
-    render(
-      <GarantiasProvider port={port}>
-        <GarantiasOficinaScreen />
-      </GarantiasProvider>,
-    );
+    renderConGarantias(<GarantiasOficinaScreen />, { port });
 
     const botonFolio = await screen.findByRole(
       "button",
@@ -108,7 +94,6 @@ describe("GarantiasOficinaScreen — detalle e imágenes", () => {
 
   it("muestra Firma de conformidad, auditoría GPS y ruta en el detalle real", async () => {
     const port = new FakeGarantiasPort();
-    mocks.portActual = port;
 
     const garantia = makeFakeGarantia({
       id: "gar-2",
@@ -151,11 +136,7 @@ describe("GarantiasOficinaScreen — detalle e imágenes", () => {
       ],
     });
 
-    render(
-      <GarantiasProvider port={port}>
-        <GarantiasOficinaScreen />
-      </GarantiasProvider>,
-    );
+    renderConGarantias(<GarantiasOficinaScreen />, { port });
 
     const botonFolio = await screen.findByRole(
       "button",

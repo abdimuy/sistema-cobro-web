@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { FakeGarantiasPort } from "../../application/__tests__/fakeGarantiasPort";
 import { DomainError } from "../../domain/errors";
 import type { ArticuloGarantia } from "../../domain/garantia";
+import { renderConGarantias } from "../../test/renderConGarantias";
 import { AccionesArticuloRow } from "../AccionesArticuloRow";
 
 const mocks = vi.hoisted(() => ({
-  avanzarArticulo: vi.fn(),
-  ejecutarComandoArticulo: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
 }));
@@ -16,13 +16,6 @@ vi.mock("sonner", () => ({
     success: mocks.toastSuccess,
     error: mocks.toastError,
   },
-}));
-
-vi.mock("../../presentation/composition/crearGarantiasPort", () => ({
-  crearGarantiasPort: () => ({
-    avanzarArticulo: mocks.avanzarArticulo,
-    ejecutarComandoArticulo: mocks.ejecutarComandoArticulo,
-  }),
 }));
 
 const articuloBase: ArticuloGarantia = {
@@ -39,17 +32,14 @@ const articuloBase: ArticuloGarantia = {
 
 describe("AccionesArticuloRow", () => {
   beforeEach(() => {
-    mocks.avanzarArticulo.mockReset();
-    mocks.ejecutarComandoArticulo.mockReset();
     mocks.toastSuccess.mockReset();
     mocks.toastError.mockReset();
   });
 
   it("ofrece avance desde listo_entrega usando únicamente transiciones inventadas del API sin filtrar códigos crudos", async () => {
-    mocks.avanzarArticulo.mockResolvedValueOnce({ ok: true });
     const onSuccess = vi.fn();
 
-    render(
+    const { port } = renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
         origen="piso"
@@ -73,20 +63,20 @@ describe("AccionesArticuloRow", () => {
     );
 
     await waitFor(() => {
-      expect(mocks.avanzarArticulo).toHaveBeenCalledTimes(1);
+      expect(port.avanzarArticuloCalls).toHaveLength(1);
       expect(onSuccess).toHaveBeenCalledTimes(1);
     });
 
-    expect(mocks.avanzarArticulo.mock.calls[0].slice(0, 3)).toEqual([
-      "gar-1",
-      "art-1",
-      { etapa_destino: "etapa_inventada_fin" },
-    ]);
+    expect(port.avanzarArticuloCalls[0]).toMatchObject({
+      garantiaId: "gar-1",
+      articuloId: "art-1",
+      solicitud: { etapa_destino: "etapa_inventada_fin" },
+    });
     expect(mocks.toastSuccess).toHaveBeenCalledWith("Acción registrada.");
   });
 
   it("abre selector con múltiples transiciones disponibles sin opciones escritas a mano", () => {
-    render(
+    renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
         origen="cliente"
@@ -117,12 +107,14 @@ describe("AccionesArticuloRow", () => {
   });
 
   it("no reintenta automáticamente en 409, conserva clave en reintento manual y la cambia al descartar", async () => {
-    mocks.avanzarArticulo
-      .mockRejectedValueOnce(new DomainError("http_409", "Conflicto 409."))
-      .mockRejectedValueOnce(new DomainError("http_500", "Error de red."))
-      .mockResolvedValueOnce({ ok: true });
+    const port = new FakeGarantiasPort();
+    port.queueError(
+      "avanzarArticulo",
+      new DomainError("http_409", "Conflicto 409."),
+      new DomainError("http_500", "Error de red."),
+    );
 
-    render(
+    renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
         origen="piso"
@@ -137,6 +129,7 @@ describe("AccionesArticuloRow", () => {
         permisos={["garantias:actualizar"]}
         onSuccess={vi.fn()}
       />,
+      { port },
     );
 
     fireEvent.click(
@@ -148,16 +141,16 @@ describe("AccionesArticuloRow", () => {
     );
     expect(mocks.toastError).toHaveBeenCalledWith("Conflicto 409.");
     await new Promise((r) => setTimeout(r, 20));
-    expect(mocks.avanzarArticulo).toHaveBeenCalledTimes(1);
+    expect(port.avanzarArticuloCalls).toHaveLength(1);
 
     // Reintento manual conserva la misma clave.
     fireEvent.click(screen.getByRole("button", { name: "Reintentar avance" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Error de red.",
     );
-    expect(mocks.avanzarArticulo).toHaveBeenCalledTimes(2);
-    const clave1 = mocks.avanzarArticulo.mock.calls[0][3].claveIdempotencia;
-    const clave2 = mocks.avanzarArticulo.mock.calls[1][3].claveIdempotencia;
+    expect(port.avanzarArticuloCalls).toHaveLength(2);
+    const clave1 = port.avanzarArticuloCalls[0].identidad.claveIdempotencia;
+    const clave2 = port.avanzarArticuloCalls[1].identidad.claveIdempotencia;
     expect(clave2).toBe(clave1);
 
     // Descartar y volver a ejecutar genera una clave nueva.
@@ -166,16 +159,15 @@ describe("AccionesArticuloRow", () => {
       screen.getByRole("button", { name: "Avanzar a Otra etapa" }),
     );
 
-    await waitFor(() => expect(mocks.avanzarArticulo).toHaveBeenCalledTimes(3));
-    const clave3 = mocks.avanzarArticulo.mock.calls[2][3].claveIdempotencia;
+    await waitFor(() => expect(port.avanzarArticuloCalls).toHaveLength(3));
+    const clave3 = port.avanzarArticuloCalls[2].identidad.claveIdempotencia;
     expect(clave3).not.toBe(clave2);
   });
 
   it("exige elegir Rol decisor antes de enviar diagnóstico y usa acciones concretas", async () => {
-    mocks.ejecutarComandoArticulo.mockResolvedValueOnce({ ok: true });
     const onSuccess = vi.fn();
 
-    render(
+    const { port } = renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
         origen="piso"
@@ -202,7 +194,7 @@ describe("AccionesArticuloRow", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Selecciona las opciones requeridas para continuar.",
     );
-    expect(mocks.ejecutarComandoArticulo).not.toHaveBeenCalled();
+    expect(port.ejecutarComandoArticuloCalls).toHaveLength(0);
 
     fireEvent.change(screen.getByLabelText("Rol decisor"), {
       target: { value: "oficina" },
@@ -212,25 +204,20 @@ describe("AccionesArticuloRow", () => {
     );
 
     await waitFor(() => {
-      expect(mocks.ejecutarComandoArticulo).toHaveBeenCalledTimes(1);
+      expect(port.ejecutarComandoArticuloCalls).toHaveLength(1);
       expect(onSuccess).toHaveBeenCalledTimes(1);
     });
 
-    expect(mocks.ejecutarComandoArticulo.mock.calls[0].slice(0, 3)).toEqual([
-      "gar-1",
-      "art-1",
-      { tipo: "diagnostico", ruta: "taller", rol_decisor: "oficina" },
-    ]);
+    expect(port.ejecutarComandoArticuloCalls[0]).toMatchObject({
+      garantiaId: "gar-1",
+      articuloId: "art-1",
+      comando: { tipo: "diagnostico", ruta: "taller", rol_decisor: "oficina" },
+    });
     expect(mocks.toastSuccess).toHaveBeenCalledWith("Acción registrada.");
   });
 
-  it("evita doble clic mientras una operación de artículo está en curso", async () => {
-    let resolver: ((value: unknown) => void) | undefined;
-    mocks.ejecutarComandoArticulo.mockImplementation(
-      () => new Promise((resolve) => { resolver = resolve; }),
-    );
-
-    render(
+  it("en el panel de desenlace ofrece únicamente los 3 desenlaces registrables", () => {
+    renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
         origen="piso"
@@ -239,6 +226,38 @@ describe("AccionesArticuloRow", () => {
         permisos={["garantias:autorizar"]}
         onSuccess={vi.fn()}
       />,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Desenlace" }));
+
+    const opciones = Array.from(
+      screen.getByLabelText("Desenlace").querySelectorAll("option"),
+    ).map((o) => o.value);
+
+    expect(opciones).toEqual(["", "segunda_mano", "desarmado", "merma"]);
+    expect(opciones).not.toContain("reparado");
+    expect(opciones).not.toContain("reemplazado");
+    expect(opciones).not.toContain("devuelto");
+  });
+
+  it("evita doble clic mientras una operación de artículo está en curso", async () => {
+    let resolver: ((value: unknown) => void) | undefined;
+    const port = new FakeGarantiasPort();
+    port.ejecutarComandoArticuloResponse = () =>
+      new Promise((resolve) => {
+        resolver = resolve;
+      });
+
+    renderConGarantias(
+      <AccionesArticuloRow
+        garantiaId="gar-1"
+        origen="piso"
+        articulo={articuloBase}
+        transiciones={[]}
+        permisos={["garantias:autorizar"]}
+        onSuccess={vi.fn()}
+      />,
+      { port },
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Cambio físico" }));
@@ -252,7 +271,7 @@ describe("AccionesArticuloRow", () => {
     fireEvent.click(botonEnviar);
     fireEvent.click(botonEnviar);
 
-    expect(mocks.ejecutarComandoArticulo).toHaveBeenCalledTimes(1);
+    expect(port.ejecutarComandoArticuloCalls).toHaveLength(1);
     expect(
       (
         screen.getByRole("button", {
@@ -265,11 +284,11 @@ describe("AccionesArticuloRow", () => {
     await waitFor(() => {
       expect(mocks.toastSuccess).toHaveBeenCalledWith("Acción registrada.");
     });
-    expect(mocks.ejecutarComandoArticulo).toHaveBeenCalledTimes(1);
+    expect(port.ejecutarComandoArticuloCalls).toHaveLength(1);
   });
 
   it("cierra el panel inline con el botón Cerrar sin enviar operación", () => {
-    render(
+    const { port } = renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
         origen="piso"
@@ -285,11 +304,11 @@ describe("AccionesArticuloRow", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
     expect(screen.queryByLabelText("Desenlace")).toBeNull();
-    expect(mocks.ejecutarComandoArticulo).not.toHaveBeenCalled();
+    expect(port.ejecutarComandoArticuloCalls).toHaveLength(0);
   });
 
   it("muestra Cambio físico y Desenlace con permiso garantias:autorizar y los oculta sin él (F5)", () => {
-    const vistaConAutorizar = render(
+    const vistaConAutorizar = renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
         origen="piso"
@@ -313,7 +332,7 @@ describe("AccionesArticuloRow", () => {
 
     vistaConAutorizar.unmount();
 
-    render(
+    renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
         origen="piso"
@@ -340,12 +359,14 @@ describe("AccionesArticuloRow", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
-      mocks.avanzarArticulo
-        .mockRejectedValueOnce(new DomainError("http_422", "No puede avanzar."))
-        .mockResolvedValueOnce({ ok: true });
+      const port = new FakeGarantiasPort();
+      port.queueError(
+        "avanzarArticulo",
+        new DomainError("http_422", "No puede avanzar."),
+      );
       const onSuccess = vi.fn();
 
-      render(
+      renderConGarantias(
         <AccionesArticuloRow
           garantiaId="gar-1"
           origen="piso"
@@ -360,6 +381,7 @@ describe("AccionesArticuloRow", () => {
           permisos={["garantias:actualizar"]}
           onSuccess={onSuccess}
         />,
+        { port },
       );
 
       fireEvent.click(
@@ -375,15 +397,15 @@ describe("AccionesArticuloRow", () => {
       );
 
       await waitFor(() => {
-        expect(mocks.avanzarArticulo).toHaveBeenCalledTimes(2);
+        expect(port.avanzarArticuloCalls).toHaveLength(2);
         expect(onSuccess).toHaveBeenCalledTimes(1);
       });
 
-      const identidadInicial = mocks.avanzarArticulo.mock.calls[0][3];
+      const identidadInicial = port.avanzarArticuloCalls[0].identidad;
       expect(identidadInicial.deviceCreatedAt).toBe(
         "2026-11-15T10:00:00.000Z",
       );
-      expect(mocks.avanzarArticulo.mock.calls[1][3]).toEqual(identidadInicial);
+      expect(port.avanzarArticuloCalls[1].identidad).toEqual(identidadInicial);
     } finally {
       vi.useRealTimers();
     }
@@ -393,14 +415,14 @@ describe("AccionesArticuloRow", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
-      mocks.avanzarArticulo
-        .mockRejectedValueOnce(
-          new DomainError("http_422", "Transición rechazada."),
-        )
-        .mockResolvedValueOnce({ ok: true });
+      const port = new FakeGarantiasPort();
+      port.queueError(
+        "avanzarArticulo",
+        new DomainError("http_422", "Transición rechazada."),
+      );
       const onSuccess = vi.fn();
 
-      render(
+      renderConGarantias(
         <AccionesArticuloRow
           garantiaId="gar-1"
           origen="cliente"
@@ -415,6 +437,7 @@ describe("AccionesArticuloRow", () => {
           permisos={["garantias:actualizar"]}
           onSuccess={onSuccess}
         />,
+        { port },
       );
 
       fireEvent.click(screen.getByRole("button", { name: "Avanzar etapa" }));
@@ -433,15 +456,15 @@ describe("AccionesArticuloRow", () => {
       );
 
       await waitFor(() => {
-        expect(mocks.avanzarArticulo).toHaveBeenCalledTimes(2);
+        expect(port.avanzarArticuloCalls).toHaveLength(2);
         expect(onSuccess).toHaveBeenCalledTimes(1);
       });
 
-      const identidadInicial = mocks.avanzarArticulo.mock.calls[0][3];
+      const identidadInicial = port.avanzarArticuloCalls[0].identidad;
       expect(identidadInicial.deviceCreatedAt).toBe(
         "2026-11-15T10:00:00.000Z",
       );
-      expect(mocks.avanzarArticulo.mock.calls[1][3]).toEqual(identidadInicial);
+      expect(port.avanzarArticuloCalls[1].identidad).toEqual(identidadInicial);
     } finally {
       vi.useRealTimers();
     }
@@ -479,7 +502,7 @@ describe("AccionesArticuloRow", () => {
       tipo: "desenlace",
       boton: "Desenlace",
       campoLabel: "Desenlace",
-      valor: "reemplazado",
+      valor: "merma",
       requiereRol: true,
       botonEnviar: "Registrar desenlace",
       botonReintentar: "Reintentar desenlace",
@@ -498,12 +521,14 @@ describe("AccionesArticuloRow", () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       try {
         vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
-        mocks.ejecutarComandoArticulo
-          .mockRejectedValueOnce(new DomainError("http_422", "Error 422."))
-          .mockResolvedValueOnce({ ok: true });
+        const port = new FakeGarantiasPort();
+        port.queueError(
+          "ejecutarComandoArticulo",
+          new DomainError("http_422", "Error 422."),
+        );
         const onSuccess = vi.fn();
 
-        render(
+        renderConGarantias(
           <AccionesArticuloRow
             garantiaId="gar-1"
             origen="piso"
@@ -512,6 +537,7 @@ describe("AccionesArticuloRow", () => {
             permisos={["garantias:actualizar", "garantias:autorizar"]}
             onSuccess={onSuccess}
           />,
+          { port },
         );
 
         fireEvent.click(screen.getByRole("button", { name: boton }));
@@ -533,19 +559,18 @@ describe("AccionesArticuloRow", () => {
         fireEvent.click(screen.getByRole("button", { name: botonReintentar }));
 
         await waitFor(() => {
-          expect(mocks.ejecutarComandoArticulo).toHaveBeenCalledTimes(2);
+          expect(port.ejecutarComandoArticuloCalls).toHaveLength(2);
           expect(onSuccess).toHaveBeenCalledTimes(1);
         });
 
-        const identidadInicial =
-          mocks.ejecutarComandoArticulo.mock.calls[0][3];
-        expect(mocks.ejecutarComandoArticulo.mock.calls[0][2]).toMatchObject({
+        const identidadInicial = port.ejecutarComandoArticuloCalls[0].identidad;
+        expect(port.ejecutarComandoArticuloCalls[0].comando).toMatchObject({
           tipo,
         });
         expect(identidadInicial.deviceCreatedAt).toBe(
           "2026-11-15T10:00:00.000Z",
         );
-        expect(mocks.ejecutarComandoArticulo.mock.calls[1][3]).toEqual(
+        expect(port.ejecutarComandoArticuloCalls[1].identidad).toEqual(
           identidadInicial,
         );
       } finally {

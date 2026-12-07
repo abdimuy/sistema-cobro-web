@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AxiosError, type AxiosResponse } from "axios";
 import { DomainError } from "../../domain/errors";
 import {
@@ -18,6 +18,10 @@ function axiosConStatus(
 }
 
 describe("mensajeErrorGarantias y apperrorToDomainError", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("muestra el detalle del backend ante un 422", () => {
     const error = axiosConStatus(422, {
       detail: "Los artículos deben estar reingresados al inventario.",
@@ -96,12 +100,18 @@ describe("mensajeErrorGarantias y apperrorToDomainError", () => {
     });
   });
 
-  it("conserva DomainError, errores normales y valores no-Error", () => {
+  it("conserva DomainError y oculta detalles técnicos en Error genérico o no-Error", () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const existente = new DomainError("custom_code", "Ya traducido");
     expect(apperrorToDomainError(existente)).toBe(existente);
 
-    expect(mensajeErrorGarantias(new Error("Fallo temporal"))).toBe(
-      "Fallo temporal",
+    const tecnico = new Error("Fallo temporal");
+    expect(mensajeErrorGarantias(tecnico)).toBe(
+      "Ocurrió un error inesperado.",
+    );
+    expect(errorSpy).toHaveBeenCalledWith(
+      "[garantiasOficina] error inesperado:",
+      tecnico,
     );
     expect(mensajeErrorGarantias(null)).toBe("Ocurrió un error inesperado.");
   });

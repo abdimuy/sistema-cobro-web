@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AxiosError, type AxiosInstance, type AxiosResponse } from "axios";
 import { DomainError } from "../../../domain/errors";
 import { rangoFiltroGarantias } from "../../../domain/fechas";
@@ -11,6 +11,10 @@ function crearAdapter() {
 }
 
 describe("HttpGarantiasAdapter", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("consulta la bandeja con filtros y límite del servidor", async () => {
     const { adapter, get } = crearAdapter();
     const pagina = {
@@ -261,13 +265,19 @@ describe("HttpGarantiasAdapter", () => {
     );
   });
 
-  it("propaga los errores del servidor", async () => {
+  it("propaga errores genéricos del servidor como DomainError sin filtrar texto técnico", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const { adapter, get } = crearAdapter();
     get.mockRejectedValue(new Error("Servidor no disponible"));
 
     await expect(
       adapter.listar({}, { limit: 20 }),
-    ).rejects.toThrow("Servidor no disponible");
+    ).rejects.toMatchObject({
+      name: "DomainError",
+      code: "error_inesperado",
+      message: "Ocurrió un error inesperado.",
+    });
+    expect(errorSpy).toHaveBeenCalled();
   });
 
   it("traduce a español errores HTTP 403 al listar y errores Blob al descargar imagen", async () => {

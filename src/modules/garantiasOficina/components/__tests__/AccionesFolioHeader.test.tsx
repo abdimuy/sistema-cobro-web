@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { FakeGarantiasPort } from "../../application/__tests__/fakeGarantiasPort";
 import { DomainError } from "../../domain/errors";
+import { GarantiasProvider } from "../../presentation/context/GarantiasProvider";
+import { renderConGarantias } from "../../test/renderConGarantias";
 import { AccionesFolioHeader } from "../AccionesFolioHeader";
 
 const mocks = vi.hoisted(() => ({
-  agregarArticulo: vi.fn(),
-  ejecutarComandoFolio: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
 }));
@@ -17,29 +18,21 @@ vi.mock("sonner", () => ({
   },
 }));
 
-vi.mock("../../presentation/composition/crearGarantiasPort", () => ({
-  crearGarantiasPort: () => ({
-    agregarArticulo: mocks.agregarArticulo,
-    ejecutarComandoFolio: mocks.ejecutarComandoFolio,
-  }),
-}));
-
-function montar(permisos: string[]) {
+function montar(permisos: string[], port = new FakeGarantiasPort()) {
   const onSuccess = vi.fn();
-  render(
+  const vista = renderConGarantias(
     <AccionesFolioHeader
       garantiaId="garantia-1"
       permisos={permisos}
       onSuccess={onSuccess}
     />,
+    { port },
   );
-  return onSuccess;
+  return { ...vista, onSuccess };
 }
 
 describe("AccionesFolioHeader", () => {
   beforeEach(() => {
-    mocks.agregarArticulo.mockReset();
-    mocks.ejecutarComandoFolio.mockReset();
     mocks.toastSuccess.mockReset();
     mocks.toastError.mockReset();
   });
@@ -50,8 +43,7 @@ describe("AccionesFolioHeader", () => {
   });
 
   it("permite agregar un artículo y notifica onSuccess", async () => {
-    mocks.agregarArticulo.mockResolvedValueOnce({ ok: true });
-    const onSuccess = montar(["garantias:crear"]);
+    const { onSuccess, port } = montar(["garantias:crear"]);
 
     fireEvent.click(screen.getByRole("button", { name: "Agregar artículo" }));
     fireEvent.change(screen.getByLabelText("Clave del artículo"), {
@@ -63,12 +55,12 @@ describe("AccionesFolioHeader", () => {
     fireEvent.click(screen.getByRole("button", { name: "Guardar artículo" }));
 
     await waitFor(() => {
-      expect(mocks.agregarArticulo).toHaveBeenCalledTimes(1);
+      expect(port.agregarArticuloCalls).toHaveLength(1);
       expect(onSuccess).toHaveBeenCalledTimes(1);
     });
 
-    expect(mocks.agregarArticulo.mock.calls[0][0]).toBe("garantia-1");
-    expect(mocks.agregarArticulo.mock.calls[0][1]).toEqual({
+    expect(port.agregarArticuloCalls[0].garantiaId).toBe("garantia-1");
+    expect(port.agregarArticuloCalls[0].solicitud).toEqual({
       clave: "ART-900",
       description: "Buró lateral",
     });
@@ -79,17 +71,19 @@ describe("AccionesFolioHeader", () => {
 
   it("evita un segundo envío mientras se procesa una operación de folio", async () => {
     let resolver: ((value: unknown) => void) | undefined;
-    mocks.ejecutarComandoFolio.mockImplementation(
-      () => new Promise((resolve) => { resolver = resolve; }),
-    );
+    const port = new FakeGarantiasPort();
+    port.ejecutarComandoFolioResponse = () =>
+      new Promise((resolve) => {
+        resolver = resolve;
+      });
 
-    montar(["garantias:actualizar"]);
+    montar(["garantias:actualizar"], port);
 
     const boton = screen.getByRole("button", { name: "Listo para entrega" });
     fireEvent.click(boton);
     fireEvent.click(boton);
 
-    expect(mocks.ejecutarComandoFolio).toHaveBeenCalledTimes(1);
+    expect(port.ejecutarComandoFolioCalls).toHaveLength(1);
     expect(
       (
         screen.getByRole("button", {
@@ -105,20 +99,20 @@ describe("AccionesFolioHeader", () => {
         "Operación de folio registrada correctamente.",
       );
     });
-    expect(mocks.ejecutarComandoFolio).toHaveBeenCalledTimes(1);
+    expect(port.ejecutarComandoFolioCalls).toHaveLength(1);
   });
 
   it("permite editar justificación y reintentar con la misma clave tras 422 de desvío", async () => {
-    mocks.ejecutarComandoFolio
-      .mockRejectedValueOnce(
-        new DomainError(
-          "warranty_deviation_justification_required",
-          "Falta justificación de desvío.",
-        ),
-      )
-      .mockResolvedValueOnce({});
+    const port = new FakeGarantiasPort();
+    port.queueError(
+      "ejecutarComandoFolio",
+      new DomainError(
+        "warranty_deviation_justification_required",
+        "Falta justificación de desvío.",
+      ),
+    );
 
-    const onSuccess = montar(["garantias:cerrar"]);
+    const { onSuccess } = montar(["garantias:cerrar"], port);
 
     fireEvent.click(screen.getByRole("button", { name: "Cerrar garantía" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirmar cierre" }));
@@ -144,28 +138,46 @@ describe("AccionesFolioHeader", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reintentar cierre" }));
 
     await waitFor(() => {
-      expect(mocks.ejecutarComandoFolio).toHaveBeenCalledTimes(2);
+      expect(port.ejecutarComandoFolioCalls).toHaveLength(2);
       expect(onSuccess).toHaveBeenCalledTimes(1);
     });
 
-    expect(mocks.ejecutarComandoFolio.mock.calls[0][1]).toEqual({
+    expect(port.ejecutarComandoFolioCalls[0].comando).toEqual({
       tipo: "cerrar",
     });
-    expect(mocks.ejecutarComandoFolio.mock.calls[1][1]).toEqual({
+    expect(port.ejecutarComandoFolioCalls[1].comando).toEqual({
       tipo: "cerrar",
       justificacion_desvio: "Desvío aprobado por gerencia",
     });
-    expect(mocks.ejecutarComandoFolio.mock.calls[0][2].claveIdempotencia).toBe(
-      mocks.ejecutarComandoFolio.mock.calls[1][2].claveIdempotencia,
+    expect(port.ejecutarComandoFolioCalls[0].identidad.claveIdempotencia).toBe(
+      port.ejecutarComandoFolioCalls[1].identidad.claveIdempotencia,
     );
   });
 
+  it("limita a 500 caracteres justificación de desvío y motivo de cancelación", () => {
+    montar(["garantias:cerrar"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cerrar garantía" }));
+    expect(
+      (screen.getByLabelText("Justificación de desvío") as HTMLTextAreaElement)
+        .maxLength,
+    ).toBe(500);
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancelar garantía" }));
+    expect(
+      (screen.getByLabelText("Motivo de cancelación") as HTMLTextAreaElement)
+        .maxLength,
+    ).toBe(500);
+  });
+
   it("no reintenta automáticamente ante conflicto HTTP 409", async () => {
-    mocks.ejecutarComandoFolio.mockRejectedValue(
-      new DomainError("http_409", "Conflicto de estado."),
+    const port = new FakeGarantiasPort();
+    port.throwOnNext.ejecutarComandoFolio = new DomainError(
+      "http_409",
+      "Conflicto de estado.",
     );
 
-    const onSuccess = montar(["garantias:cerrar"]);
+    const { onSuccess } = montar(["garantias:cerrar"], port);
 
     fireEvent.click(screen.getByRole("button", { name: "Cerrar garantía" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirmar cierre" }));
@@ -175,16 +187,18 @@ describe("AccionesFolioHeader", () => {
     );
 
     await new Promise((r) => setTimeout(r, 20));
-    expect(mocks.ejecutarComandoFolio).toHaveBeenCalledTimes(1);
+    expect(port.ejecutarComandoFolioCalls).toHaveLength(1);
     expect(onSuccess).not.toHaveBeenCalled();
   });
 
   it("cambia la clave de idempotencia al descartar o cerrar y reabrir el panel", async () => {
-    mocks.ejecutarComandoFolio
-      .mockRejectedValueOnce(new DomainError("http_500", "Error temporal."))
-      .mockResolvedValue({});
+    const port = new FakeGarantiasPort();
+    port.queueError(
+      "ejecutarComandoFolio",
+      new DomainError("http_500", "Error temporal."),
+    );
 
-    montar(["garantias:cerrar"]);
+    montar(["garantias:cerrar"], port);
 
     fireEvent.click(screen.getByRole("button", { name: "Cerrar garantía" }));
     fireEvent.click(screen.getByRole("button", { name: "Confirmar cierre" }));
@@ -199,12 +213,12 @@ describe("AccionesFolioHeader", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar cierre" }));
 
     await waitFor(() =>
-      expect(mocks.ejecutarComandoFolio).toHaveBeenCalledTimes(2),
+      expect(port.ejecutarComandoFolioCalls).toHaveLength(2),
     );
     const clave1 =
-      mocks.ejecutarComandoFolio.mock.calls[0][2].claveIdempotencia;
+      port.ejecutarComandoFolioCalls[0].identidad.claveIdempotencia;
     const clave2 =
-      mocks.ejecutarComandoFolio.mock.calls[1][2].claveIdempotencia;
+      port.ejecutarComandoFolioCalls[1].identidad.claveIdempotencia;
     expect(clave1).not.toBe(clave2);
   });
 
@@ -212,11 +226,13 @@ describe("AccionesFolioHeader", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
-      mocks.ejecutarComandoFolio
-        .mockRejectedValueOnce(new DomainError("http_500", "Error temporal."))
-        .mockResolvedValueOnce({});
+      const port = new FakeGarantiasPort();
+      port.queueError(
+        "ejecutarComandoFolio",
+        new DomainError("http_500", "Error temporal."),
+      );
 
-      const onSuccess = montar(["garantias:cerrar"]);
+      const { onSuccess } = montar(["garantias:cerrar"], port);
 
       fireEvent.click(screen.getByRole("button", { name: "Cerrar garantía" }));
       fireEvent.click(
@@ -232,31 +248,33 @@ describe("AccionesFolioHeader", () => {
       fireEvent.click(screen.getByRole("button", { name: "Reintentar cierre" }));
 
       await waitFor(() => {
-        expect(mocks.ejecutarComandoFolio).toHaveBeenCalledTimes(2);
+        expect(port.ejecutarComandoFolioCalls).toHaveLength(2);
         expect(onSuccess).toHaveBeenCalledTimes(1);
       });
 
-      expect(mocks.ejecutarComandoFolio.mock.calls[0][2].deviceCreatedAt).toBe(
+      expect(port.ejecutarComandoFolioCalls[0].identidad.deviceCreatedAt).toBe(
         "2026-11-15T10:00:00.000Z",
       );
-      expect(mocks.ejecutarComandoFolio.mock.calls[1][2].deviceCreatedAt).toBe(
+      expect(port.ejecutarComandoFolioCalls[1].identidad.deviceCreatedAt).toBe(
         "2026-11-15T10:00:00.000Z",
       );
-      expect(mocks.ejecutarComandoFolio.mock.calls[0][2].claveIdempotencia).toBe(
-        mocks.ejecutarComandoFolio.mock.calls[1][2].claveIdempotencia,
-      );
+      expect(
+        port.ejecutarComandoFolioCalls[0].identidad.claveIdempotencia,
+      ).toBe(port.ejecutarComandoFolioCalls[1].identidad.claveIdempotencia);
     } finally {
       vi.useRealTimers();
     }
   });
 
   it("oculta Iniciar proceso y Listo para entrega sin garantias:actualizar y los muestra con él", () => {
-    const { rerender } = render(
+    const port = new FakeGarantiasPort();
+    const { rerender } = renderConGarantias(
       <AccionesFolioHeader
         garantiaId="garantia-1"
         permisos={["garantias:crear", "garantias:cerrar"]}
         onSuccess={vi.fn()}
       />,
+      { port },
     );
 
     expect(
@@ -267,11 +285,13 @@ describe("AccionesFolioHeader", () => {
     ).toBeNull();
 
     rerender(
-      <AccionesFolioHeader
-        garantiaId="garantia-1"
-        permisos={["garantias:actualizar"]}
-        onSuccess={vi.fn()}
-      />,
+      <GarantiasProvider port={port}>
+        <AccionesFolioHeader
+          garantiaId="garantia-1"
+          permisos={["garantias:actualizar"]}
+          onSuccess={vi.fn()}
+        />
+      </GarantiasProvider>,
     );
 
     expect(
@@ -291,12 +311,14 @@ describe("AccionesFolioHeader", () => {
       vi.useFakeTimers({ toFake: ["Date"] });
       try {
         vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
-        mocks.ejecutarComandoFolio
-          .mockRejectedValueOnce(new DomainError("http_422", "Error 422."))
-          .mockRejectedValueOnce(new DomainError("http_422", "Sigue fallando."))
-          .mockResolvedValueOnce({});
+        const port = new FakeGarantiasPort();
+        port.queueError(
+          "ejecutarComandoFolio",
+          new DomainError("http_422", "Error 422."),
+          new DomainError("http_422", "Sigue fallando."),
+        );
 
-        const onSuccess = montar(["garantias:actualizar"]);
+        const { onSuccess } = montar(["garantias:actualizar"], port);
 
         fireEvent.click(screen.getByRole("button", { name: etiqueta }));
         expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -315,18 +337,18 @@ describe("AccionesFolioHeader", () => {
         );
 
         await waitFor(() => {
-          expect(mocks.ejecutarComandoFolio).toHaveBeenCalledTimes(3);
+          expect(port.ejecutarComandoFolioCalls).toHaveLength(3);
           expect(onSuccess).toHaveBeenCalledTimes(1);
         });
 
-        const identidadInicial = mocks.ejecutarComandoFolio.mock.calls[0][2];
+        const identidadInicial = port.ejecutarComandoFolioCalls[0].identidad;
         expect(identidadInicial.deviceCreatedAt).toBe(
           "2026-11-15T10:00:00.000Z",
         );
 
-        for (const call of mocks.ejecutarComandoFolio.mock.calls) {
-          expect(call[1]).toEqual({ tipo });
-          expect(call[2]).toEqual(identidadInicial);
+        for (const call of port.ejecutarComandoFolioCalls) {
+          expect(call.comando).toEqual({ tipo });
+          expect(call.identidad).toEqual(identidadInicial);
         }
       } finally {
         vi.useRealTimers();

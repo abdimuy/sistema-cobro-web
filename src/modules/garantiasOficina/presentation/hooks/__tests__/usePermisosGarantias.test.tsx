@@ -75,7 +75,10 @@ describe("usePermisosGarantias", () => {
 
   it("no concede permisos si el servidor falla", async () => {
     const port = new FakeGarantiasPort();
-    port.throwOnNext.obtenerPermisos = new Error("HTTP 401");
+    port.throwOnNext.obtenerPermisos = new DomainError(
+      "http_401",
+      "Tu sesión expiró o no tienes autorización. Inicia sesión nuevamente.",
+    );
 
     const { result } = renderHook(() => usePermisosGarantias(), {
       wrapper: wrapperDe(port),
@@ -86,7 +89,9 @@ describe("usePermisosGarantias", () => {
     });
 
     expect(result.current.permisos).toEqual([]);
-    expect(result.current.error).toBe("HTTP 401");
+    expect(result.current.error).toBe(
+      "Tu sesión expiró o no tienes autorización. Inicia sesión nuevamente.",
+    );
   });
 
   it("traduce a español un AxiosError 403 al consultar permisos", async () => {

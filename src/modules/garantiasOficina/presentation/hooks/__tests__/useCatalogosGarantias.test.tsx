@@ -7,6 +7,7 @@ import {
   makeFakeCatalogosGarantias,
 } from "../../../application/__tests__/fakeGarantiasPort";
 import { GarantiasProvider } from "../../context/GarantiasProvider";
+import { DomainError } from "../../../domain/errors";
 import { useCatalogosGarantias } from "../useCatalogosGarantias";
 
 function wrapperDe(port: FakeGarantiasPort) {
@@ -43,7 +44,10 @@ describe("useCatalogosGarantias", () => {
 
   it("muestra un error si fallan los catálogos", async () => {
     const port = new FakeGarantiasPort();
-    port.throwOnNext.obtenerCatalogos = new Error("Servicio no disponible");
+    port.throwOnNext.obtenerCatalogos = new DomainError(
+      "http_503",
+      "Servicio no disponible",
+    );
 
     const { result } = renderHook(() => useCatalogosGarantias(), {
       wrapper: wrapperDe(port),

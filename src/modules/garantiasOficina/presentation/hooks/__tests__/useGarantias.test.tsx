@@ -8,6 +8,7 @@ import {
   makeFakePaginaGarantias,
 } from "../../../application/__tests__/fakeGarantiasPort";
 import { GarantiasProvider } from "../../context/GarantiasProvider";
+import { DomainError } from "../../../domain/errors";
 import {
   useBandejaGarantias,
   useDetalleGarantia,
@@ -107,7 +108,7 @@ describe("useBandejaGarantias", () => {
 
   it("muestra el error y no conserva una página inválida", async () => {
     const port = new FakeGarantiasPort();
-    port.throwOnNext.listar = new Error("Error 500");
+    port.throwOnNext.listar = new DomainError("http_500", "Error 500");
 
     const { result } = renderHook(() => useBandejaGarantias({}), {
       wrapper: wrapperDe(port),
@@ -268,7 +269,10 @@ describe("useDetalleGarantia", () => {
 
   it("presenta un error de consulta", async () => {
     const port = new FakeGarantiasPort();
-    port.throwOnNext.obtener = new Error("Folio no encontrado");
+    port.throwOnNext.obtener = new DomainError(
+      "http_404",
+      "Folio no encontrado",
+    );
 
     const { result } = renderHook(
       () => useDetalleGarantia("garantia-inexistente"),

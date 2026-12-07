@@ -75,9 +75,10 @@ export function apperrorToDomainError(error: unknown): DomainError {
     return new DomainError(code, message);
   }
 
-  return error instanceof Error
-    ? new DomainError("error_inesperado", error.message)
-    : new DomainError("error_inesperado", "Ocurrió un error inesperado.");
+  if (error instanceof Error) {
+    console.error("[garantiasOficina] error inesperado:", error);
+  }
+  return new DomainError("error_inesperado", "Ocurrió un error inesperado.");
 }
 
 export function mensajeErrorGarantias(error: unknown): string {
