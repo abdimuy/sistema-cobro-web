@@ -50,7 +50,7 @@ describe("mensajeErrorGarantias y apperrorToDomainError", () => {
       "La operación no cumple las reglas de la garantía.",
     );
     expect(mensajeErrorGarantias(axiosConStatus(500))).toBe(
-      "No se pudo completar la operación (HTTP 500).",
+      "No se pudo completar la operación. Intenta de nuevo.",
     );
     expect(
       mensajeErrorGarantias(axiosConStatus(500, { title: "Fallo interno" })),

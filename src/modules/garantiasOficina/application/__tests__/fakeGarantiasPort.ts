@@ -145,6 +145,15 @@ export class FakeGarantiasPort implements GarantiasPort {
   ejecutarComandoFolioResponse: Respuesta<unknown> = { ok: true };
 
   throwOnNext: Partial<Record<keyof GarantiasPort, unknown>> = {};
+  private readonly throwQueue: Partial<
+    Record<keyof GarantiasPort, unknown[]>
+  > = {};
+
+  queueError(metodo: keyof GarantiasPort, ...errores: unknown[]): void {
+    const cola = this.throwQueue[metodo] ?? [];
+    cola.push(...errores);
+    this.throwQueue[metodo] = cola;
+  }
 
   listarCalls: Array<{
     filtros: FiltrosGarantias;
@@ -188,6 +197,10 @@ export class FakeGarantiasPort implements GarantiasPort {
   }> = [];
 
   private consumirError(metodo: keyof GarantiasPort): void {
+    const cola = this.throwQueue[metodo];
+    if (cola && cola.length > 0) {
+      throw cola.shift();
+    }
     const err = this.throwOnNext[metodo];
     if (err !== undefined) {
       delete this.throwOnNext[metodo];

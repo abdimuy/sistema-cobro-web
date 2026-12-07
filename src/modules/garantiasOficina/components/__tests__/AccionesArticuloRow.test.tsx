@@ -335,4 +335,222 @@ describe("AccionesArticuloRow", () => {
     ).toBeNull();
     expect(screen.queryByRole("button", { name: "Desenlace" })).toBeNull();
   });
+
+  it("conserva Idempotency-Key y deviceCreatedAt al reintentar avance directo tras 422", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
+      mocks.avanzarArticulo
+        .mockRejectedValueOnce(new DomainError("http_422", "No puede avanzar."))
+        .mockResolvedValueOnce({ ok: true });
+      const onSuccess = vi.fn();
+
+      render(
+        <AccionesArticuloRow
+          garantiaId="gar-1"
+          origen="piso"
+          articulo={articuloBase}
+          transiciones={[
+            {
+              origen: "piso",
+              etapa: "listo_entrega",
+              siguientes: ["etapa_inventada_fin"],
+            },
+          ]}
+          permisos={["garantias:actualizar"]}
+          onSuccess={onSuccess}
+        />,
+      );
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Avanzar a Otra etapa" }),
+      );
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "No puede avanzar.",
+      );
+
+      vi.setSystemTime(new Date("2026-11-15T10:05:00.000Z"));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reintentar avance" }),
+      );
+
+      await waitFor(() => {
+        expect(mocks.avanzarArticulo).toHaveBeenCalledTimes(2);
+        expect(onSuccess).toHaveBeenCalledTimes(1);
+      });
+
+      const identidadInicial = mocks.avanzarArticulo.mock.calls[0][3];
+      expect(identidadInicial.deviceCreatedAt).toBe(
+        "2026-11-15T10:00:00.000Z",
+      );
+      expect(mocks.avanzarArticulo.mock.calls[1][3]).toEqual(identidadInicial);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("conserva Idempotency-Key y deviceCreatedAt al reintentar avance múltiple tras 422", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
+      mocks.avanzarArticulo
+        .mockRejectedValueOnce(
+          new DomainError("http_422", "Transición rechazada."),
+        )
+        .mockResolvedValueOnce({ ok: true });
+      const onSuccess = vi.fn();
+
+      render(
+        <AccionesArticuloRow
+          garantiaId="gar-1"
+          origen="cliente"
+          articulo={{ ...articuloBase, etapa: "etapa_inv_a" }}
+          transiciones={[
+            {
+              origen: "cliente",
+              etapa: "etapa_inv_a",
+              siguientes: ["etapa_inv_1", "etapa_inv_2"],
+            },
+          ]}
+          permisos={["garantias:actualizar"]}
+          onSuccess={onSuccess}
+        />,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Avanzar etapa" }));
+      fireEvent.change(screen.getByLabelText("Siguiente etapa"), {
+        target: { value: "etapa_inv_2" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Confirmar avance" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Transición rechazada.",
+      );
+
+      vi.setSystemTime(new Date("2026-11-15T10:05:00.000Z"));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reintentar avance" }),
+      );
+
+      await waitFor(() => {
+        expect(mocks.avanzarArticulo).toHaveBeenCalledTimes(2);
+        expect(onSuccess).toHaveBeenCalledTimes(1);
+      });
+
+      const identidadInicial = mocks.avanzarArticulo.mock.calls[0][3];
+      expect(identidadInicial.deviceCreatedAt).toBe(
+        "2026-11-15T10:00:00.000Z",
+      );
+      expect(mocks.avanzarArticulo.mock.calls[1][3]).toEqual(identidadInicial);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([
+    {
+      tipo: "diagnostico",
+      boton: "Diagnóstico",
+      campoLabel: "Ruta",
+      valor: "taller",
+      requiereRol: true,
+      botonEnviar: "Registrar diagnóstico",
+      botonReintentar: "Reintentar diagnóstico",
+    },
+    {
+      tipo: "dictamen",
+      boton: "Dictamen",
+      campoLabel: "Dictamen",
+      valor: "aceptada",
+      requiereRol: false,
+      botonEnviar: "Registrar dictamen",
+      botonReintentar: "Reintentar dictamen",
+    },
+    {
+      tipo: "cambio-fisico",
+      boton: "Cambio físico",
+      campoLabel: null,
+      valor: null,
+      requiereRol: true,
+      botonEnviar: "Autorizar cambio físico",
+      botonReintentar: "Reintentar cambio físico",
+    },
+    {
+      tipo: "desenlace",
+      boton: "Desenlace",
+      campoLabel: "Desenlace",
+      valor: "reemplazado",
+      requiereRol: true,
+      botonEnviar: "Registrar desenlace",
+      botonReintentar: "Reintentar desenlace",
+    },
+  ] as const)(
+    "conserva Idempotency-Key y deviceCreatedAt al reintentar comando $tipo tras 422",
+    async ({
+      tipo,
+      boton,
+      campoLabel,
+      valor,
+      requiereRol,
+      botonEnviar,
+      botonReintentar,
+    }) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
+        mocks.ejecutarComandoArticulo
+          .mockRejectedValueOnce(new DomainError("http_422", "Error 422."))
+          .mockResolvedValueOnce({ ok: true });
+        const onSuccess = vi.fn();
+
+        render(
+          <AccionesArticuloRow
+            garantiaId="gar-1"
+            origen="piso"
+            articulo={articuloBase}
+            transiciones={[]}
+            permisos={["garantias:actualizar", "garantias:autorizar"]}
+            onSuccess={onSuccess}
+          />,
+        );
+
+        fireEvent.click(screen.getByRole("button", { name: boton }));
+        if (campoLabel && valor) {
+          fireEvent.change(screen.getByLabelText(campoLabel), {
+            target: { value: valor },
+          });
+        }
+        if (requiereRol) {
+          fireEvent.change(screen.getByLabelText("Rol decisor"), {
+            target: { value: "oficina" },
+          });
+        }
+        fireEvent.click(screen.getByRole("button", { name: botonEnviar }));
+
+        expect(await screen.findByRole("alert")).toHaveTextContent("Error 422.");
+
+        vi.setSystemTime(new Date("2026-11-15T10:05:00.000Z"));
+        fireEvent.click(screen.getByRole("button", { name: botonReintentar }));
+
+        await waitFor(() => {
+          expect(mocks.ejecutarComandoArticulo).toHaveBeenCalledTimes(2);
+          expect(onSuccess).toHaveBeenCalledTimes(1);
+        });
+
+        const identidadInicial =
+          mocks.ejecutarComandoArticulo.mock.calls[0][3];
+        expect(mocks.ejecutarComandoArticulo.mock.calls[0][2]).toMatchObject({
+          tipo,
+        });
+        expect(identidadInicial.deviceCreatedAt).toBe(
+          "2026-11-15T10:00:00.000Z",
+        );
+        expect(mocks.ejecutarComandoArticulo.mock.calls[1][3]).toEqual(
+          identidadInicial,
+        );
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 });

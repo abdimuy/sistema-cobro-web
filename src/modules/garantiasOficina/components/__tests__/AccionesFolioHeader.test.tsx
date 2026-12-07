@@ -249,4 +249,88 @@ describe("AccionesFolioHeader", () => {
       vi.useRealTimers();
     }
   });
+
+  it("oculta Iniciar proceso y Listo para entrega sin garantias:actualizar y los muestra con él", () => {
+    const { rerender } = render(
+      <AccionesFolioHeader
+        garantiaId="garantia-1"
+        permisos={["garantias:crear", "garantias:cerrar"]}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Iniciar proceso" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Listo para entrega" }),
+    ).toBeNull();
+
+    rerender(
+      <AccionesFolioHeader
+        garantiaId="garantia-1"
+        permisos={["garantias:actualizar"]}
+        onSuccess={vi.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole("button", { name: "Iniciar proceso" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Listo para entrega" }),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["iniciar-proceso", "Iniciar proceso"],
+    ["listo-entrega", "Listo para entrega"],
+  ] as const)(
+    "conserva Idempotency-Key y deviceCreatedAt en %s al volver a pulsar y al usar Reintentar",
+    async (tipo, etiqueta) => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      try {
+        vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
+        mocks.ejecutarComandoFolio
+          .mockRejectedValueOnce(new DomainError("http_422", "Error 422."))
+          .mockRejectedValueOnce(new DomainError("http_422", "Sigue fallando."))
+          .mockResolvedValueOnce({});
+
+        const onSuccess = montar(["garantias:actualizar"]);
+
+        fireEvent.click(screen.getByRole("button", { name: etiqueta }));
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+          "Error 422.",
+        );
+
+        vi.setSystemTime(new Date("2026-11-15T10:03:00.000Z"));
+        fireEvent.click(screen.getByRole("button", { name: etiqueta }));
+        expect(await screen.findByRole("alert")).toHaveTextContent(
+          "Sigue fallando.",
+        );
+
+        vi.setSystemTime(new Date("2026-11-15T10:06:00.000Z"));
+        fireEvent.click(
+          screen.getByRole("button", { name: `Reintentar ${etiqueta}` }),
+        );
+
+        await waitFor(() => {
+          expect(mocks.ejecutarComandoFolio).toHaveBeenCalledTimes(3);
+          expect(onSuccess).toHaveBeenCalledTimes(1);
+        });
+
+        const identidadInicial = mocks.ejecutarComandoFolio.mock.calls[0][2];
+        expect(identidadInicial.deviceCreatedAt).toBe(
+          "2026-11-15T10:00:00.000Z",
+        );
+
+        for (const call of mocks.ejecutarComandoFolio.mock.calls) {
+          expect(call[1]).toEqual({ tipo });
+          expect(call[2]).toEqual(identidadInicial);
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 });

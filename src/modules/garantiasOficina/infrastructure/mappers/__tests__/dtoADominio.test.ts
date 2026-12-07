@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { DomainError } from "../../../domain/errors";
 import {
   mapArticuloGarantia,
@@ -175,6 +175,21 @@ describe("dtoADominio (garantiasOficina)", () => {
     expect("etapa_hasta" in evento).toBe(false);
     expect("distancia_entrega_m" in evento).toBe(false);
     expect("auditoria_gps" in evento).toBe(false);
+    expect("rol_decisor" in evento).toBe(false);
+  });
+
+  it("mantiene usuario y rol_decisor independientes sin derivar rol_decisor desde usuario", () => {
+    const conRol = mapEventoGarantia(
+      eventoDtoBase({ usuario: "uid-chofer", rol_decisor: "tecnica" }),
+    );
+    expect(conRol.usuario).toBe("uid-chofer");
+    expect(conRol.rol_decisor).toBe("tecnica");
+
+    const sinRol = mapEventoGarantia(
+      eventoDtoBase({ usuario: "oficina", rol_decisor: undefined }),
+    );
+    expect(sinRol.usuario).toBe("oficina");
+    expect("rol_decisor" in sinRol).toBe(false);
   });
 
   it("mapea una garantía completa con vigencia, domicilio, GPS, cerrado_en y artículos", () => {
@@ -278,6 +293,10 @@ describe("dtoADominio (garantiasOficina)", () => {
     ).toEqual(["garantias:leer", "garantias:cerrar"]);
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it.each([
     ["raíz de página nula", () => mapPaginaGarantias(null)],
     ["raíz de detalle como arreglo", () => mapDetalleGarantia([])],
@@ -329,12 +348,20 @@ describe("dtoADominio (garantiasOficina)", () => {
         }),
     ],
   ])("lanza DomainError garantias_respuesta_invalida cuando %s", (_caso, fn) => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(fn).toThrowError(DomainError);
     try {
       fn();
     } catch (error) {
       expect(error).toBeInstanceOf(DomainError);
-      expect((error as DomainError).code).toBe("garantias_respuesta_invalida");
+      const domainError = error as DomainError;
+      expect(domainError.code).toBe("garantias_respuesta_invalida");
+      expect(domainError.message).toBe(
+        "No se pudo leer la respuesta del servidor.",
+      );
+      expect(errorSpy).toHaveBeenCalledWith(
+        expect.stringContaining("respuesta inválida del servidor:"),
+      );
     }
   });
 });

@@ -70,7 +70,7 @@ export function apperrorToDomainError(error: unknown): DomainError {
       primerTexto(data, ["detail", "message"]) ??
       MENSAJES_HTTP[status] ??
       primerTexto(data, ["title"]) ??
-      `No se pudo completar la operación (HTTP ${status}).`;
+      "No se pudo completar la operación. Intenta de nuevo.";
 
     return new DomainError(code, message);
   }

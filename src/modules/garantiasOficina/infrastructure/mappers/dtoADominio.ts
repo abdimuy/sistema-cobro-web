@@ -15,9 +15,10 @@ import type {
 type Obj = Record<string, unknown>;
 
 function invalida(campo: string): DomainError {
+  console.error(`[garantiasOficina] respuesta inválida del servidor: ${campo}`);
   return new DomainError(
     "garantias_respuesta_invalida",
-    `respuesta inválida del servidor: ${campo}`,
+    "No se pudo leer la respuesta del servidor.",
   );
 }
 

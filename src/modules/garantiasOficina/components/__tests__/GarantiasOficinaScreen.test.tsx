@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { rangoFiltroGarantias } from "../../domain/fechas";
 import { GarantiasOficinaScreen } from "../GarantiasOficinaScreen";
 
@@ -123,7 +123,7 @@ describe("GarantiasOficinaScreen", () => {
 
     expect(
       screen.getByText("Comprobando permisos de Garantías..."),
-    ).toBeTruthy();
+    ).toBeInTheDocument();
     expect(mocks.bandeja).not.toHaveBeenCalled();
     expect(mocks.catalogos).not.toHaveBeenCalled();
   });
@@ -152,27 +152,113 @@ describe("GarantiasOficinaScreen", () => {
 
     expect(
       screen.getByText("No tienes permiso para consultar garantías."),
-    ).toBeTruthy();
+    ).toBeInTheDocument();
     expect(mocks.bandeja).not.toHaveBeenCalled();
   });
 
-  it("muestra la bandeja con un folio autorizado", () => {
+  it("muestra la bandeja con un folio autorizado y responde al cambiar filtros", () => {
+    const respAbierto = {
+      pagina: {
+        items: [garantia],
+        next_cursor: "",
+        has_more: false,
+      },
+      cargando: false,
+      error: null,
+    };
+    const respCerrado = {
+      pagina: {
+        items: [garantia2],
+        next_cursor: "",
+        has_more: false,
+      },
+      cargando: false,
+      error: null,
+    };
+
+    mocks.bandeja.mockImplementation((filtros: Record<string, unknown>) =>
+      filtros.estado === "cerrado" ? respCerrado : respAbierto,
+    );
+
     render(<GarantiasOficinaScreen />);
 
-    expect(screen.getByText("Garantías de oficina")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /G-001/ })).toBeTruthy();
-    expect(mocks.bandeja).toHaveBeenCalled();
+    expect(screen.getByText("Garantías de oficina")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /G-001/ })).toBeInTheDocument();
+    expect(mocks.bandeja).toHaveBeenCalledWith({}, undefined, 0);
+
+    fireEvent.change(screen.getByLabelText("Estado"), {
+      target: { value: "cerrado" },
+    });
+
+    expect(mocks.bandeja).toHaveBeenLastCalledWith(
+      { estado: "cerrado" },
+      undefined,
+      0,
+    );
+    expect(screen.getByRole("button", { name: /G-002/ })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /G-001/ })).toBeNull();
   });
 
-  it("muestra el detalle al seleccionar un folio", () => {
+  it("muestra el detalle al seleccionar un folio con artículos e historial", () => {
+    const respConContenido = {
+      detalle: {
+        garantia: {
+          ...garantia,
+          articulos: [
+            {
+              id: "art-1",
+              garantia_id: "garantia-1",
+              rol: "original",
+              clave: "SAL-01",
+              description: "Sillón gris",
+              etapa: "registrado",
+              ubicacion: "domicilio_cliente",
+              created_at: "2026-11-13T14:00:00Z",
+              updated_at: "2026-11-13T14:00:00Z",
+            },
+          ],
+        },
+        eventos: [
+          {
+            id: "evt-1",
+            garantia_id: "garantia-1",
+            tipo: "creacion",
+            description: "Folio registrado en oficina",
+            usuario: "usuario-1",
+            created_at: "2026-11-13T14:05:00Z",
+            device_created_at: "2026-11-13T14:05:00Z",
+            clave_idempotencia: "idem-creacion",
+            imagenes: [],
+          },
+        ],
+      },
+      cargando: false,
+      error: null,
+    };
+    const respVacio = {
+      detalle: null,
+      cargando: false,
+      error: null,
+    };
+
+    mocks.detalle.mockImplementation((id: string | null) =>
+      id === "garantia-1" ? respConContenido : respVacio,
+    );
+
     render(<GarantiasOficinaScreen />);
 
     fireEvent.click(screen.getByRole("button", { name: /G-001/ }));
 
     expect(mocks.detalle).toHaveBeenLastCalledWith("garantia-1", 0);
-    expect(screen.getByText("Acciones de folio")).toBeTruthy();
-    expect(screen.getByText("Cierre y auditoría")).toBeTruthy();
-    expect(screen.getByText("Historial de eventos")).toBeTruthy();
+    expect(screen.getByText("Acciones de folio")).toBeInTheDocument();
+    expect(screen.getByText(/SAL-01/)).toBeInTheDocument();
+    expect(screen.getByText(/Sillón gris/)).toBeInTheDocument();
+    expect(screen.getByText("Acciones de artículo")).toBeInTheDocument();
+    expect(screen.getByText("Cierre y auditoría")).toBeInTheDocument();
+    expect(screen.getByText("Historial de eventos")).toBeInTheDocument();
+    expect(
+      screen.getByText("Folio registrado en oficina"),
+    ).toBeInTheDocument();
   });
 
   it("aplica los filtros seleccionados a la bandeja", () => {
@@ -216,7 +302,7 @@ describe("GarantiasOficinaScreen", () => {
 
     expect(
       screen.getByText("No se encontraron garantías con esos filtros."),
-    ).toBeTruthy();
+    ).toBeInTheDocument();
 
     expect(
       (screen.getByRole("button", { name: "Cargar más" }) as HTMLButtonElement)
@@ -250,13 +336,13 @@ describe("GarantiasOficinaScreen", () => {
 
     render(<GarantiasOficinaScreen />);
 
-    expect(screen.getByText("Mostrando 1 folio")).toBeTruthy();
+    expect(screen.getByText("Mostrando 1 folio")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Cargar más" }));
 
-    expect(screen.getByRole("button", { name: /G-001/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /G-002/ })).toBeTruthy();
-    expect(screen.getByText("Mostrando 2 folios")).toBeTruthy();
+    expect(screen.getByRole("button", { name: /G-001/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /G-002/ })).toBeInTheDocument();
+    expect(screen.getByText("Mostrando 2 folios")).toBeInTheDocument();
     expect(
       (screen.getByRole("button", { name: "Cargar más" }) as HTMLButtonElement)
         .disabled,
@@ -345,8 +431,10 @@ describe("GarantiasOficinaScreen", () => {
 
     render(<GarantiasOficinaScreen />);
 
-    expect(screen.getByText(/No se pudieron cargar los filtros/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /G-001/ })).toBeTruthy();
+    expect(
+      screen.getByText(/No se pudieron cargar los filtros/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /G-001/ })).toBeInTheDocument();
   });
 
   it("muestra un error de la bandeja", () => {
@@ -358,7 +446,7 @@ describe("GarantiasOficinaScreen", () => {
 
     render(<GarantiasOficinaScreen />);
 
-    expect(screen.getByText("Error 500")).toBeTruthy();
+    expect(screen.getByText("Error 500")).toBeInTheDocument();
   });
 
   it("pinta únicamente los códigos del catálogo inventado recibido del servidor", () => {
@@ -479,20 +567,23 @@ describe("GarantiasOficinaScreen", () => {
 
     expect(
       screen.getByText("Av. Reforma 123, Centro, León, CP 37000"),
-    ).toBeTruthy();
+    ).toBeInTheDocument();
     expect(screen.getByText("Ruta").parentElement?.textContent).toContain(
       "Taller",
     );
-    expect(screen.getByText("Acciones de artículo")).toBeTruthy();
+    expect(screen.getByText("Acciones de artículo")).toBeInTheDocument();
     expect(
       screen.getAllByText(/Distancia de entrega: 42 m/).length,
     ).toBeGreaterThan(0);
+    const historial = screen.getByRole("region", {
+      name: "Historial de eventos",
+    });
     expect(
-      screen.getAllByText(/ubicación aproximada/i).length,
-    ).toBeGreaterThan(0);
-    expect(screen.getByText("Imágenes del evento (2)")).toBeTruthy();
-    expect(screen.getByText("Visor de evidencia")).toBeTruthy();
-    expect(screen.getByText("Visor de firma")).toBeTruthy();
+      within(historial).getByText(/Auditoría GPS:.*ubicación aproximada/i),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Imágenes del evento (2)")).toBeInTheDocument();
+    expect(screen.getByText("Visor de evidencia")).toBeInTheDocument();
+    expect(screen.getByText("Visor de firma")).toBeInTheDocument();
     expect(
       screen.queryByText("Consulta de folios, artículos y seguimiento de eventos."),
     ).toBeNull();
@@ -562,6 +653,96 @@ describe("GarantiasOficinaScreen", () => {
     expect(screen.getByText("Sustitución de artículo")).toBeInTheDocument();
     expect(
       screen.getByText("Cambio autorizado por oficina"),
+    ).toBeInTheDocument();
+  });
+
+  it("conserva el orden exacto de eventos recibido en detalle.eventos", () => {
+    mocks.detalle.mockImplementation((id: string | null) => ({
+      detalle:
+        id === "garantia-1"
+          ? {
+              garantia,
+              eventos: [
+                {
+                  id: "evt-1",
+                  garantia_id: "garantia-1",
+                  tipo: "creacion",
+                  description: "Primer evento recibido",
+                  usuario: "usuario-1",
+                  created_at: "2026-11-13T14:00:00Z",
+                  device_created_at: "2026-11-13T14:00:00Z",
+                  clave_idempotencia: "idem-1",
+                  imagenes: [],
+                },
+                {
+                  id: "evt-2",
+                  garantia_id: "garantia-1",
+                  tipo: "seguimiento",
+                  description: "Segundo evento recibido",
+                  usuario: "usuario-2",
+                  created_at: "2026-11-13T15:00:00Z",
+                  device_created_at: "2026-11-13T15:00:00Z",
+                  clave_idempotencia: "idem-2",
+                  imagenes: [],
+                },
+              ],
+            }
+          : null,
+      cargando: false,
+      error: null,
+    }));
+
+    render(<GarantiasOficinaScreen />);
+    fireEvent.click(screen.getByRole("button", { name: /G-001/ }));
+
+    const historial = screen.getByRole("region", {
+      name: "Historial de eventos",
+    });
+    const primero = within(historial).getByText("Primer evento recibido");
+    const segundo = within(historial).getByText("Segundo evento recibido");
+
+    expect(
+      Boolean(
+        primero.compareDocumentPosition(segundo) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+  });
+
+  it("muestra ubicación aproximada en auditoría GPS aunque el evento no incluya gps_lat ni gps_lon", () => {
+    mocks.detalle.mockImplementation((id: string | null) => ({
+      detalle:
+        id === "garantia-1"
+          ? {
+              garantia,
+              eventos: [
+                {
+                  id: "evt-aud",
+                  garantia_id: "garantia-1",
+                  tipo: "entrega",
+                  description: "Entrega auditada sin coordenadas",
+                  usuario: "chofer-1",
+                  created_at: "2026-11-15T17:30:00Z",
+                  device_created_at: "2026-11-15T17:29:00Z",
+                  clave_idempotencia: "idem-aud",
+                  auditoria_gps: "con_desvio",
+                  imagenes: [],
+                },
+              ],
+            }
+          : null,
+      cargando: false,
+      error: null,
+    }));
+
+    render(<GarantiasOficinaScreen />);
+    fireEvent.click(screen.getByRole("button", { name: /G-001/ }));
+
+    const historial = screen.getByRole("region", {
+      name: "Historial de eventos",
+    });
+    expect(
+      within(historial).getByText(/Auditoría GPS:.*ubicación aproximada/i),
     ).toBeInTheDocument();
   });
 });

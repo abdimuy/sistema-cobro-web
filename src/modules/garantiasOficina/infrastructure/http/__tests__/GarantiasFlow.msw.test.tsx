@@ -179,8 +179,10 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
             llamadas += 1;
             return HttpResponse.json(
               {
-                code: "warranty_invalid_state",
+                title: "Conflict",
+                status: 409,
                 detail: "El folio ya fue cerrado.",
+                errors: [{ message: "code=warranty_invalid_state" }],
               },
               { status: 409 },
             );
@@ -271,8 +273,10 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
           error: {
             status: 404,
             body: {
-              code: "imagen_no_encontrada",
+              title: "Not Found",
+              status: 404,
               detail: "La evidencia ya no existe.",
+              errors: [{ message: "code=imagen_no_encontrada" }],
             },
           },
         },

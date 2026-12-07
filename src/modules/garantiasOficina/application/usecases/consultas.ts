@@ -1,4 +1,5 @@
 import type { CatalogosGarantias } from "../../domain/catalogos";
+import { DomainError } from "../../domain/errors";
 import type {
   DetalleGarantia,
   FiltrosGarantias,
@@ -43,12 +44,24 @@ export function obtenerPermisosGarantias(
   return port.obtenerPermisos(signal);
 }
 
-export function descargarImagenGarantia(
+export async function descargarImagenGarantia(
   port: GarantiasPort,
   garantiaId: string,
   eventoId: string,
   imagenId: string,
   signal?: AbortSignal,
 ): Promise<Blob> {
-  return port.descargarImagen(garantiaId, eventoId, imagenId, signal);
+  const blob = await port.descargarImagen(
+    garantiaId,
+    eventoId,
+    imagenId,
+    signal,
+  );
+  if (!blob.type.startsWith("image/")) {
+    throw new DomainError(
+      "imagen_invalida",
+      "El archivo recibido no es una imagen.",
+    );
+  }
+  return blob;
 }

@@ -123,7 +123,12 @@ export function garantiasOficinaHandlers(
       }
       if (!o.obtener?.response) {
         return HttpResponse.json(
-          { code: "warranty_not_found", detail: "Garantía no encontrada." },
+          {
+            title: "Not Found",
+            status: 404,
+            detail: "Garantía no encontrada.",
+            errors: [{ message: "code=warranty_not_found" }],
+          },
           { status: 404 },
         );
       }

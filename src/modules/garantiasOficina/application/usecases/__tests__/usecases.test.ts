@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nuevaIdentidadComando } from "../../../domain/comandos";
+import { DomainError } from "../../../domain/errors";
 import {
   FakeGarantiasPort,
   makeFakeCatalogosGarantias,
@@ -133,5 +134,65 @@ describe("Casos de uso de Garantías de oficina", () => {
     expect(port.ejecutarComandoFolioCalls[0].comando).toEqual({
       tipo: "iniciar-proceso",
     });
+  });
+
+  it("rechaza con DomainError cuando descargarImagenGarantia recibe un Blob que no es imagen", async () => {
+    const port = new FakeGarantiasPort();
+    port.descargarImagenResponse = new Blob(['{"error":true}'], {
+      type: "application/json",
+    });
+
+    await expect(
+      descargarImagenGarantia(port, "gar-1", "evt-1", "img-1"),
+    ).rejects.toMatchObject({
+      name: "DomainError",
+      code: "imagen_invalida",
+      message: "El archivo recibido no es una imagen.",
+    });
+  });
+
+  it("encola errores consecutivos en FakeGarantiasPort en orden FIFO y luego responde normal", async () => {
+    const port = new FakeGarantiasPort();
+    port.queueError(
+      "ejecutarComandoFolio",
+      new DomainError("http_422", "Primer error."),
+      new DomainError("http_422", "Segundo error."),
+    );
+
+    const identidad = nuevaIdentidadComando();
+
+    await expect(
+      ejecutarComandoFolioGarantia(
+        port,
+        "gar-1",
+        { tipo: "cerrar" },
+        identidad,
+      ),
+    ).rejects.toMatchObject({
+      code: "http_422",
+      message: "Primer error.",
+    });
+
+    await expect(
+      ejecutarComandoFolioGarantia(
+        port,
+        "gar-1",
+        { tipo: "cerrar" },
+        identidad,
+      ),
+    ).rejects.toMatchObject({
+      code: "http_422",
+      message: "Segundo error.",
+    });
+
+    await expect(
+      ejecutarComandoFolioGarantia(
+        port,
+        "gar-1",
+        { tipo: "cerrar" },
+        identidad,
+      ),
+    ).resolves.toEqual({ ok: true });
+    expect(port.ejecutarComandoFolioCalls).toHaveLength(3);
   });
 });
