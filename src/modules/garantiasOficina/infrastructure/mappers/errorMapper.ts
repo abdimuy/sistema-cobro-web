@@ -9,6 +9,23 @@ const MENSAJES_HTTP: Record<number, string> = {
   422: "La operación no cumple las reglas de la garantía.",
 };
 
+const DETALLES_EN_ESPANOL: Record<string, string> = {
+  "validation failed": "Revisa los datos ingresados e intenta de nuevo.",
+  "bad request": "La solicitud tiene datos inválidos. Revísalos e intenta de nuevo.",
+  "unprocessable entity": "La operación no cumple las reglas de la garantía.",
+  unauthorized: "Tu sesión expiró o no tienes autorización. Inicia sesión nuevamente.",
+  forbidden: "No tienes permiso para realizar esta operación.",
+  "not found": "No se encontró el recurso solicitado.",
+  conflict: "La operación entra en conflicto con el estado actual.",
+  "internal server error": "No se pudo completar la operación. Intenta de nuevo.",
+};
+
+function traducirDetalleTecnico(texto: string | null): string | null {
+  if (!texto) return null;
+  const traducido = DETALLES_EN_ESPANOL[texto.toLowerCase()];
+  return traducido ?? texto;
+}
+
 function codigoHuma(data: Record<string, unknown>): string | null {
   if (!Array.isArray(data.errors)) return null;
   for (const e of data.errors) {
@@ -67,9 +84,9 @@ export function apperrorToDomainError(error: unknown): DomainError {
       `http_${status}`;
 
     const message =
-      primerTexto(data, ["detail", "message"]) ??
+      traducirDetalleTecnico(primerTexto(data, ["detail", "message"])) ??
       MENSAJES_HTTP[status] ??
-      primerTexto(data, ["title"]) ??
+      traducirDetalleTecnico(primerTexto(data, ["title"])) ??
       "No se pudo completar la operación. Intenta de nuevo.";
 
     return new DomainError(code, message);

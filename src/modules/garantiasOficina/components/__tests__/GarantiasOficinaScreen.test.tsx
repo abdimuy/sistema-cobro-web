@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { makeFakeCatalogosGarantias } from "../../application/__tests__/fakeGarantiasPort";
 import { rangoFiltroGarantias } from "../../domain/fechas";
 import { GarantiasOficinaScreen } from "../GarantiasOficinaScreen";
 
@@ -73,7 +74,7 @@ describe("GarantiasOficinaScreen", () => {
     });
 
     mocks.catalogos.mockReturnValue({
-      catalogos: {
+      catalogos: makeFakeCatalogosGarantias({
         estados: ["abierto", "cerrado"],
         etapas: ["registrado"],
         ubicaciones: ["taller"],
@@ -90,7 +91,7 @@ describe("GarantiasOficinaScreen", () => {
             siguientes: ["en_taller"],
           },
         ],
-      },
+      }),
       cargando: false,
       error: null,
     });
@@ -451,7 +452,7 @@ describe("GarantiasOficinaScreen", () => {
 
   it("pinta únicamente los códigos del catálogo inventado recibido del servidor", () => {
     mocks.catalogos.mockReturnValue({
-      catalogos: {
+      catalogos: makeFakeCatalogosGarantias({
         estados: ["estado_inventado_x"],
         etapas: ["etapa_inventada_y"],
         ubicaciones: ["ubicacion_inventada_z"],
@@ -463,7 +464,10 @@ describe("GarantiasOficinaScreen", () => {
             siguientes: ["etapa_inventada_2"],
           },
         ],
-      },
+        origenes: [
+          { codigo: "origen_inventado_w", etiqueta: "Origen inventado W" },
+        ],
+      }),
       cargando: false,
       error: null,
     });
@@ -530,7 +534,7 @@ describe("GarantiasOficinaScreen", () => {
           device_created_at: "2026-11-15T17:29:00Z",
           clave_idempotencia: "idem-1",
           distancia_entrega_m: 42,
-          auditoria_gps: "aproximada",
+          auditoria_gps: "con_desvio",
           gps_lat: 21.1235,
           gps_lon: -101.6788,
           imagenes: [
@@ -581,6 +585,27 @@ describe("GarantiasOficinaScreen", () => {
     expect(
       within(historial).getByText(/Auditoría GPS:.*ubicación aproximada/i),
     ).toBeInTheDocument();
+    expect(
+      within(historial).getByText(
+        /GPS \(ubicación aproximada\): 21\.1235, -101\.6788/i,
+      ),
+    ).toBeInTheDocument();
+
+    const cierreAuditoria = screen.getByRole("region", {
+      name: "Información de cierre y auditoría",
+    });
+    expect(
+      within(cierreAuditoria).getByText("Auditoría GPS de entregas"),
+    ).toBeInTheDocument();
+    expect(
+      within(cierreAuditoria).getByText(/Auditoría GPS:.*ubicación aproximada/i),
+    ).toBeInTheDocument();
+    expect(
+      within(cierreAuditoria).getByText(
+        /Coordenadas GPS \(ubicación aproximada\): 21\.1235, -101\.6788/i,
+      ),
+    ).toBeInTheDocument();
+
     expect(screen.getByText("Imágenes del evento (2)")).toBeInTheDocument();
     expect(screen.getByText("Visor de evidencia")).toBeInTheDocument();
     expect(screen.getByText("Visor de firma")).toBeInTheDocument();

@@ -91,12 +91,34 @@ export interface TransicionGarantiaDTO {
   readonly siguientes: readonly string[];
 }
 
+export interface OpcionCatalogoDTO {
+  readonly codigo: string;
+  readonly etiqueta: string;
+}
+
+export interface OpcionDesenlaceDTO extends OpcionCatalogoDTO {
+  readonly registrable: boolean;
+}
+
 export interface CatalogosGarantiasDTO {
   readonly etapas: readonly string[];
   readonly ubicaciones: readonly string[];
   readonly estados: readonly string[];
   readonly tipos_evento: readonly string[];
   readonly transiciones: readonly TransicionGarantiaDTO[];
+  readonly rutas: readonly OpcionCatalogoDTO[];
+  readonly dictamenes: readonly OpcionCatalogoDTO[];
+  readonly roles_decisor: readonly OpcionCatalogoDTO[];
+  readonly desenlaces: readonly OpcionDesenlaceDTO[];
+  readonly etapas_detalle: readonly OpcionCatalogoDTO[];
+  readonly ubicaciones_detalle: readonly OpcionCatalogoDTO[];
+  readonly estados_detalle: readonly OpcionCatalogoDTO[];
+  readonly tipos_evento_detalle: readonly OpcionCatalogoDTO[];
+  readonly origenes: readonly OpcionCatalogoDTO[];
+  readonly estados_cuenta: readonly OpcionCatalogoDTO[];
+  readonly roles_articulo: readonly OpcionCatalogoDTO[];
+  readonly auditorias_gps: readonly OpcionCatalogoDTO[];
+  readonly tipos_imagen: readonly OpcionCatalogoDTO[];
 }
 
 export interface UsuarioActualDTO {

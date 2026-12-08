@@ -32,6 +32,21 @@ describe("mensajeErrorGarantias y apperrorToDomainError", () => {
     );
   });
 
+  it("traduce validation failed de Huma a español sin mostrar inglés al usuario", () => {
+    const error = axiosConStatus(422, {
+      title: "Unprocessable Entity",
+      status: 422,
+      detail: "validation failed",
+      errors: [{ message: "expected length <= 500", location: "body.motivo" }],
+    });
+
+    expect(apperrorToDomainError(error)).toMatchObject({
+      name: "DomainError",
+      code: "http_422",
+      message: "Revisa los datos ingresados e intenta de nuevo.",
+    });
+  });
+
   it("muestra un mensaje de permisos ante un 403 sin detalle", () => {
     const error = axiosConStatus(403, {}, "Request failed with status code 403");
 

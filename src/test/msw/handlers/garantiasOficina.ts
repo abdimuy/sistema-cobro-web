@@ -94,8 +94,51 @@ export function garantiasOficinaHandlers(
           etapas: ["registrado"],
           ubicaciones: ["taller"],
           estados: ["abierto"],
-          tipos_evento: ["apertura"],
+          tipos_evento: ["folio_abierto"],
           transiciones: [],
+          rutas: [
+            { codigo: "proveedor", etiqueta: "Proveedor" },
+            { codigo: "taller", etiqueta: "Taller" },
+          ],
+          dictamenes: [
+            { codigo: "aceptada", etiqueta: "Aceptada" },
+            { codigo: "rechazada", etiqueta: "Rechazada" },
+            { codigo: "sin_falla", etiqueta: "Sin falla" },
+          ],
+          roles_decisor: [
+            { codigo: "oficina", etiqueta: "Oficina" },
+            { codigo: "tecnica", etiqueta: "Área técnica" },
+            { codigo: "carpinteria", etiqueta: "Carpintería" },
+          ],
+          desenlaces: [
+            { codigo: "reparado", etiqueta: "Reparado", registrable: false },
+            { codigo: "reemplazado", etiqueta: "Reemplazado", registrable: false },
+            { codigo: "devuelto", etiqueta: "Devuelto", registrable: false },
+            { codigo: "segunda_mano", etiqueta: "Segunda mano", registrable: true },
+            { codigo: "desarmado", etiqueta: "Desarmado", registrable: true },
+            { codigo: "merma", etiqueta: "Merma", registrable: true },
+          ],
+          etapas_detalle: [{ codigo: "registrado", etiqueta: "Registrado" }],
+          ubicaciones_detalle: [{ codigo: "taller", etiqueta: "Taller" }],
+          estados_detalle: [{ codigo: "abierto", etiqueta: "Abierto" }],
+          tipos_evento_detalle: [
+            { codigo: "folio_abierto", etiqueta: "Folio abierto" },
+          ],
+          origenes: [
+            { codigo: "cliente", etiqueta: "Cliente" },
+            { codigo: "piso", etiqueta: "Piso de tienda" },
+          ],
+          estados_cuenta: [{ codigo: "liquidada", etiqueta: "Liquidada" }],
+          roles_articulo: [{ codigo: "original", etiqueta: "Original" }],
+          auditorias_gps: [
+            { codigo: "sin_desvio", etiqueta: "Sin desvío" },
+            { codigo: "con_desvio", etiqueta: "Con desvío" },
+            { codigo: "no_aplica", etiqueta: "No aplica" },
+          ],
+          tipos_imagen: [
+            { codigo: "evidencia", etiqueta: "Evidencia" },
+            { codigo: "firma", etiqueta: "Firma de conformidad" },
+          ],
         },
       );
     }),

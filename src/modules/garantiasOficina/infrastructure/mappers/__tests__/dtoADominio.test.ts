@@ -251,7 +251,7 @@ describe("dtoADominio (garantiasOficina)", () => {
           gps_lat: 19.7,
           gps_lon: -101.1,
           distancia_entrega_m: 85.4,
-          auditoria_gps: "aproximada",
+          auditoria_gps: "con_desvio",
           imagenes: [imagenDtoBase()],
         }),
       ],
@@ -260,7 +260,7 @@ describe("dtoADominio (garantiasOficina)", () => {
       etapa_desde: "registrado",
       etapa_hasta: "en_revision",
       distancia_entrega_m: 85.4,
-      auditoria_gps: "aproximada",
+      auditoria_gps: "con_desvio",
     });
     expect(detalle.eventos[0].imagenes).toHaveLength(1);
 
@@ -271,14 +271,40 @@ describe("dtoADominio (garantiasOficina)", () => {
       tipos_evento: ["evento_custom"],
       transiciones: [
         {
-          origen: "piso",
+          origen: "origen_custom",
           etapa: "etapa_inventada",
           siguientes: ["otra_etapa"],
         },
       ],
+      rutas: [{ codigo: "ruta_x", etiqueta: "Ruta X" }],
+      dictamenes: [{ codigo: "dict_x", etiqueta: "Dictamen X" }],
+      roles_decisor: [{ codigo: "rol_x", etiqueta: "Rol X" }],
+      desenlaces: [
+        { codigo: "des_reg", etiqueta: "Desenlace registrable", registrable: true },
+        { codigo: "des_auto", etiqueta: "Desenlace automático", registrable: false },
+      ],
+      etapas_detalle: [{ codigo: "etapa_inventada", etiqueta: "Etapa inventada" }],
+      ubicaciones_detalle: [{ codigo: "bodega_nueva", etiqueta: "Bodega nueva" }],
+      estados_detalle: [{ codigo: "estado_nuevo", etiqueta: "Estado nuevo" }],
+      tipos_evento_detalle: [{ codigo: "evento_custom", etiqueta: "Evento custom" }],
+      origenes: [{ codigo: "origen_custom", etiqueta: "Origen custom" }],
+      estados_cuenta: [{ codigo: "cta_x", etiqueta: "Cuenta X" }],
+      roles_articulo: [{ codigo: "art_x", etiqueta: "Artículo X" }],
+      auditorias_gps: [{ codigo: "sin_desvio", etiqueta: "Sin desvío" }],
+      tipos_imagen: [{ codigo: "firma", etiqueta: "Firma de conformidad" }],
     });
     expect(catalogos.etapas).toEqual(["etapa_inventada"]);
     expect(catalogos.transiciones[0].siguientes).toEqual(["otra_etapa"]);
+    expect(catalogos.origenes).toEqual([
+      { codigo: "origen_custom", etiqueta: "Origen custom" },
+    ]);
+    expect(catalogos.desenlaces).toEqual([
+      { codigo: "des_reg", etiqueta: "Desenlace registrable", registrable: true },
+      { codigo: "des_auto", etiqueta: "Desenlace automático", registrable: false },
+    ]);
+    expect(catalogos.auditorias_gps).toEqual([
+      { codigo: "sin_desvio", etiqueta: "Sin desvío" },
+    ]);
   });
 
   it("mapea permisos efectivos de /me y rechaza formatos inválidos", () => {
@@ -345,6 +371,67 @@ describe("dtoADominio (garantiasOficina)", () => {
           estados: [],
           tipos_evento: [],
           transiciones: [{ origen: "piso", etapa: "registrado", siguientes: [1] }],
+          rutas: [],
+          dictamenes: [],
+          roles_decisor: [],
+          desenlaces: [],
+          etapas_detalle: [],
+          ubicaciones_detalle: [],
+          estados_detalle: [],
+          tipos_evento_detalle: [],
+          origenes: [],
+          estados_cuenta: [],
+          roles_articulo: [],
+          auditorias_gps: [],
+          tipos_imagen: [],
+        }),
+    ],
+    [
+      "catálogos con orígenes como texto en lugar de objetos",
+      () =>
+        mapCatalogosGarantias({
+          etapas: [],
+          ubicaciones: [],
+          estados: [],
+          tipos_evento: [],
+          transiciones: [],
+          rutas: [],
+          dictamenes: [],
+          roles_decisor: [],
+          desenlaces: [],
+          etapas_detalle: [],
+          ubicaciones_detalle: [],
+          estados_detalle: [],
+          tipos_evento_detalle: [],
+          origenes: ["cliente"],
+          estados_cuenta: [],
+          roles_articulo: [],
+          auditorias_gps: [],
+          tipos_imagen: [],
+        }),
+    ],
+    [
+      "catálogos con desenlace sin booleano registrable",
+      () =>
+        mapCatalogosGarantias({
+          etapas: [],
+          ubicaciones: [],
+          estados: [],
+          tipos_evento: [],
+          transiciones: [],
+          rutas: [],
+          dictamenes: [],
+          roles_decisor: [],
+          desenlaces: [{ codigo: "merma", etiqueta: "Merma" }],
+          etapas_detalle: [],
+          ubicaciones_detalle: [],
+          estados_detalle: [],
+          tipos_evento_detalle: [],
+          origenes: [],
+          estados_cuenta: [],
+          roles_articulo: [],
+          auditorias_gps: [],
+          tipos_imagen: [],
         }),
     ],
   ])("lanza DomainError garantias_respuesta_invalida cuando %s", (_caso, fn) => {

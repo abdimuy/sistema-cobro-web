@@ -113,9 +113,71 @@ export function makeFakeCatalogosGarantias(
   return {
     etapas: ["registrado", "en_revision"],
     ubicaciones: ["taller", "proveedor"],
-    estados: ["abierto", "en_proceso", "cerrado"],
-    tipos_evento: ["apertura", "diagnostico"],
+    estados: ["abierto", "en_proceso", "cerrado", "cancelado"],
+    tipos_evento: ["folio_abierto", "diagnostico_registrado", "folio_cerrado"],
     transiciones: [],
+    rutas: [
+      { codigo: "proveedor", etiqueta: "Proveedor" },
+      { codigo: "taller", etiqueta: "Taller" },
+    ],
+    dictamenes: [
+      { codigo: "aceptada", etiqueta: "Aceptada" },
+      { codigo: "rechazada", etiqueta: "Rechazada" },
+      { codigo: "sin_falla", etiqueta: "Sin falla" },
+    ],
+    roles_decisor: [
+      { codigo: "oficina", etiqueta: "Oficina" },
+      { codigo: "tecnica", etiqueta: "Área técnica" },
+      { codigo: "carpinteria", etiqueta: "Carpintería" },
+    ],
+    desenlaces: [
+      { codigo: "reparado", etiqueta: "Reparado", registrable: false },
+      { codigo: "reemplazado", etiqueta: "Reemplazado", registrable: false },
+      { codigo: "devuelto", etiqueta: "Devuelto", registrable: false },
+      { codigo: "segunda_mano", etiqueta: "Segunda mano", registrable: true },
+      { codigo: "desarmado", etiqueta: "Desarmado", registrable: true },
+      { codigo: "merma", etiqueta: "Merma", registrable: true },
+    ],
+    etapas_detalle: [
+      { codigo: "registrado", etiqueta: "Registrado" },
+      { codigo: "en_revision", etiqueta: "En revisión" },
+    ],
+    ubicaciones_detalle: [
+      { codigo: "taller", etiqueta: "Taller" },
+      { codigo: "proveedor", etiqueta: "Proveedor" },
+    ],
+    estados_detalle: [
+      { codigo: "abierto", etiqueta: "Abierto" },
+      { codigo: "en_proceso", etiqueta: "En proceso" },
+      { codigo: "cerrado", etiqueta: "Cerrado" },
+      { codigo: "cancelado", etiqueta: "Cancelado" },
+    ],
+    tipos_evento_detalle: [
+      { codigo: "folio_abierto", etiqueta: "Folio abierto" },
+      { codigo: "diagnostico_registrado", etiqueta: "Diagnóstico registrado" },
+      { codigo: "folio_cerrado", etiqueta: "Folio cerrado" },
+    ],
+    origenes: [
+      { codigo: "cliente", etiqueta: "Cliente" },
+      { codigo: "piso", etiqueta: "Piso de tienda" },
+    ],
+    estados_cuenta: [
+      { codigo: "liquidada", etiqueta: "Liquidada" },
+      { codigo: "saldo_pendiente", etiqueta: "Saldo pendiente" },
+    ],
+    roles_articulo: [
+      { codigo: "original", etiqueta: "Artículo original" },
+      { codigo: "reemplazo", etiqueta: "Artículo de reemplazo" },
+    ],
+    auditorias_gps: [
+      { codigo: "sin_desvio", etiqueta: "Sin desvío" },
+      { codigo: "con_desvio", etiqueta: "Con desvío" },
+      { codigo: "no_aplica", etiqueta: "No aplica" },
+    ],
+    tipos_imagen: [
+      { codigo: "evidencia", etiqueta: "Evidencia" },
+      { codigo: "firma", etiqueta: "Firma de conformidad" },
+    ],
     ...overrides,
   };
 }

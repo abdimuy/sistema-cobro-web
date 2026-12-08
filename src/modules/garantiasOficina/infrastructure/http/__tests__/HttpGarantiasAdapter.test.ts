@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AxiosError, type AxiosInstance, type AxiosResponse } from "axios";
+import { makeFakeCatalogosGarantias } from "../../../application/__tests__/fakeGarantiasPort";
 import { DomainError } from "../../../domain/errors";
 import { rangoFiltroGarantias } from "../../../domain/fechas";
 import { HttpGarantiasAdapter } from "../HttpGarantiasAdapter";
@@ -203,7 +204,7 @@ describe("HttpGarantiasAdapter", () => {
           device_created_at: "2026-11-15T11:59:00Z",
           clave_idempotencia: "key-1",
           distancia_entrega_m: 120.5,
-          auditoria_gps: "coincide",
+          auditoria_gps: "sin_desvio",
           imagenes: [
             {
               id: "img-1",
@@ -229,7 +230,7 @@ describe("HttpGarantiasAdapter", () => {
       etapa_desde: "listo_entrega",
       etapa_hasta: "entregado",
       distancia_entrega_m: 120.5,
-      auditoria_gps: "coincide",
+      auditoria_gps: "sin_desvio",
     });
     expect(resultado.eventos[0].imagenes[0]).toEqual({
       id: "img-1",
@@ -315,13 +316,13 @@ describe("HttpGarantiasAdapter", () => {
 describe("Catálogos de garantías", () => {
   it("consulta el endpoint de catálogos", async () => {
     const { adapter, get } = crearAdapter();
-    const catalogos = {
+    const catalogos = makeFakeCatalogosGarantias({
       etapas: ["registrado", "en_revision"],
       ubicaciones: ["taller"],
       estados: ["abierto"],
       tipos_evento: [],
       transiciones: [],
-    };
+    });
 
     get.mockResolvedValue({ data: catalogos });
 

@@ -1,5 +1,7 @@
 import type {
   CatalogosGarantias,
+  OpcionCatalogo,
+  OpcionDesenlace,
   TransicionGarantia,
 } from "../../domain/catalogos";
 import { DomainError } from "../../domain/errors";
@@ -267,6 +269,41 @@ function mapTransicion(raw: unknown, prefijo: string): TransicionGarantia {
   };
 }
 
+function mapOpcionCatalogo(raw: unknown, prefijo: string): OpcionCatalogo {
+  const o = obj(raw, prefijo);
+  return {
+    codigo: texto(o.codigo, `${prefijo}.codigo`),
+    etiqueta: texto(o.etiqueta, `${prefijo}.etiqueta`),
+  };
+}
+
+function mapListaOpciones(
+  raw: unknown,
+  prefijo: string,
+): readonly OpcionCatalogo[] {
+  return lista(raw, prefijo).map((item, i) =>
+    mapOpcionCatalogo(item, `${prefijo}[${i}]`),
+  );
+}
+
+function mapOpcionDesenlace(raw: unknown, prefijo: string): OpcionDesenlace {
+  const o = obj(raw, prefijo);
+  return {
+    codigo: texto(o.codigo, `${prefijo}.codigo`),
+    etiqueta: texto(o.etiqueta, `${prefijo}.etiqueta`),
+    registrable: booleano(o.registrable, `${prefijo}.registrable`),
+  };
+}
+
+function mapListaDesenlaces(
+  raw: unknown,
+  prefijo: string,
+): readonly OpcionDesenlace[] {
+  return lista(raw, prefijo).map((item, i) =>
+    mapOpcionDesenlace(item, `${prefijo}[${i}]`),
+  );
+}
+
 /**
  * Convierte la respuesta de `GET /v2/garantias/catalogos` en `CatalogosGarantias`
  * sin fijar listas cerradas de códigos para respetar los valores dinámicos del API.
@@ -281,6 +318,40 @@ export function mapCatalogosGarantias(raw: unknown): CatalogosGarantias {
     transiciones: lista(o.transiciones, "catalogos.transiciones").map(
       (item, i) => mapTransicion(item, `catalogos.transiciones[${i}]`),
     ),
+    rutas: mapListaOpciones(o.rutas, "catalogos.rutas"),
+    dictamenes: mapListaOpciones(o.dictamenes, "catalogos.dictamenes"),
+    roles_decisor: mapListaOpciones(o.roles_decisor, "catalogos.roles_decisor"),
+    desenlaces: mapListaDesenlaces(o.desenlaces, "catalogos.desenlaces"),
+    etapas_detalle: mapListaOpciones(
+      o.etapas_detalle,
+      "catalogos.etapas_detalle",
+    ),
+    ubicaciones_detalle: mapListaOpciones(
+      o.ubicaciones_detalle,
+      "catalogos.ubicaciones_detalle",
+    ),
+    estados_detalle: mapListaOpciones(
+      o.estados_detalle,
+      "catalogos.estados_detalle",
+    ),
+    tipos_evento_detalle: mapListaOpciones(
+      o.tipos_evento_detalle,
+      "catalogos.tipos_evento_detalle",
+    ),
+    origenes: mapListaOpciones(o.origenes, "catalogos.origenes"),
+    estados_cuenta: mapListaOpciones(
+      o.estados_cuenta,
+      "catalogos.estados_cuenta",
+    ),
+    roles_articulo: mapListaOpciones(
+      o.roles_articulo,
+      "catalogos.roles_articulo",
+    ),
+    auditorias_gps: mapListaOpciones(
+      o.auditorias_gps,
+      "catalogos.auditorias_gps",
+    ),
+    tipos_imagen: mapListaOpciones(o.tipos_imagen, "catalogos.tipos_imagen"),
   };
 }
 

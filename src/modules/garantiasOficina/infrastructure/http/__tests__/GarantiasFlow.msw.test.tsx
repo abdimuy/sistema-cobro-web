@@ -34,11 +34,34 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
       tipos_evento: ["evento_inventado"],
       transiciones: [
         {
-          origen: "piso",
+          origen: "origen_inventado",
           etapa: "etapa_inventada_a",
           siguientes: ["etapa_inventada_b"],
         },
       ],
+      rutas: [{ codigo: "ruta_inv", etiqueta: "Ruta inventada" }],
+      dictamenes: [{ codigo: "dict_inv", etiqueta: "Dictamen inventado" }],
+      roles_decisor: [{ codigo: "rol_inv", etiqueta: "Rol inventado" }],
+      desenlaces: [
+        { codigo: "des_inv_si", etiqueta: "Desenlace permitido", registrable: true },
+        { codigo: "des_inv_no", etiqueta: "Desenlace bloqueado", registrable: false },
+      ],
+      etapas_detalle: [
+        { codigo: "etapa_inventada_a", etiqueta: "Etapa inventada A" },
+        { codigo: "etapa_inventada_b", etiqueta: "Etapa inventada B" },
+      ],
+      ubicaciones_detalle: [
+        { codigo: "bodega_inventada", etiqueta: "Bodega inventada" },
+      ],
+      estados_detalle: [{ codigo: "estado_inventado", etiqueta: "Estado inventado" }],
+      tipos_evento_detalle: [
+        { codigo: "evento_inventado", etiqueta: "Evento inventado" },
+      ],
+      origenes: [{ codigo: "origen_inventado", etiqueta: "Origen inventado" }],
+      estados_cuenta: [{ codigo: "cta_inv", etiqueta: "Cuenta inventada" }],
+      roles_articulo: [{ codigo: "rol_art_inv", etiqueta: "Artículo inventado" }],
+      auditorias_gps: [{ codigo: "aud_inv", etiqueta: "Auditoría inventada" }],
+      tipos_imagen: [{ codigo: "img_inv", etiqueta: "Imagen inventada" }],
     };
 
     server.use(
@@ -123,7 +146,7 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
                 device_created_at: "2026-11-20T17:44:00Z",
                 clave_idempotencia: "key-entrega",
                 distancia_entrega_m: 342.8,
-                auditoria_gps: "aproximada",
+                auditoria_gps: "con_desvio",
                 imagenes: [
                   {
                     id: "img-firma",
@@ -160,7 +183,7 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
       etapa_desde: "listo_entrega",
       etapa_hasta: "entregado",
       distancia_entrega_m: 342.8,
-      auditoria_gps: "aproximada",
+      auditoria_gps: "con_desvio",
     });
     expect(result.current.detalle?.eventos[0].imagenes[0]).toMatchObject({
       id: "img-firma",

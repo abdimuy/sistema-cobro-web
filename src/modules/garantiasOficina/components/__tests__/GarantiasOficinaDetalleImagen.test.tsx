@@ -124,7 +124,7 @@ describe("GarantiasOficinaScreen — detalle e imágenes", () => {
           tipo: "entrega",
           description: "Entregado al cliente",
           distancia_entrega_m: 18,
-          auditoria_gps: "aproximada",
+          auditoria_gps: "sin_desvio",
           imagenes: [
             makeFakeImagen({
               id: "img-firma",

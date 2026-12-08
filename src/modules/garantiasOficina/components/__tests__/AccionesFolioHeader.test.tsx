@@ -355,4 +355,109 @@ describe("AccionesFolioHeader", () => {
       }
     },
   );
+
+  it("conserva Idempotency-Key y deviceCreatedAt al reintentar Cancelar garantía tras 422", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
+      const port = new FakeGarantiasPort();
+      port.queueError(
+        "ejecutarComandoFolio",
+        new DomainError("http_422", "Motivo insuficiente."),
+      );
+
+      const { onSuccess } = montar(["garantias:cerrar"], port);
+
+      fireEvent.click(screen.getByRole("button", { name: "Cancelar garantía" }));
+      fireEvent.change(screen.getByLabelText("Motivo de cancelación"), {
+        target: { value: "Cliente ya no requiere garantía" },
+      });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Confirmar cancelación" }),
+      );
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Motivo insuficiente.",
+      );
+
+      vi.setSystemTime(new Date("2026-11-15T10:05:00.000Z"));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reintentar cancelación" }),
+      );
+
+      await waitFor(() => {
+        expect(port.ejecutarComandoFolioCalls).toHaveLength(2);
+        expect(onSuccess).toHaveBeenCalledTimes(1);
+      });
+
+      const identidadInicial = port.ejecutarComandoFolioCalls[0].identidad;
+      expect(identidadInicial.deviceCreatedAt).toBe(
+        "2026-11-15T10:00:00.000Z",
+      );
+      expect(port.ejecutarComandoFolioCalls[0].comando).toEqual({
+        tipo: "cancelar",
+        motivo: "Cliente ya no requiere garantía",
+      });
+      expect(port.ejecutarComandoFolioCalls[1].comando).toEqual({
+        tipo: "cancelar",
+        motivo: "Cliente ya no requiere garantía",
+      });
+      expect(port.ejecutarComandoFolioCalls[1].identidad).toEqual(
+        identidadInicial,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("conserva Idempotency-Key y deviceCreatedAt al reintentar Agregar artículo tras 422", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
+      const port = new FakeGarantiasPort();
+      port.queueError(
+        "agregarArticulo",
+        new DomainError("http_422", "Artículo duplicado o inválido."),
+      );
+
+      const { onSuccess } = montar(["garantias:crear"], port);
+
+      fireEvent.click(screen.getByRole("button", { name: "Agregar artículo" }));
+      fireEvent.change(screen.getByLabelText("Clave del artículo"), {
+        target: { value: "SILL-200" },
+      });
+      fireEvent.change(screen.getByLabelText("Descripción del artículo"), {
+        target: { value: "Sillón individual" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Guardar artículo" }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Artículo duplicado o inválido.",
+      );
+
+      vi.setSystemTime(new Date("2026-11-15T10:05:00.000Z"));
+      fireEvent.click(screen.getByRole("button", { name: /^Reintentar/i }));
+
+      await waitFor(() => {
+        expect(port.agregarArticuloCalls).toHaveLength(2);
+        expect(onSuccess).toHaveBeenCalledTimes(1);
+      });
+
+      const identidadInicial = port.agregarArticuloCalls[0].identidad;
+      expect(identidadInicial.deviceCreatedAt).toBe(
+        "2026-11-15T10:00:00.000Z",
+      );
+      expect(port.agregarArticuloCalls[0].solicitud).toEqual({
+        clave: "SILL-200",
+        description: "Sillón individual",
+      });
+      expect(port.agregarArticuloCalls[1].solicitud).toEqual({
+        clave: "SILL-200",
+        description: "Sillón individual",
+      });
+      expect(port.agregarArticuloCalls[1].identidad).toEqual(identidadInicial);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

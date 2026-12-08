@@ -1,11 +1,14 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { obtenerCatalogosGarantias } from "../../application/usecases/consultas";
 import type { CatalogosGarantias } from "../../domain/catalogos";
 import { mensajeErrorGarantias } from "../../infrastructure/mappers/errorMapper";
+import { GarantiasContext } from "../context/contextos";
 import { useGarantiasPort } from "../context/useGarantiasPort";
 
 export function useCatalogosGarantias() {
   const port = useGarantiasPort();
+  const ctx = useContext(GarantiasContext);
+  const establecerCatalogos = ctx?.establecerCatalogos;
   const [catalogos, setCatalogos] = useState<CatalogosGarantias | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -17,6 +20,7 @@ export function useCatalogosGarantias() {
       .then((resultado) => {
         if (!controller.signal.aborted) {
           setCatalogos(resultado);
+          establecerCatalogos?.(resultado);
         }
       })
       .catch((e: unknown) => {
@@ -31,7 +35,7 @@ export function useCatalogosGarantias() {
       });
 
     return () => controller.abort();
-  }, [port]);
+  }, [port, establecerCatalogos]);
 
   return { catalogos, cargando, error };
 }
