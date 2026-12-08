@@ -20,7 +20,19 @@ import {
 import { mensajeErrorGarantias } from "../infrastructure/mappers/errorMapper";
 import { useGarantiasPort } from "../presentation/context/useGarantiasPort";
 import { esErrorJustificacionDesvio } from "./erroresGarantiaUi";
-import { etiquetaComandoFolio } from "./etiquetasGarantias";
+
+const TEXTOS_COMANDO_FOLIO = {
+  "iniciar-proceso": {
+    etiqueta: "Iniciar proceso",
+    enviando: "Iniciando...",
+    reintentar: "Reintentar iniciar proceso",
+  },
+  "listo-entrega": {
+    etiqueta: "Listo para entrega",
+    enviando: "Actualizando...",
+    reintentar: "Reintentar listo para entrega",
+  },
+} as const;
 
 interface Props {
   garantiaId: string;
@@ -254,8 +266,8 @@ export function AccionesFolioHeader({
               {enviando &&
               pendiente?.tipo === "comando" &&
               pendiente.comando.tipo === "iniciar-proceso"
-                ? "Iniciando..."
-                : etiquetaComandoFolio("iniciar-proceso")}
+                ? TEXTOS_COMANDO_FOLIO["iniciar-proceso"].enviando
+                : TEXTOS_COMANDO_FOLIO["iniciar-proceso"].etiqueta}
             </Button>
             <Button
               type="button"
@@ -267,8 +279,8 @@ export function AccionesFolioHeader({
               {enviando &&
               pendiente?.tipo === "comando" &&
               pendiente.comando.tipo === "listo-entrega"
-                ? "Actualizando..."
-                : etiquetaComandoFolio("listo-entrega")}
+                ? TEXTOS_COMANDO_FOLIO["listo-entrega"].enviando
+                : TEXTOS_COMANDO_FOLIO["listo-entrega"].etiqueta}
             </Button>
           </>
         )}
@@ -281,7 +293,7 @@ export function AccionesFolioHeader({
               disabled={enviando}
               onClick={() => abrirPanel("cerrar")}
             >
-              {etiquetaComandoFolio("cerrar")}
+              Cerrar garantía
             </Button>
             <Button
               type="button"
@@ -290,7 +302,7 @@ export function AccionesFolioHeader({
               disabled={enviando}
               onClick={() => abrirPanel("cancelar")}
             >
-              {etiquetaComandoFolio("cancelar")}
+              Cancelar garantía
             </Button>
           </>
         )}
@@ -348,7 +360,7 @@ export function AccionesFolioHeader({
               {enviando
                 ? "Guardando..."
                 : pendiente?.tipo === "agregar-articulo" && error
-                  ? "Reintentar"
+                  ? "Reintentar agregar artículo"
                   : "Guardar artículo"}
             </Button>
             <Button
@@ -482,7 +494,7 @@ export function AccionesFolioHeader({
               disabled={enviando}
               onClick={() => void ejecutar(pendiente)}
             >
-              Reintentar {etiquetaComandoFolio(pendiente.comando.tipo)}
+              {TEXTOS_COMANDO_FOLIO[pendiente.comando.tipo].reintentar}
             </Button>
             <Button
               type="button"

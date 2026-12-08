@@ -1,39 +1,55 @@
-export const RUTAS_DIAGNOSTICO = ["proveedor", "taller"] as const;
-export const DICTAMENES_ARTICULO = [
-  "aceptada",
-  "rechazada",
-  "sin_falla",
-] as const;
-export const DESENLACES_ARTICULO = [
-  "segunda_mano",
-  "desarmado",
-  "merma",
-] as const;
-export const ROLES_DECISOR_ARTICULO = [
-  "oficina",
-  "tecnica",
-  "carpinteria",
-] as const;
+import {
+  obtenerDesenlacesRegistrables,
+  type CatalogosGarantias,
+  type OpcionCatalogo,
+  type OpcionDesenlace,
+} from "../domain/catalogos";
 
-export type RutaDiagnostico = (typeof RUTAS_DIAGNOSTICO)[number];
-export type DictamenOpcion = (typeof DICTAMENES_ARTICULO)[number];
-export type DesenlaceOpcion = (typeof DESENLACES_ARTICULO)[number];
-export type RolDecisor = (typeof ROLES_DECISOR_ARTICULO)[number];
-
-export interface OpcionesComandosArticulo {
-  readonly rutas: readonly RutaDiagnostico[];
-  readonly dictamenes: readonly DictamenOpcion[];
-  readonly desenlaces: readonly DesenlaceOpcion[];
-  readonly rolesDecisor: readonly RolDecisor[];
+export interface FuenteOpcionesComandosArticulo {
+  readonly rutas: readonly OpcionCatalogo[];
+  readonly dictamenes: readonly OpcionCatalogo[];
+  readonly desenlacesRegistrables: readonly OpcionDesenlace[];
+  readonly rolesDecisor: readonly OpcionCatalogo[];
 }
 
-// Punto único de acceso para las listas de comandos de artículo; se conectará
-// directamente a GET /v2/garantias/catalogos en cuanto el API las exponga.
-export function obtenerOpcionesComandosArticulo(): OpcionesComandosArticulo {
+export interface OpcionesComandosArticulo {
+  readonly rutas: readonly OpcionCatalogo[];
+  readonly dictamenes: readonly OpcionCatalogo[];
+  readonly desenlaces: readonly OpcionDesenlace[];
+  readonly rolesDecisor: readonly OpcionCatalogo[];
+}
+
+const OPCIONES_VACIAS: OpcionesComandosArticulo = {
+  rutas: [],
+  dictamenes: [],
+  desenlaces: [],
+  rolesDecisor: [],
+};
+
+/**
+ * Construye las listas de comandos de artículo a partir del catálogo o contexto,
+ * asegurando que los desenlaces ofrecidos sean únicamente registrables.
+ */
+export function obtenerOpcionesComandosArticulo(
+  fuente: FuenteOpcionesComandosArticulo | CatalogosGarantias | null,
+): OpcionesComandosArticulo {
+  if (!fuente) {
+    return OPCIONES_VACIAS;
+  }
+
+  if ("desenlacesRegistrables" in fuente) {
+    return {
+      rutas: fuente.rutas,
+      dictamenes: fuente.dictamenes,
+      desenlaces: fuente.desenlacesRegistrables.filter((d) => d.registrable),
+      rolesDecisor: fuente.rolesDecisor,
+    };
+  }
+
   return {
-    rutas: RUTAS_DIAGNOSTICO,
-    dictamenes: DICTAMENES_ARTICULO,
-    desenlaces: DESENLACES_ARTICULO,
-    rolesDecisor: ROLES_DECISOR_ARTICULO,
+    rutas: fuente.rutas,
+    dictamenes: fuente.dictamenes,
+    desenlaces: obtenerDesenlacesRegistrables(fuente),
+    rolesDecisor: fuente.roles_decisor,
   };
 }

@@ -1,12 +1,22 @@
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import {
   avanzarArticuloGarantia,
   ejecutarComandoArticuloGarantia,
 } from "../application/usecases/comandos";
-import type { TransicionGarantia } from "../domain/catalogos";
+import type {
+  OpcionCatalogo,
+  TransicionGarantia,
+} from "../domain/catalogos";
 import {
   nuevaIdentidadComando,
   type IdentidadComando,
@@ -16,22 +26,9 @@ import {
 import type { ArticuloGarantia } from "../domain/garantia";
 import { puedeEjecutarComando } from "../domain/permisos";
 import { mensajeErrorGarantias } from "../infrastructure/mappers/errorMapper";
+import { useCatalogosGarantiasContext } from "../presentation/context/useCatalogosGarantiasContext";
 import { useGarantiasPort } from "../presentation/context/useGarantiasPort";
-import {
-  etiquetaComandoArticulo,
-  etiquetaDesenlace,
-  etiquetaDictamen,
-  etiquetaEtapa,
-  etiquetaRolDecisor,
-  etiquetaRuta,
-} from "./etiquetasGarantias";
-import {
-  obtenerOpcionesComandosArticulo,
-  type DesenlaceOpcion,
-  type DictamenOpcion,
-  type RolDecisor,
-  type RutaDiagnostico,
-} from "./opcionesComandosArticulo";
+import { obtenerOpcionesComandosArticulo } from "./opcionesComandosArticulo";
 
 interface Props {
   garantiaId: string;
@@ -63,37 +60,57 @@ type OperacionArticuloPendiente =
       identidad: IdentidadComando;
     };
 
+type RutaComando = Extract<
+  SolicitudComandoArticulo,
+  { tipo: "diagnostico" }
+>["ruta"];
+type DictamenComando = Extract<
+  SolicitudComandoArticulo,
+  { tipo: "dictamen" }
+>["dictamen"];
+type DesenlaceComando = Extract<
+  SolicitudComandoArticulo,
+  { tipo: "desenlace" }
+>["desenlace"];
+type RolDecisorComando = NonNullable<
+  Extract<SolicitudComandoArticulo, { tipo: "diagnostico" }>["rol_decisor"]
+>;
+
 const TEXTOS_ACCION_COMANDO: Record<
   TipoComandoArticulo,
-  { enviar: string; enviando: string; reintentar: string }
+  { boton: string; enviar: string; enviando: string; reintentar: string }
 > = {
   diagnostico: {
+    boton: "Diagnóstico",
     enviar: "Registrar diagnóstico",
     enviando: "Registrando...",
     reintentar: "Reintentar diagnóstico",
   },
   dictamen: {
+    boton: "Dictamen",
     enviar: "Registrar dictamen",
     enviando: "Registrando...",
     reintentar: "Reintentar dictamen",
   },
   "cambio-fisico": {
+    boton: "Cambio físico",
     enviar: "Autorizar cambio físico",
     enviando: "Autorizando...",
     reintentar: "Reintentar cambio físico",
   },
   desenlace: {
+    boton: "Desenlace",
     enviar: "Registrar desenlace",
     enviando: "Registrando...",
     reintentar: "Reintentar desenlace",
   },
 };
 
-function esOpcionValida<T extends string>(
-  lista: readonly T[],
-  valor: string,
-): valor is T {
-  return (lista as readonly string[]).includes(valor);
+function esCodigoEnCatalogo(
+  lista: readonly OpcionCatalogo[],
+  codigo: string,
+): boolean {
+  return codigo.length > 0 && lista.some((opcion) => opcion.codigo === codigo);
 }
 
 function mismoComandoArticulo(
@@ -130,13 +147,29 @@ export function AccionesArticuloRow({
   onSuccess,
 }: Props) {
   const port = useGarantiasPort();
-  const opcionesComandos = useMemo(() => obtenerOpcionesComandosArticulo(), []);
+  const {
+    etiqueta,
+    rutas,
+    dictamenes,
+    desenlacesRegistrables,
+    rolesDecisor,
+  } = useCatalogosGarantiasContext();
+  const opcionesComandos = useMemo(
+    () =>
+      obtenerOpcionesComandosArticulo({
+        rutas,
+        dictamenes,
+        desenlacesRegistrables,
+        rolesDecisor,
+      }),
+    [rutas, dictamenes, desenlacesRegistrables, rolesDecisor],
+  );
 
   const puedeAvanzar = permisos.includes("garantias:actualizar");
   const siguientes =
     transiciones.find(
       (t) => t.origen === origen && t.etapa === articulo.etapa,
-    )?.siguientes ?? [];
+    )?.siguientes.filter((etapa) => etapa.trim().length > 0) ?? [];
   const comandosDisponibles = TIPOS_COMANDO.filter((tipo) =>
     puedeEjecutarComando(permisos, tipo),
   );
@@ -144,7 +177,7 @@ export function AccionesArticuloRow({
   const [panel, setPanel] = useState<PanelArticulo>(null);
   const [etapaDestino, setEtapaDestino] = useState("");
   const [valor, setValor] = useState("");
-  const [rol, setRol] = useState<RolDecisor | "">("");
+  const [rol, setRol] = useState("");
   const [pendiente, setPendiente] =
     useState<OperacionArticuloPendiente | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -218,30 +251,38 @@ export function AccionesArticuloRow({
     switch (tipo) {
       case "diagnostico":
         if (
-          !esOpcionValida<RutaDiagnostico>(opcionesComandos.rutas, valor) ||
-          !esOpcionValida<RolDecisor>(opcionesComandos.rolesDecisor, rol)
+          !esCodigoEnCatalogo(opcionesComandos.rutas, valor) ||
+          !esCodigoEnCatalogo(opcionesComandos.rolesDecisor, rol)
         ) {
           return null;
         }
-        return { tipo, ruta: valor, rol_decisor: rol };
+        return {
+          tipo,
+          ruta: valor as RutaComando,
+          rol_decisor: rol as RolDecisorComando,
+        };
       case "dictamen":
-        if (!esOpcionValida<DictamenOpcion>(opcionesComandos.dictamenes, valor)) {
+        if (!esCodigoEnCatalogo(opcionesComandos.dictamenes, valor)) {
           return null;
         }
-        return { tipo, dictamen: valor };
+        return { tipo, dictamen: valor as DictamenComando };
       case "cambio-fisico":
-        if (!esOpcionValida<RolDecisor>(opcionesComandos.rolesDecisor, rol)) {
+        if (!esCodigoEnCatalogo(opcionesComandos.rolesDecisor, rol)) {
           return null;
         }
-        return { tipo, rol_decisor: rol };
+        return { tipo, rol_decisor: rol as RolDecisorComando };
       case "desenlace":
         if (
-          !esOpcionValida<DesenlaceOpcion>(opcionesComandos.desenlaces, valor) ||
-          !esOpcionValida<RolDecisor>(opcionesComandos.rolesDecisor, rol)
+          !esCodigoEnCatalogo(opcionesComandos.desenlaces, valor) ||
+          !esCodigoEnCatalogo(opcionesComandos.rolesDecisor, rol)
         ) {
           return null;
         }
-        return { tipo, desenlace: valor, rol_decisor: rol };
+        return {
+          tipo,
+          desenlace: valor as DesenlaceComando,
+          rol_decisor: rol as RolDecisorComando,
+        };
     }
   }
 
@@ -286,11 +327,33 @@ export function AccionesArticuloRow({
     });
   }
 
-  const selectClass =
-    "mt-1 flex h-8 w-full rounded-md border border-input bg-background px-2 py-1 text-xs text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
   const campoEtapaId = `articulo-etapa-${articulo.id}`;
   const campoValorId = `articulo-valor-${articulo.id}`;
   const campoRolId = `articulo-rol-${articulo.id}`;
+
+  const opcionesValorActual =
+    panel === "diagnostico"
+      ? opcionesComandos.rutas
+          .filter((opcion) => opcion.codigo.trim().length > 0)
+          .map((opcion) => ({
+            codigo: opcion.codigo,
+            etiqueta: etiqueta("ruta", opcion.codigo),
+          }))
+      : panel === "dictamen"
+        ? opcionesComandos.dictamenes
+            .filter((opcion) => opcion.codigo.trim().length > 0)
+            .map((opcion) => ({
+              codigo: opcion.codigo,
+              etiqueta: etiqueta("dictamen", opcion.codigo),
+            }))
+        : panel === "desenlace"
+          ? opcionesComandos.desenlaces
+              .filter((opcion) => opcion.codigo.trim().length > 0)
+              .map((opcion) => ({
+                codigo: opcion.codigo,
+                etiqueta: etiqueta("desenlace", opcion.codigo),
+              }))
+          : [];
 
   return (
     <div className="mt-3 space-y-2 border-t pt-2">
@@ -305,7 +368,7 @@ export function AccionesArticuloRow({
           >
             {enviando && pendiente?.tipo === "avanzar"
               ? "Avanzando..."
-              : `Avanzar a ${etiquetaEtapa(siguientes[0])}`}
+              : `Avanzar a ${etiqueta("etapa", siguientes[0])}`}
           </Button>
         )}
 
@@ -330,7 +393,7 @@ export function AccionesArticuloRow({
             disabled={enviando}
             onClick={() => seleccionarPanel(tipo)}
           >
-            {etiquetaComandoArticulo(tipo)}
+            {TEXTOS_ACCION_COMANDO[tipo].boton}
           </Button>
         ))}
       </div>
@@ -341,26 +404,31 @@ export function AccionesArticuloRow({
             <Label htmlFor={campoEtapaId} className="text-xs">
               Siguiente etapa
             </Label>
-            <select
-              id={campoEtapaId}
-              className={selectClass}
+            <Select
               value={etapaDestino}
               disabled={enviando}
-              onChange={(e) => {
-                setEtapaDestino(e.target.value);
+              onValueChange={(nuevoValor) => {
+                setEtapaDestino(nuevoValor);
                 if (pendiente?.tipo === "avanzar") {
                   setPendiente(null);
                   setError(null);
                 }
               }}
             >
-              <option value="">Seleccionar etapa</option>
-              {siguientes.map((etapa) => (
-                <option key={etapa} value={etapa}>
-                  {etiquetaEtapa(etapa)}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger
+                id={campoEtapaId}
+                className="mt-1 h-8 bg-background text-xs"
+              >
+                <SelectValue placeholder="Seleccionar etapa" />
+              </SelectTrigger>
+              <SelectContent>
+                {siguientes.map((etapa) => (
+                  <SelectItem key={etapa} value={etapa}>
+                    {etiqueta("etapa", etapa)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -400,39 +468,32 @@ export function AccionesArticuloRow({
                       ? "Dictamen"
                       : "Desenlace"}
                 </Label>
-                <select
-                  id={campoValorId}
-                  className={selectClass}
+                <Select
+                  key={panel}
                   value={valor}
                   disabled={enviando}
-                  onChange={(e) => {
-                    setValor(e.target.value);
+                  onValueChange={(nuevoValor) => {
+                    setValor(nuevoValor);
                     if (pendiente?.tipo === "comando") {
                       setPendiente(null);
                       setError(null);
                     }
                   }}
                 >
-                  <option value="">Seleccionar</option>
-                  {panel === "diagnostico" &&
-                    opcionesComandos.rutas.map((opcion) => (
-                      <option key={opcion} value={opcion}>
-                        {etiquetaRuta(opcion)}
-                      </option>
+                  <SelectTrigger
+                    id={campoValorId}
+                    className="mt-1 h-8 bg-background text-xs"
+                  >
+                    <SelectValue placeholder="Seleccionar" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {opcionesValorActual.map((opcion) => (
+                      <SelectItem key={opcion.codigo} value={opcion.codigo}>
+                        {opcion.etiqueta}
+                      </SelectItem>
                     ))}
-                  {panel === "dictamen" &&
-                    opcionesComandos.dictamenes.map((opcion) => (
-                      <option key={opcion} value={opcion}>
-                        {etiquetaDictamen(opcion)}
-                      </option>
-                    ))}
-                  {panel === "desenlace" &&
-                    opcionesComandos.desenlaces.map((opcion) => (
-                      <option key={opcion} value={opcion}>
-                        {etiquetaDesenlace(opcion)}
-                      </option>
-                    ))}
-                </select>
+                  </SelectContent>
+                </Select>
               </div>
             )}
 
@@ -443,26 +504,33 @@ export function AccionesArticuloRow({
                 <Label htmlFor={campoRolId} className="text-xs">
                   Rol decisor
                 </Label>
-                <select
-                  id={campoRolId}
-                  className={selectClass}
+                <Select
                   value={rol}
                   disabled={enviando}
-                  onChange={(e) => {
-                    setRol(e.target.value as RolDecisor | "");
+                  onValueChange={(nuevoRol) => {
+                    setRol(nuevoRol);
                     if (pendiente?.tipo === "comando") {
                       setPendiente(null);
                       setError(null);
                     }
                   }}
                 >
-                  <option value="">Seleccionar rol decisor</option>
-                  {opcionesComandos.rolesDecisor.map((opcion) => (
-                    <option key={opcion} value={opcion}>
-                      {etiquetaRolDecisor(opcion)}
-                    </option>
-                  ))}
-                </select>
+                  <SelectTrigger
+                    id={campoRolId}
+                    className="mt-1 h-8 bg-background text-xs"
+                  >
+                    <SelectValue placeholder="Seleccionar rol decisor" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {opcionesComandos.rolesDecisor
+                      .filter((opcion) => opcion.codigo.trim().length > 0)
+                      .map((opcion) => (
+                        <SelectItem key={opcion.codigo} value={opcion.codigo}>
+                          {etiqueta("rol_decisor", opcion.codigo)}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
               </div>
             )}
           </div>

@@ -3,7 +3,18 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type {
+  ClaveCatalogoEtiquetas,
+  OpcionCatalogo,
+} from "../domain/catalogos";
 import {
   esRangoFechasValido,
   formatearFechaDiaGarantia,
@@ -19,6 +30,7 @@ import type {
   PaginaGarantias,
 } from "../domain/garantia";
 import { puedeLeerGarantias } from "../domain/permisos";
+import { useCatalogosGarantiasContext } from "../presentation/context/useCatalogosGarantiasContext";
 import { useCatalogosGarantias } from "../presentation/hooks/useCatalogosGarantias";
 import {
   useBandejaGarantias,
@@ -28,28 +40,46 @@ import { usePermisosGarantias } from "../presentation/hooks/usePermisosGarantias
 import { AccionesArticuloRow } from "./AccionesArticuloRow";
 import { AccionesFolioHeader } from "./AccionesFolioHeader";
 import { VisorImagenGarantia } from "./VisorImagenGarantia";
-import {
-  etiquetaAuditoriaGps,
-  etiquetaDesenlace,
-  etiquetaDictamen,
-  etiquetaEstado,
-  etiquetaEstadoCuenta,
-  etiquetaEtapa,
-  etiquetaOrigen,
-  etiquetaRolArticulo,
-  etiquetaRolDecisor,
-  etiquetaRuta,
-  etiquetaTipoEvento,
-  etiquetaUbicacion,
-} from "./etiquetasGarantias";
 
-function leerListaTexto(objeto: object, clave: string): string[] {
-  if (!(clave in objeto)) return [];
-  const valor = (objeto as Record<string, unknown>)[clave];
-  if (!Array.isArray(valor)) return [];
-  return valor.filter(
-    (item): item is string => typeof item === "string" && item.trim().length > 0,
-  );
+const FILTRO_TODOS = "__todos__";
+
+function minusculaInicial(texto: string): string {
+  const limpio = texto.trim();
+  if (!limpio) return "";
+  return `${limpio[0].toLocaleLowerCase("es-MX")}${limpio.slice(1)}`;
+}
+
+function construirOpcionesFiltro(
+  detalle: readonly OpcionCatalogo[] | undefined,
+  codigosRespaldo: readonly string[] | undefined,
+  categoria: ClaveCatalogoEtiquetas,
+  etiqueta: (categoria: ClaveCatalogoEtiquetas, codigo: string) => string,
+): readonly OpcionCatalogo[] {
+  const vistos = new Set<string>();
+  const resultado: OpcionCatalogo[] = [];
+
+  for (const item of detalle ?? []) {
+    const codigo = item.codigo.trim();
+    if (!codigo || vistos.has(codigo)) continue;
+    vistos.add(codigo);
+    const etiquetaLimpia = item.etiqueta.trim();
+    resultado.push({
+      codigo,
+      etiqueta: etiquetaLimpia || etiqueta(categoria, codigo),
+    });
+  }
+
+  for (const raw of codigosRespaldo ?? []) {
+    const codigo = raw.trim();
+    if (!codigo || vistos.has(codigo)) continue;
+    vistos.add(codigo);
+    resultado.push({
+      codigo,
+      etiqueta: etiqueta(categoria, codigo),
+    });
+  }
+
+  return resultado;
 }
 
 function esImagenFirma(imagen: ImagenGarantia): boolean {
@@ -163,6 +193,7 @@ function BandejaGarantiasAutorizada({
     cargando: cargandoCatalogos,
     error: errorCatalogos,
   } = useCatalogosGarantias();
+  const { etiqueta } = useCatalogosGarantiasContext();
   const [estado, setEstado] = useState("");
   const [origen, setOrigen] = useState("");
   const [etapa, setEtapa] = useState("");
@@ -235,14 +266,49 @@ function BandejaGarantiasAutorizada({
     setUltimoNextCursor(pagina.next_cursor ?? "");
   }, [pagina, cursorActual]);
 
-  const origenesDisponibles = useMemo(() => {
-    if (!catalogos) return [];
-    const desdeCatalogo = leerListaTexto(catalogos, "origenes");
-    if (desdeCatalogo.length > 0) {
-      return Array.from(new Set(desdeCatalogo));
-    }
-    return Array.from(new Set(catalogos.transiciones.map((t) => t.origen)));
-  }, [catalogos]);
+  const opcionesEstado = useMemo(
+    () =>
+      construirOpcionesFiltro(
+        catalogos?.estados_detalle,
+        catalogos?.estados,
+        "estado",
+        etiqueta,
+      ),
+    [catalogos, etiqueta],
+  );
+
+  const opcionesOrigen = useMemo(
+    () =>
+      construirOpcionesFiltro(
+        catalogos?.origenes,
+        catalogos?.transiciones.map((t) => t.origen),
+        "origen",
+        etiqueta,
+      ),
+    [catalogos, etiqueta],
+  );
+
+  const opcionesEtapa = useMemo(
+    () =>
+      construirOpcionesFiltro(
+        catalogos?.etapas_detalle,
+        catalogos?.etapas,
+        "etapa",
+        etiqueta,
+      ),
+    [catalogos, etiqueta],
+  );
+
+  const opcionesUbicacion = useMemo(
+    () =>
+      construirOpcionesFiltro(
+        catalogos?.ubicaciones_detalle,
+        catalogos?.ubicaciones,
+        "ubicacion",
+        etiqueta,
+      ),
+    [catalogos, etiqueta],
+  );
 
   function reiniciarPagina() {
     setCursorActual(undefined);
@@ -282,9 +348,6 @@ function BandejaGarantiasAutorizada({
     setRevision((n) => n + 1);
   }
 
-  const selectClass =
-    "flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm text-foreground shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50";
-
   const eventoCierre = detalle?.eventos.find(
     (e) => e.tipo === "folio_cerrado" || e.tipo === "folio_cancelado",
   );
@@ -311,85 +374,109 @@ function BandejaGarantiasAutorizada({
       >
         <div className="space-y-1.5">
           <Label htmlFor="filtro-garantia-estado">Estado</Label>
-          <select
-            id="filtro-garantia-estado"
-            className={selectClass}
-            value={estado}
+          <Select
+            value={estado || FILTRO_TODOS}
             disabled={cargandoCatalogos || !catalogos}
-            onChange={(e) => {
-              setEstado(e.target.value);
+            onValueChange={(valor) => {
+              setEstado(valor === FILTRO_TODOS ? "" : valor);
               reiniciarPagina();
             }}
           >
-            <option value="">Todos</option>
-            {catalogos?.estados.map((opcion) => (
-              <option key={opcion} value={opcion}>
-                {etiquetaEstado(opcion)}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              id="filtro-garantia-estado"
+              className="bg-background"
+            >
+              <SelectValue placeholder="Todos" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={FILTRO_TODOS}>Todos</SelectItem>
+              {opcionesEstado.map((opcion) => (
+                <SelectItem key={opcion.codigo} value={opcion.codigo}>
+                  {opcion.etiqueta}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="filtro-garantia-origen">Origen</Label>
-          <select
-            id="filtro-garantia-origen"
-            className={selectClass}
-            value={origen}
+          <Select
+            value={origen || FILTRO_TODOS}
             disabled={
-              cargandoCatalogos || !catalogos || origenesDisponibles.length === 0
+              cargandoCatalogos || !catalogos || opcionesOrigen.length === 0
             }
-            onChange={(e) => {
-              setOrigen(e.target.value);
+            onValueChange={(valor) => {
+              setOrigen(valor === FILTRO_TODOS ? "" : valor);
               reiniciarPagina();
             }}
           >
-            <option value="">Todos</option>
-            {origenesDisponibles.map((opcion) => (
-              <option key={opcion} value={opcion}>
-                {etiquetaOrigen(opcion)}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              id="filtro-garantia-origen"
+              className="bg-background"
+            >
+              <SelectValue placeholder="Todos" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={FILTRO_TODOS}>Todos</SelectItem>
+              {opcionesOrigen.map((opcion) => (
+                <SelectItem key={opcion.codigo} value={opcion.codigo}>
+                  {opcion.etiqueta}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="filtro-garantia-etapa">Etapa</Label>
-          <select
-            id="filtro-garantia-etapa"
-            className={selectClass}
-            value={etapa}
+          <Select
+            value={etapa || FILTRO_TODOS}
             disabled={cargandoCatalogos || !catalogos}
-            onChange={(e) => {
-              setEtapa(e.target.value);
+            onValueChange={(valor) => {
+              setEtapa(valor === FILTRO_TODOS ? "" : valor);
               reiniciarPagina();
             }}
           >
-            <option value="">Todos</option>
-            {catalogos?.etapas.map((opcion) => (
-              <option key={opcion} value={opcion}>
-                {etiquetaEtapa(opcion)}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              id="filtro-garantia-etapa"
+              className="bg-background"
+            >
+              <SelectValue placeholder="Todos" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={FILTRO_TODOS}>Todos</SelectItem>
+              {opcionesEtapa.map((opcion) => (
+                <SelectItem key={opcion.codigo} value={opcion.codigo}>
+                  {opcion.etiqueta}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="filtro-garantia-ubicacion">Ubicación</Label>
-          <select
-            id="filtro-garantia-ubicacion"
-            className={selectClass}
-            value={ubicacion}
+          <Select
+            value={ubicacion || FILTRO_TODOS}
             disabled={cargandoCatalogos || !catalogos}
-            onChange={(e) => {
-              setUbicacion(e.target.value);
+            onValueChange={(valor) => {
+              setUbicacion(valor === FILTRO_TODOS ? "" : valor);
               reiniciarPagina();
             }}
           >
-            <option value="">Todos</option>
-            {catalogos?.ubicaciones.map((opcion) => (
-              <option key={opcion} value={opcion}>
-                {etiquetaUbicacion(opcion)}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger
+              id="filtro-garantia-ubicacion"
+              className="bg-background"
+            >
+              <SelectValue placeholder="Todos" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={FILTRO_TODOS}>Todos</SelectItem>
+              {opcionesUbicacion.map((opcion) => (
+                <SelectItem key={opcion.codigo} value={opcion.codigo}>
+                  {opcion.etiqueta}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="filtro-garantia-cliente">ID cliente</Label>
@@ -497,11 +584,11 @@ function BandejaGarantiasAutorizada({
               >
                 <div className="flex items-center justify-between gap-3">
                   <strong>{g.folio}</strong>
-                  <Badge variant="secondary">{etiquetaEstado(g.estado)}</Badge>
+                  <Badge variant="secondary">{etiqueta("estado", g.estado)}</Badge>
                 </div>
                 <p className="mt-1 text-sm">{g.description}</p>
                 <p className="mt-2 text-xs text-muted-foreground">
-                  Origen: {etiquetaOrigen(g.origen)} · {formatearFechaHoraGarantia(g.created_at)}
+                  Origen: {etiqueta("origen", g.origen)} · {formatearFechaHoraGarantia(g.created_at)}
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Artículos: {g.articulos.length}
@@ -566,14 +653,14 @@ function BandejaGarantiasAutorizada({
                       </p>
                     </div>
                     <Badge variant="secondary">
-                      {etiquetaEstado(detalle.garantia.estado)}
+                      {etiqueta("estado", detalle.garantia.estado)}
                     </Badge>
                   </div>
 
                 <dl className="grid gap-2 text-xs sm:grid-cols-2">
                   <div>
                     <dt className="text-muted-foreground">Origen</dt>
-                    <dd>{etiquetaOrigen(detalle.garantia.origen)}</dd>
+                    <dd>{etiqueta("origen", detalle.garantia.origen)}</dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Abierto por</dt>
@@ -594,7 +681,7 @@ function BandejaGarantiasAutorizada({
                   {detalle.garantia.estado_cuenta && (
                     <div>
                       <dt className="text-muted-foreground">Estado de cuenta</dt>
-                      <dd>{etiquetaEstadoCuenta(detalle.garantia.estado_cuenta)}</dd>
+                      <dd>{etiqueta("estado_cuenta", detalle.garantia.estado_cuenta)}</dd>
                     </div>
                   )}
                   {detalle.garantia.vigencia_hasta && (
@@ -670,10 +757,10 @@ function BandejaGarantiasAutorizada({
                           <strong>{a.clave}</strong>
                           <div className="flex flex-wrap gap-1.5 text-xs">
                             <Badge variant="secondary">
-                              {etiquetaRolArticulo(a.rol)}
+                              {etiqueta("rol_articulo", a.rol)}
                             </Badge>
                             <Badge variant="secondary">
-                              {etiquetaEtapa(a.etapa)}
+                              {etiqueta("etapa", a.etapa)}
                             </Badge>
                           </div>
                         </div>
@@ -683,12 +770,12 @@ function BandejaGarantiasAutorizada({
                         <dl className="mt-2 grid gap-1.5 text-xs sm:grid-cols-2">
                           <div>
                             <dt className="text-muted-foreground">Ubicación</dt>
-                            <dd>{etiquetaUbicacion(a.ubicacion)}</dd>
+                            <dd>{etiqueta("ubicacion", a.ubicacion)}</dd>
                           </div>
                           {a.ruta && (
                             <div>
                               <dt className="text-muted-foreground">Ruta</dt>
-                              <dd>{etiquetaRuta(a.ruta)}</dd>
+                              <dd>{etiqueta("ruta", a.ruta)}</dd>
                             </div>
                           )}
                           {a.articulo_id !== undefined && (
@@ -702,13 +789,13 @@ function BandejaGarantiasAutorizada({
                           {a.dictamen && (
                             <div>
                               <dt className="text-muted-foreground">Dictamen</dt>
-                              <dd>{etiquetaDictamen(a.dictamen)}</dd>
+                              <dd>{etiqueta("dictamen", a.dictamen)}</dd>
                             </div>
                           )}
                           {a.desenlace && (
                             <div>
                               <dt className="text-muted-foreground">Desenlace</dt>
-                              <dd>{etiquetaDesenlace(a.desenlace)}</dd>
+                              <dd>{etiqueta("desenlace", a.desenlace)}</dd>
                             </div>
                           )}
                           {a.cerrado_en && (
@@ -726,10 +813,10 @@ function BandejaGarantiasAutorizada({
                             <p className="font-medium">
                               Sustitución de artículo
                             </p>
-                            <p>Rol: {etiquetaRolArticulo(a.rol)}</p>
+                            <p>Rol: {etiqueta("rol_articulo", a.rol)}</p>
                             {a.desenlace === "reemplazado" && (
                               <p>
-                                Desenlace: {etiquetaDesenlace(a.desenlace)}
+                                Desenlace: {etiqueta("desenlace", a.desenlace)}
                               </p>
                             )}
                             {sustitucion.reemplazaARef && (
@@ -745,7 +832,7 @@ function BandejaGarantiasAutorizada({
                                 Cambio físico ({formatearFechaHoraGarantia(ev.created_at)}):{" "}
                                 {ev.description}
                                 {ev.rol_decisor
-                                  ? ` · ${etiquetaRolDecisor(ev.rol_decisor)}`
+                                  ? ` · ${etiqueta("rol_decisor", ev.rol_decisor)}`
                                   : ""}
                               </p>
                             ))}
@@ -776,7 +863,7 @@ function BandejaGarantiasAutorizada({
                 <dl className="grid gap-2 text-xs sm:grid-cols-2">
                   <div>
                     <dt className="text-muted-foreground">Estado del folio</dt>
-                    <dd>{etiquetaEstado(detalle.garantia.estado)}</dd>
+                    <dd>{etiqueta("estado", detalle.garantia.estado)}</dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">Abierto por</dt>
@@ -804,7 +891,10 @@ function BandejaGarantiasAutorizada({
                 {eventoCierre && (
                   <div className="border-t pt-2 text-xs">
                     <p className="font-medium">
-                      Registro de {etiquetaTipoEvento(eventoCierre.tipo)}
+                      Registro de{" "}
+                      {minusculaInicial(
+                        etiqueta("tipo_evento", eventoCierre.tipo),
+                      )}
                     </p>
                     <p>{eventoCierre.description}</p>
                     <p className="text-muted-foreground">
@@ -814,7 +904,7 @@ function BandejaGarantiasAutorizada({
                     {eventoCierre.rol_decisor && (
                       <p className="text-muted-foreground">
                         Rol decisor:{" "}
-                        {etiquetaRolDecisor(eventoCierre.rol_decisor)}
+                        {etiqueta("rol_decisor", eventoCierre.rol_decisor)}
                       </p>
                     )}
                   </div>
@@ -833,8 +923,8 @@ function BandejaGarantiasAutorizada({
                         {ev.auditoria_gps && (
                           <p>
                             Auditoría GPS:{" "}
-                            {etiquetaAuditoriaGps(ev.auditoria_gps)} (ubicación
-                            aproximada)
+                            {etiqueta("auditoria_gps", ev.auditoria_gps)}{" "}
+                            (ubicación aproximada)
                           </p>
                         )}
                         {ev.gps_lat !== undefined &&
@@ -873,7 +963,7 @@ function BandejaGarantiasAutorizada({
                     return (
                       <Card key={evento.id} className="space-y-2 p-3 text-sm">
                         <div className="flex flex-wrap justify-between gap-3">
-                          <strong>{etiquetaTipoEvento(evento.tipo)}</strong>
+                          <strong>{etiqueta("tipo_evento", evento.tipo)}</strong>
                           <time className="text-xs text-muted-foreground">
                             {formatearFechaHoraGarantia(evento.created_at)}
                           </time>
@@ -886,18 +976,18 @@ function BandejaGarantiasAutorizada({
                           {evento.rol_decisor && (
                             <p>
                               Rol decisor:{" "}
-                              {etiquetaRolDecisor(evento.rol_decisor)}
+                              {etiqueta("rol_decisor", evento.rol_decisor)}
                             </p>
                           )}
                           {(evento.etapa_desde || evento.etapa_hasta) && (
                             <p>
                               Etapa:{" "}
                               {evento.etapa_desde
-                                ? etiquetaEtapa(evento.etapa_desde)
+                                ? etiqueta("etapa", evento.etapa_desde)
                                 : "—"}{" "}
                               →{" "}
                               {evento.etapa_hasta
-                                ? etiquetaEtapa(evento.etapa_hasta)
+                                ? etiqueta("etapa", evento.etapa_hasta)
                                 : "—"}
                             </p>
                           )}
@@ -915,7 +1005,7 @@ function BandejaGarantiasAutorizada({
                           {evento.auditoria_gps && (
                             <p className="text-foreground">
                               Auditoría GPS:{" "}
-                              {etiquetaAuditoriaGps(evento.auditoria_gps)}{" "}
+                              {etiqueta("auditoria_gps", evento.auditoria_gps)}{" "}
                               (ubicación aproximada)
                             </p>
                           )}
