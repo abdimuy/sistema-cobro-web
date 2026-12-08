@@ -333,7 +333,9 @@ describe("AccionesFolioHeader", () => {
 
         vi.setSystemTime(new Date("2026-11-15T10:06:00.000Z"));
         fireEvent.click(
-          screen.getByRole("button", { name: `Reintentar ${etiqueta}` }),
+          screen.getByRole("button", {
+            name: `Reintentar ${etiqueta.toLowerCase()}`,
+          }),
         );
 
         await waitFor(() => {
@@ -436,7 +438,9 @@ describe("AccionesFolioHeader", () => {
       );
 
       vi.setSystemTime(new Date("2026-11-15T10:05:00.000Z"));
-      fireEvent.click(screen.getByRole("button", { name: /^Reintentar/i }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reintentar agregar artículo" }),
+      );
 
       await waitFor(() => {
         expect(port.agregarArticuloCalls).toHaveLength(2);

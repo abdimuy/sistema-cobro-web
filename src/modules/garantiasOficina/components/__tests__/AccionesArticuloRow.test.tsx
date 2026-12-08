@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { FakeGarantiasPort } from "../../application/__tests__/fakeGarantiasPort";
+import {
+  FakeGarantiasPort,
+  makeFakeCatalogosGarantias,
+} from "../../application/__tests__/fakeGarantiasPort";
 import { DomainError } from "../../domain/errors";
 import type { ArticuloGarantia } from "../../domain/garantia";
 import { renderConGarantias } from "../../test/renderConGarantias";
@@ -30,6 +33,11 @@ const articuloBase: ArticuloGarantia = {
   updated_at: "2026-11-13T10:00:00Z",
 };
 
+function seleccionarOpcion(label: string, opcionLabel: string) {
+  fireEvent.click(screen.getByRole("combobox", { name: label }));
+  fireEvent.click(screen.getByRole("option", { name: opcionLabel }));
+}
+
 describe("AccionesArticuloRow", () => {
   beforeEach(() => {
     mocks.toastSuccess.mockReset();
@@ -54,6 +62,7 @@ describe("AccionesArticuloRow", () => {
         permisos={["garantias:actualizar"]}
         onSuccess={onSuccess}
       />,
+      { catalogos: makeFakeCatalogosGarantias() },
     );
 
     expect(screen.queryByText(/etapa_inventada_fin/)).toBeNull();
@@ -76,6 +85,13 @@ describe("AccionesArticuloRow", () => {
   });
 
   it("abre selector con múltiples transiciones disponibles sin opciones escritas a mano", () => {
+    const catalogos = makeFakeCatalogosGarantias({
+      etapas_detalle: [
+        { codigo: "etapa_inv_b", etiqueta: "Etapa inventada B" },
+        { codigo: "etapa_inv_c", etiqueta: "Etapa inventada C" },
+      ],
+    });
+
     renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
@@ -91,19 +107,22 @@ describe("AccionesArticuloRow", () => {
         permisos={["garantias:actualizar"]}
         onSuccess={vi.fn()}
       />,
+      { catalogos },
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Avanzar etapa" }));
-
-    const opciones = Array.from(
-      screen.getByLabelText("Siguiente etapa").querySelectorAll("option"),
-    ).map((o) => o.value);
-
-    expect(opciones).toEqual(["", "etapa_inv_b", "etapa_inv_c"]);
     expect(
       screen.getByRole("button", { name: "Confirmar avance" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cerrar" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("combobox", { name: "Siguiente etapa" }));
+
+    const opciones = screen
+      .getAllByRole("option")
+      .map((o) => o.textContent ?? "");
+
+    expect(opciones).toEqual(["Etapa inventada B", "Etapa inventada C"]);
   });
 
   it("no reintenta automáticamente en 409, conserva clave en reintento manual y la cambia al descartar", async () => {
@@ -129,7 +148,7 @@ describe("AccionesArticuloRow", () => {
         permisos={["garantias:actualizar"]}
         onSuccess={vi.fn()}
       />,
-      { port },
+      { port, catalogos: makeFakeCatalogosGarantias() },
     );
 
     fireEvent.click(
@@ -176,18 +195,17 @@ describe("AccionesArticuloRow", () => {
         permisos={["garantias:actualizar"]}
         onSuccess={onSuccess}
       />,
+      { catalogos: makeFakeCatalogosGarantias() },
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Diagnóstico" }));
     expect(
-      (screen.getByLabelText("Rol decisor") as HTMLSelectElement).value,
-    ).toBe("");
+      screen.getByRole("combobox", { name: "Rol decisor" }),
+    ).toHaveTextContent("Seleccionar rol decisor");
     expect(screen.queryByRole("button", { name: "Guardar" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Cancelar" })).toBeNull();
 
-    fireEvent.change(screen.getByLabelText("Ruta"), {
-      target: { value: "taller" },
-    });
+    seleccionarOpcion("Ruta", "Taller");
     fireEvent.click(
       screen.getByRole("button", { name: "Registrar diagnóstico" }),
     );
@@ -196,9 +214,7 @@ describe("AccionesArticuloRow", () => {
     );
     expect(port.ejecutarComandoArticuloCalls).toHaveLength(0);
 
-    fireEvent.change(screen.getByLabelText("Rol decisor"), {
-      target: { value: "oficina" },
-    });
+    seleccionarOpcion("Rol decisor", "Oficina");
     fireEvent.click(
       screen.getByRole("button", { name: "Registrar diagnóstico" }),
     );
@@ -226,18 +242,20 @@ describe("AccionesArticuloRow", () => {
         permisos={["garantias:autorizar"]}
         onSuccess={vi.fn()}
       />,
+      { catalogos: makeFakeCatalogosGarantias() },
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Desenlace" }));
+    fireEvent.click(screen.getByRole("combobox", { name: "Desenlace" }));
 
-    const opciones = Array.from(
-      screen.getByLabelText("Desenlace").querySelectorAll("option"),
-    ).map((o) => o.value);
+    const opciones = screen
+      .getAllByRole("option")
+      .map((o) => o.textContent ?? "");
 
-    expect(opciones).toEqual(["", "segunda_mano", "desarmado", "merma"]);
-    expect(opciones).not.toContain("reparado");
-    expect(opciones).not.toContain("reemplazado");
-    expect(opciones).not.toContain("devuelto");
+    expect(opciones).toEqual(["Segunda mano", "Desarmado", "Merma"]);
+    expect(opciones).not.toContain("Reparado");
+    expect(opciones).not.toContain("Reemplazado");
+    expect(opciones).not.toContain("Devuelto");
   });
 
   it("evita doble clic mientras una operación de artículo está en curso", async () => {
@@ -257,13 +275,11 @@ describe("AccionesArticuloRow", () => {
         permisos={["garantias:autorizar"]}
         onSuccess={vi.fn()}
       />,
-      { port },
+      { port, catalogos: makeFakeCatalogosGarantias() },
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Cambio físico" }));
-    fireEvent.change(screen.getByLabelText("Rol decisor"), {
-      target: { value: "tecnica" },
-    });
+    seleccionarOpcion("Rol decisor", "Área técnica");
 
     const botonEnviar = screen.getByRole("button", {
       name: "Autorizar cambio físico",
@@ -297,17 +313,21 @@ describe("AccionesArticuloRow", () => {
         permisos={["garantias:autorizar"]}
         onSuccess={vi.fn()}
       />,
+      { catalogos: makeFakeCatalogosGarantias() },
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Desenlace" }));
-    expect(screen.getByLabelText("Desenlace")).toBeInTheDocument();
+    expect(
+      screen.getByRole("combobox", { name: "Desenlace" }),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
-    expect(screen.queryByLabelText("Desenlace")).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Desenlace" })).toBeNull();
     expect(port.ejecutarComandoArticuloCalls).toHaveLength(0);
   });
 
   it("muestra Cambio físico y Desenlace con permiso garantias:autorizar y los oculta sin él (F5)", () => {
+    const catalogos = makeFakeCatalogosGarantias();
     const vistaConAutorizar = renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
@@ -317,6 +337,7 @@ describe("AccionesArticuloRow", () => {
         permisos={["garantias:autorizar"]}
         onSuccess={vi.fn()}
       />,
+      { catalogos },
     );
 
     expect(
@@ -341,6 +362,7 @@ describe("AccionesArticuloRow", () => {
         permisos={["garantias:actualizar"]}
         onSuccess={vi.fn()}
       />,
+      { catalogos },
     );
 
     expect(
@@ -381,7 +403,7 @@ describe("AccionesArticuloRow", () => {
           permisos={["garantias:actualizar"]}
           onSuccess={onSuccess}
         />,
-        { port },
+        { port, catalogos: makeFakeCatalogosGarantias() },
       );
 
       fireEvent.click(
@@ -421,6 +443,12 @@ describe("AccionesArticuloRow", () => {
         new DomainError("http_422", "Transición rechazada."),
       );
       const onSuccess = vi.fn();
+      const catalogos = makeFakeCatalogosGarantias({
+        etapas_detalle: [
+          { codigo: "etapa_inv_1", etiqueta: "Etapa inventada 1" },
+          { codigo: "etapa_inv_2", etiqueta: "Etapa inventada 2" },
+        ],
+      });
 
       renderConGarantias(
         <AccionesArticuloRow
@@ -437,13 +465,11 @@ describe("AccionesArticuloRow", () => {
           permisos={["garantias:actualizar"]}
           onSuccess={onSuccess}
         />,
-        { port },
+        { port, catalogos },
       );
 
       fireEvent.click(screen.getByRole("button", { name: "Avanzar etapa" }));
-      fireEvent.change(screen.getByLabelText("Siguiente etapa"), {
-        target: { value: "etapa_inv_2" },
-      });
+      seleccionarOpcion("Siguiente etapa", "Etapa inventada 2");
       fireEvent.click(screen.getByRole("button", { name: "Confirmar avance" }));
 
       expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -475,7 +501,7 @@ describe("AccionesArticuloRow", () => {
       tipo: "diagnostico",
       boton: "Diagnóstico",
       campoLabel: "Ruta",
-      valor: "taller",
+      valorEtiqueta: "Taller",
       requiereRol: true,
       botonEnviar: "Registrar diagnóstico",
       botonReintentar: "Reintentar diagnóstico",
@@ -484,7 +510,7 @@ describe("AccionesArticuloRow", () => {
       tipo: "dictamen",
       boton: "Dictamen",
       campoLabel: "Dictamen",
-      valor: "aceptada",
+      valorEtiqueta: "Aceptada",
       requiereRol: false,
       botonEnviar: "Registrar dictamen",
       botonReintentar: "Reintentar dictamen",
@@ -493,7 +519,7 @@ describe("AccionesArticuloRow", () => {
       tipo: "cambio-fisico",
       boton: "Cambio físico",
       campoLabel: null,
-      valor: null,
+      valorEtiqueta: null,
       requiereRol: true,
       botonEnviar: "Autorizar cambio físico",
       botonReintentar: "Reintentar cambio físico",
@@ -502,7 +528,7 @@ describe("AccionesArticuloRow", () => {
       tipo: "desenlace",
       boton: "Desenlace",
       campoLabel: "Desenlace",
-      valor: "merma",
+      valorEtiqueta: "Merma",
       requiereRol: true,
       botonEnviar: "Registrar desenlace",
       botonReintentar: "Reintentar desenlace",
@@ -513,7 +539,7 @@ describe("AccionesArticuloRow", () => {
       tipo,
       boton,
       campoLabel,
-      valor,
+      valorEtiqueta,
       requiereRol,
       botonEnviar,
       botonReintentar,
@@ -537,19 +563,15 @@ describe("AccionesArticuloRow", () => {
             permisos={["garantias:actualizar", "garantias:autorizar"]}
             onSuccess={onSuccess}
           />,
-          { port },
+          { port, catalogos: makeFakeCatalogosGarantias() },
         );
 
         fireEvent.click(screen.getByRole("button", { name: boton }));
-        if (campoLabel && valor) {
-          fireEvent.change(screen.getByLabelText(campoLabel), {
-            target: { value: valor },
-          });
+        if (campoLabel && valorEtiqueta) {
+          seleccionarOpcion(campoLabel, valorEtiqueta);
         }
         if (requiereRol) {
-          fireEvent.change(screen.getByLabelText("Rol decisor"), {
-            target: { value: "oficina" },
-          });
+          seleccionarOpcion("Rol decisor", "Oficina");
         }
         fireEvent.click(screen.getByRole("button", { name: botonEnviar }));
 

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { makeFakeCatalogosGarantias } from "../../application/__tests__/fakeGarantiasPort";
 import { rangoFiltroGarantias } from "../../domain/fechas";
+import { renderConGarantias } from "../../test/renderConGarantias";
 import { GarantiasOficinaScreen } from "../GarantiasOficinaScreen";
 
 const mocks = vi.hoisted(() => ({
@@ -63,6 +64,19 @@ const detalle = {
   eventos: [],
 };
 
+function montarPantalla() {
+  const { catalogos } = mocks.catalogos();
+  mocks.catalogos.mockClear();
+  return renderConGarantias(<GarantiasOficinaScreen />, {
+    catalogos: catalogos ?? null,
+  });
+}
+
+function seleccionarFiltro(label: string, opcionLabel: string) {
+  fireEvent.click(screen.getByRole("combobox", { name: label }));
+  fireEvent.click(screen.getByRole("option", { name: opcionLabel }));
+}
+
 describe("GarantiasOficinaScreen", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -120,7 +134,7 @@ describe("GarantiasOficinaScreen", () => {
       error: null,
     });
 
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
 
     expect(
       screen.getByText("Comprobando permisos de Garantías..."),
@@ -136,7 +150,7 @@ describe("GarantiasOficinaScreen", () => {
       error: "HTTP 401",
     });
 
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
 
     expect(screen.getByRole("alert").textContent).toContain("HTTP 401");
     expect(mocks.bandeja).not.toHaveBeenCalled();
@@ -149,7 +163,7 @@ describe("GarantiasOficinaScreen", () => {
       error: null,
     });
 
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
 
     expect(
       screen.getByText("No tienes permiso para consultar garantías."),
@@ -181,15 +195,13 @@ describe("GarantiasOficinaScreen", () => {
       filtros.estado === "cerrado" ? respCerrado : respAbierto,
     );
 
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
 
     expect(screen.getByText("Garantías de oficina")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /G-001/ })).toBeInTheDocument();
     expect(mocks.bandeja).toHaveBeenCalledWith({}, undefined, 0);
 
-    fireEvent.change(screen.getByLabelText("Estado"), {
-      target: { value: "cerrado" },
-    });
+    seleccionarFiltro("Estado", "Cerrado");
 
     expect(mocks.bandeja).toHaveBeenLastCalledWith(
       { estado: "cerrado" },
@@ -246,7 +258,7 @@ describe("GarantiasOficinaScreen", () => {
       id === "garantia-1" ? respConContenido : respVacio,
     );
 
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
 
     fireEvent.click(screen.getByRole("button", { name: /G-001/ }));
 
@@ -263,11 +275,9 @@ describe("GarantiasOficinaScreen", () => {
   });
 
   it("aplica los filtros seleccionados a la bandeja", () => {
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
 
-    fireEvent.change(screen.getByLabelText("Estado"), {
-      target: { value: "cerrado" },
-    });
+    seleccionarFiltro("Estado", "Cerrado");
 
     expect(mocks.bandeja).toHaveBeenLastCalledWith(
       expect.objectContaining({ estado: "cerrado" }),
@@ -277,7 +287,7 @@ describe("GarantiasOficinaScreen", () => {
   });
 
   it("envía el cursor al presionar Cargar más", () => {
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
 
     fireEvent.click(screen.getByRole("button", { name: "Cargar más" }));
 
@@ -299,7 +309,7 @@ describe("GarantiasOficinaScreen", () => {
       error: null,
     });
 
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
 
     expect(
       screen.getByText("No se encontraron garantías con esos filtros."),
@@ -335,7 +345,7 @@ describe("GarantiasOficinaScreen", () => {
       cursor === "cursor-2" ? pagina2 : pagina1,
     );
 
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
 
     expect(screen.getByText("Mostrando 1 folio")).toBeInTheDocument();
 
@@ -351,7 +361,7 @@ describe("GarantiasOficinaScreen", () => {
   });
 
   it("reinicia la paginación al cambiar el origen", () => {
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
 
     fireEvent.click(screen.getByRole("button", { name: "Cargar más" }));
 
@@ -361,9 +371,7 @@ describe("GarantiasOficinaScreen", () => {
       0,
     );
 
-    fireEvent.change(screen.getByLabelText("Origen"), {
-      target: { value: "piso" },
-    });
+    seleccionarFiltro("Origen", "Piso de tienda");
 
     expect(mocks.bandeja).toHaveBeenLastCalledWith(
       expect.objectContaining({ origen: "piso" }),
@@ -373,15 +381,10 @@ describe("GarantiasOficinaScreen", () => {
   });
 
   it("aplica filtros de etapa, ubicación y cliente", () => {
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
 
-    fireEvent.change(screen.getByLabelText("Etapa"), {
-      target: { value: "registrado" },
-    });
-
-    fireEvent.change(screen.getByLabelText("Ubicación"), {
-      target: { value: "taller" },
-    });
+    seleccionarFiltro("Etapa", "Registrado");
+    seleccionarFiltro("Ubicación", "Taller");
 
     fireEvent.change(screen.getByLabelText("ID cliente"), {
       target: { value: "15" },
@@ -399,7 +402,7 @@ describe("GarantiasOficinaScreen", () => {
   });
 
   it("aplica filtros desde y hasta con rango de negocio y valida rangos invertidos", () => {
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
 
     fireEvent.change(screen.getByLabelText("Desde"), {
       target: { value: "2026-11-10" },
@@ -430,7 +433,7 @@ describe("GarantiasOficinaScreen", () => {
       error: "No disponibles",
     });
 
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
 
     expect(
       screen.getByText(/No se pudieron cargar los filtros/),
@@ -445,12 +448,12 @@ describe("GarantiasOficinaScreen", () => {
       error: "Error 500",
     });
 
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
 
     expect(screen.getByText("Error 500")).toBeInTheDocument();
   });
 
-  it("pinta únicamente los códigos del catálogo inventado recibido del servidor", () => {
+  it("pinta únicamente las opciones del catálogo inventado recibido del servidor", () => {
     mocks.catalogos.mockReturnValue({
       catalogos: makeFakeCatalogosGarantias({
         estados: ["estado_inventado_x"],
@@ -464,6 +467,15 @@ describe("GarantiasOficinaScreen", () => {
             siguientes: ["etapa_inventada_2"],
           },
         ],
+        estados_detalle: [
+          { codigo: "estado_inventado_x", etiqueta: "Estado inventado X" },
+        ],
+        etapas_detalle: [
+          { codigo: "etapa_inventada_y", etiqueta: "Etapa inventada Y" },
+        ],
+        ubicaciones_detalle: [
+          { codigo: "ubicacion_inventada_z", etiqueta: "Ubicación inventada Z" },
+        ],
         origenes: [
           { codigo: "origen_inventado_w", etiqueta: "Origen inventado W" },
         ],
@@ -472,23 +484,33 @@ describe("GarantiasOficinaScreen", () => {
       error: null,
     });
 
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
 
-    const valores = (label: string) =>
-      Array.from(screen.getByLabelText(label).querySelectorAll("option")).map(
-        (o) => o.value,
-      );
+    const leerOpcionesFiltro = (label: string) => {
+      fireEvent.click(screen.getByRole("combobox", { name: label }));
+      const opciones = screen
+        .getAllByRole("option")
+        .map((o) => o.textContent ?? "");
+      fireEvent.click(screen.getByRole("option", { name: "Todos" }));
+      return opciones;
+    };
 
-    expect(valores("Estado")).toEqual(["", "estado_inventado_x"]);
-    expect(valores("Origen")).toEqual(["", "origen_inventado_w"]);
-    expect(valores("Etapa")).toEqual(["", "etapa_inventada_y"]);
-    expect(valores("Ubicación")).toEqual(["", "ubicacion_inventada_z"]);
+    const opcionesEstado = leerOpcionesFiltro("Estado");
+    const opcionesOrigen = leerOpcionesFiltro("Origen");
+    const opcionesEtapa = leerOpcionesFiltro("Etapa");
+    const opcionesUbicacion = leerOpcionesFiltro("Ubicación");
 
-    expect(valores("Estado")).not.toContain("abierto");
-    expect(valores("Origen")).not.toContain("cliente");
-    expect(valores("Origen")).not.toContain("piso");
-    expect(valores("Etapa")).not.toContain("registrado");
-    expect(valores("Ubicación")).not.toContain("taller");
+    expect(opcionesEstado).toEqual(["Todos", "Estado inventado X"]);
+    expect(opcionesOrigen).toEqual(["Todos", "Origen inventado W"]);
+    expect(opcionesEtapa).toEqual(["Todos", "Etapa inventada Y"]);
+    expect(opcionesUbicacion).toEqual(["Todos", "Ubicación inventada Z"]);
+
+    expect(opcionesEstado).not.toContain("Abierto");
+    expect(opcionesEstado).not.toContain("estado_inventado_x");
+    expect(opcionesOrigen).not.toContain("Cliente");
+    expect(opcionesOrigen).not.toContain("Piso de tienda");
+    expect(opcionesEtapa).not.toContain("Registrado");
+    expect(opcionesUbicacion).not.toContain("Taller");
   });
 
   it("muestra el detalle completo con firma, distancia de entrega, auditoría GPS y ruta del artículo", () => {
@@ -565,7 +587,7 @@ describe("GarantiasOficinaScreen", () => {
       error: null,
     }));
 
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
 
     fireEvent.click(screen.getByRole("button", { name: /G-001/ }));
 
@@ -669,12 +691,12 @@ describe("GarantiasOficinaScreen", () => {
       error: null,
     }));
 
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
     fireEvent.click(screen.getByRole("button", { name: /G-001/ }));
 
     expect(screen.getByText("Saldo pendiente")).toBeInTheDocument();
     expect(screen.queryByText("saldo_pendiente")).toBeNull();
-    expect(screen.getByText("Registro de Folio cerrado")).toBeInTheDocument();
+    expect(screen.getByText("Registro de folio cerrado")).toBeInTheDocument();
     expect(screen.getByText("Sustitución de artículo")).toBeInTheDocument();
     expect(
       screen.getByText("Cambio autorizado por oficina"),
@@ -717,7 +739,7 @@ describe("GarantiasOficinaScreen", () => {
       error: null,
     }));
 
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
     fireEvent.click(screen.getByRole("button", { name: /G-001/ }));
 
     const historial = screen.getByRole("region", {
@@ -760,7 +782,7 @@ describe("GarantiasOficinaScreen", () => {
       error: null,
     }));
 
-    render(<GarantiasOficinaScreen />);
+    montarPantalla();
     fireEvent.click(screen.getByRole("button", { name: /G-001/ }));
 
     const historial = screen.getByRole("region", {
