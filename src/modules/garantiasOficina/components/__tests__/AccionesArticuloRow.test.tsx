@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import {
   FakeGarantiasPort,
   makeFakeCatalogosGarantias,
@@ -36,6 +37,25 @@ const articuloBase: ArticuloGarantia = {
 function seleccionarOpcion(label: string, opcionLabel: string) {
   fireEvent.click(screen.getByRole("combobox", { name: label }));
   fireEvent.click(screen.getByRole("option", { name: opcionLabel }));
+}
+
+function ultimoBoton(nombre: string): HTMLElement {
+  const botones = screen.getAllByRole("button", { name: nombre });
+  return botones[botones.length - 1];
+}
+
+async function abrirComandoArticulo(
+  user: ReturnType<typeof userEvent.setup>,
+  botonPrincipal: string,
+  itemMenu: string,
+) {
+  const directo = screen.queryByRole("button", { name: botonPrincipal });
+  if (directo) {
+    await user.click(directo);
+    return;
+  }
+  await user.click(screen.getByRole("button", { name: "Más acciones" }));
+  await user.click(screen.getByRole("menuitem", { name: itemMenu }));
 }
 
 describe("AccionesArticuloRow", () => {
@@ -183,14 +203,15 @@ describe("AccionesArticuloRow", () => {
     expect(clave3).not.toBe(clave2);
   });
 
-  it("exige elegir Rol decisor antes de enviar diagnóstico y usa acciones concretas", async () => {
+  it("exige elegir Quién decide antes de enviar diagnóstico y usa acciones concretas", async () => {
+    const user = userEvent.setup();
     const onSuccess = vi.fn();
 
     const { port } = renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
         origen="piso"
-        articulo={articuloBase}
+        articulo={{ ...articuloBase, etapa: "en_revision" }}
         transiciones={[]}
         permisos={["garantias:actualizar"]}
         onSuccess={onSuccess}
@@ -198,26 +219,24 @@ describe("AccionesArticuloRow", () => {
       { catalogos: makeFakeCatalogosGarantias() },
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Diagnóstico" }));
+    await user.click(
+      screen.getByRole("button", { name: "Registrar diagnóstico" }),
+    );
     expect(
-      screen.getByRole("combobox", { name: "Rol decisor" }),
-    ).toHaveTextContent("Seleccionar rol decisor");
+      screen.getByRole("combobox", { name: "Quién decide" }),
+    ).toHaveTextContent("Seleccionar rol");
     expect(screen.queryByRole("button", { name: "Guardar" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Cancelar" })).toBeNull();
 
-    seleccionarOpcion("Ruta", "Taller");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Registrar diagnóstico" }),
-    );
+    seleccionarOpcion("A dónde va", "Taller");
+    await user.click(ultimoBoton("Registrar diagnóstico"));
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Selecciona las opciones requeridas para continuar.",
     );
     expect(port.ejecutarComandoArticuloCalls).toHaveLength(0);
 
-    seleccionarOpcion("Rol decisor", "Oficina");
-    fireEvent.click(
-      screen.getByRole("button", { name: "Registrar diagnóstico" }),
-    );
+    seleccionarOpcion("Quién decide", "Oficina");
+    await user.click(ultimoBoton("Registrar diagnóstico"));
 
     await waitFor(() => {
       expect(port.ejecutarComandoArticuloCalls).toHaveLength(1);
@@ -232,12 +251,13 @@ describe("AccionesArticuloRow", () => {
     expect(mocks.toastSuccess).toHaveBeenCalledWith("Acción registrada.");
   });
 
-  it("en el panel de desenlace ofrece únicamente los 3 desenlaces registrables", () => {
+  it("en el panel de desenlace ofrece únicamente los 3 desenlaces registrables", async () => {
+    const user = userEvent.setup();
     renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
         origen="piso"
-        articulo={articuloBase}
+        articulo={{ ...articuloBase, etapa: "standby" }}
         transiciones={[]}
         permisos={["garantias:autorizar"]}
         onSuccess={vi.fn()}
@@ -245,8 +265,10 @@ describe("AccionesArticuloRow", () => {
       { catalogos: makeFakeCatalogosGarantias() },
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Desenlace" }));
-    fireEvent.click(screen.getByRole("combobox", { name: "Desenlace" }));
+    await user.click(screen.getByRole("button", { name: "Registrar destino" }));
+    fireEvent.click(
+      screen.getByRole("combobox", { name: "Destino del original" }),
+    );
 
     const opciones = screen
       .getAllByRole("option")
@@ -259,6 +281,7 @@ describe("AccionesArticuloRow", () => {
   });
 
   it("evita doble clic mientras una operación de artículo está en curso", async () => {
+    const user = userEvent.setup();
     let resolver: ((value: unknown) => void) | undefined;
     const port = new FakeGarantiasPort();
     port.ejecutarComandoArticuloResponse = () =>
@@ -278,12 +301,10 @@ describe("AccionesArticuloRow", () => {
       { port, catalogos: makeFakeCatalogosGarantias() },
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Cambio físico" }));
-    seleccionarOpcion("Rol decisor", "Técnica");
+    await abrirComandoArticulo(user, "Autorizar cambio físico", "Cambio físico");
+    seleccionarOpcion("Quién decide", "Técnica");
 
-    const botonEnviar = screen.getByRole("button", {
-      name: "Autorizar cambio físico",
-    });
+    const botonEnviar = ultimoBoton("Autorizar cambio físico");
     fireEvent.click(botonEnviar);
     fireEvent.click(botonEnviar);
 
@@ -303,12 +324,13 @@ describe("AccionesArticuloRow", () => {
     expect(port.ejecutarComandoArticuloCalls).toHaveLength(1);
   });
 
-  it("cierra el panel inline con el botón Cerrar sin enviar operación", () => {
+  it("cierra el panel inline con el botón Cerrar sin enviar operación", async () => {
+    const user = userEvent.setup();
     const { port } = renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
         origen="piso"
-        articulo={articuloBase}
+        articulo={{ ...articuloBase, etapa: "standby" }}
         transiciones={[]}
         permisos={["garantias:autorizar"]}
         onSuccess={vi.fn()}
@@ -316,17 +338,20 @@ describe("AccionesArticuloRow", () => {
       { catalogos: makeFakeCatalogosGarantias() },
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Desenlace" }));
+    await user.click(screen.getByRole("button", { name: "Registrar destino" }));
     expect(
-      screen.getByRole("combobox", { name: "Desenlace" }),
+      screen.getByRole("combobox", { name: "Destino del original" }),
     ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Cerrar" }));
-    expect(screen.queryByRole("combobox", { name: "Desenlace" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Cerrar" }));
+    expect(
+      screen.queryByRole("combobox", { name: "Destino del original" }),
+    ).toBeNull();
     expect(port.ejecutarComandoArticuloCalls).toHaveLength(0);
   });
 
-  it("muestra Cambio físico y Desenlace con permiso garantias:autorizar y los oculta sin él (F5)", () => {
+  it("muestra Cambio físico y Registrar destino con permiso garantias:autorizar y los oculta sin él (F5)", async () => {
+    const user = userEvent.setup();
     const catalogos = makeFakeCatalogosGarantias();
     const vistaConAutorizar = renderConGarantias(
       <AccionesArticuloRow
@@ -341,15 +366,18 @@ describe("AccionesArticuloRow", () => {
     );
 
     expect(
-      screen.getByRole("button", { name: "Cambio físico" }),
+      screen.getByRole("button", { name: "Autorizar cambio físico" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Más acciones" }));
+    expect(
+      screen.getByRole("menuitem", { name: "Registrar destino" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Desenlace" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Diagnóstico" }),
+      screen.queryByRole("menuitem", { name: "Registrar diagnóstico" }),
     ).toBeNull();
-    expect(screen.queryByRole("button", { name: "Dictamen" })).toBeNull();
+    expect(
+      screen.queryByRole("menuitem", { name: "Registrar dictamen" }),
+    ).toBeNull();
 
     vistaConAutorizar.unmount();
 
@@ -366,15 +394,43 @@ describe("AccionesArticuloRow", () => {
     );
 
     expect(
-      screen.getByRole("button", { name: "Diagnóstico" }),
+      screen.getByRole("button", { name: "Registrar diagnóstico" }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Más acciones" }));
+    expect(
+      screen.getByRole("menuitem", { name: "Registrar dictamen" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Dictamen" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Cambio físico" }),
+      screen.queryByRole("menuitem", { name: "Cambio físico" }),
     ).toBeNull();
-    expect(screen.queryByRole("button", { name: "Desenlace" })).toBeNull();
+    expect(
+      screen.queryByRole("menuitem", { name: "Registrar destino" }),
+    ).toBeNull();
+  });
+
+  it("incluye Agregar artículo en Más acciones cuando hay permiso garantias:crear", async () => {
+    const user = userEvent.setup();
+    const onAgregarArticulo = vi.fn();
+
+    renderConGarantias(
+      <AccionesArticuloRow
+        garantiaId="gar-1"
+        origen="piso"
+        articulo={{ ...articuloBase, etapa: "en_revision" }}
+        transiciones={[]}
+        permisos={["garantias:actualizar", "garantias:crear"]}
+        onSuccess={vi.fn()}
+        onAgregarArticulo={onAgregarArticulo}
+      />,
+      { catalogos: makeFakeCatalogosGarantias() },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Más acciones" }));
+    await user.click(
+      screen.getByRole("menuitem", { name: "Agregar artículo" }),
+    );
+
+    expect(onAgregarArticulo).toHaveBeenCalledTimes(1);
   });
 
   it("conserva Idempotency-Key y deviceCreatedAt al reintentar avance directo tras 422", async () => {
@@ -499,8 +555,9 @@ describe("AccionesArticuloRow", () => {
   it.each([
     {
       tipo: "diagnostico",
-      boton: "Diagnóstico",
-      campoLabel: "Ruta",
+      botonPrincipal: "Registrar diagnóstico",
+      itemMenu: "Registrar diagnóstico",
+      campoLabel: "A dónde va",
       valorEtiqueta: "Taller",
       requiereRol: true,
       botonEnviar: "Registrar diagnóstico",
@@ -508,7 +565,8 @@ describe("AccionesArticuloRow", () => {
     },
     {
       tipo: "dictamen",
-      boton: "Dictamen",
+      botonPrincipal: "Registrar dictamen",
+      itemMenu: "Registrar dictamen",
       campoLabel: "Dictamen",
       valorEtiqueta: "Aceptada",
       requiereRol: false,
@@ -517,7 +575,8 @@ describe("AccionesArticuloRow", () => {
     },
     {
       tipo: "cambio-fisico",
-      boton: "Cambio físico",
+      botonPrincipal: "Autorizar cambio físico",
+      itemMenu: "Cambio físico",
       campoLabel: null,
       valorEtiqueta: null,
       requiereRol: true,
@@ -526,24 +585,27 @@ describe("AccionesArticuloRow", () => {
     },
     {
       tipo: "desenlace",
-      boton: "Desenlace",
-      campoLabel: "Desenlace",
+      botonPrincipal: "Registrar destino",
+      itemMenu: "Registrar destino",
+      campoLabel: "Destino del original",
       valorEtiqueta: "Merma",
       requiereRol: true,
-      botonEnviar: "Registrar desenlace",
-      botonReintentar: "Reintentar desenlace",
+      botonEnviar: "Registrar destino",
+      botonReintentar: "Reintentar destino",
     },
   ] as const)(
     "conserva Idempotency-Key y deviceCreatedAt al reintentar comando $tipo tras 422",
     async ({
       tipo,
-      boton,
+      botonPrincipal,
+      itemMenu,
       campoLabel,
       valorEtiqueta,
       requiereRol,
       botonEnviar,
       botonReintentar,
     }) => {
+      const user = userEvent.setup();
       vi.useFakeTimers({ toFake: ["Date"] });
       try {
         vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
@@ -566,14 +628,14 @@ describe("AccionesArticuloRow", () => {
           { port, catalogos: makeFakeCatalogosGarantias() },
         );
 
-        fireEvent.click(screen.getByRole("button", { name: boton }));
+        await abrirComandoArticulo(user, botonPrincipal, itemMenu);
         if (campoLabel && valorEtiqueta) {
           seleccionarOpcion(campoLabel, valorEtiqueta);
         }
         if (requiereRol) {
-          seleccionarOpcion("Rol decisor", "Oficina");
+          seleccionarOpcion("Quién decide", "Oficina");
         }
-        fireEvent.click(screen.getByRole("button", { name: botonEnviar }));
+        fireEvent.click(ultimoBoton(botonEnviar));
 
         expect(await screen.findByRole("alert")).toHaveTextContent("Error 422.");
 

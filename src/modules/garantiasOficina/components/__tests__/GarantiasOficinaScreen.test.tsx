@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { makeFakeCatalogosGarantias } from "../../application/__tests__/fakeGarantiasPort";
 import { rangoFiltroGarantias } from "../../domain/fechas";
 import { renderConGarantias } from "../../test/renderConGarantias";
@@ -25,10 +26,6 @@ vi.mock("../../presentation/hooks/useCatalogosGarantias", () => ({
   useCatalogosGarantias: mocks.catalogos,
 }));
 
-vi.mock("../AccionesFolioHeader", () => ({
-  AccionesFolioHeader: () => <div>Acciones de folio</div>,
-}));
-
 vi.mock("../AccionesArticuloRow", () => ({
   AccionesArticuloRow: () => <div>Acciones de artículo</div>,
 }));
@@ -44,6 +41,8 @@ const garantia = {
   folio: "G-001",
   origen: "cliente",
   cliente_id: 15,
+  cliente_nombre: "Luis Torres",
+  ciudad: "Morelia",
   estado: "abierto",
   description: "Garantía de prueba",
   abierto_por: "usuario-1",
@@ -56,6 +55,8 @@ const garantia2 = {
   ...garantia,
   id: "garantia-2",
   folio: "G-002",
+  estado: "cerrado",
+  cerrado_en: "2026-11-15T18:00:00Z",
   description: "Segunda garantía",
 };
 
@@ -80,6 +81,7 @@ function seleccionarFiltro(label: string, opcionLabel: string) {
 describe("GarantiasOficinaScreen", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
 
     mocks.permisos.mockReturnValue({
       permisos: ["garantias:leer"],
@@ -88,24 +90,7 @@ describe("GarantiasOficinaScreen", () => {
     });
 
     mocks.catalogos.mockReturnValue({
-      catalogos: makeFakeCatalogosGarantias({
-        estados: ["abierto", "cerrado"],
-        etapas: ["registrado"],
-        ubicaciones: ["taller"],
-        tipos_evento: [],
-        transiciones: [
-          {
-            origen: "cliente",
-            etapa: "registrado",
-            siguientes: ["en_revision"],
-          },
-          {
-            origen: "piso",
-            etapa: "registrado",
-            siguientes: ["en_taller"],
-          },
-        ],
-      }),
+      catalogos: makeFakeCatalogosGarantias(),
       cargando: false,
       error: null,
     });
@@ -171,7 +156,8 @@ describe("GarantiasOficinaScreen", () => {
     expect(mocks.bandeja).not.toHaveBeenCalled();
   });
 
-  it("muestra la bandeja con un folio autorizado y responde al cambiar filtros", () => {
+  it("muestra la bandeja en tabla con un folio autorizado y responde al filtro Estado", async () => {
+    const user = userEvent.setup();
     const respAbierto = {
       pagina: {
         items: [garantia],
@@ -198,9 +184,10 @@ describe("GarantiasOficinaScreen", () => {
     montarPantalla();
 
     expect(screen.getByText("Garantías de oficina")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /G-001/ })).toBeInTheDocument();
+    expect(screen.getByText("G-001")).toBeInTheDocument();
     expect(mocks.bandeja).toHaveBeenCalledWith({}, undefined, 0);
 
+    await user.click(screen.getByRole("button", { name: /^Filtros/ }));
     seleccionarFiltro("Estado", "Cerrado");
 
     expect(mocks.bandeja).toHaveBeenLastCalledWith(
@@ -208,11 +195,12 @@ describe("GarantiasOficinaScreen", () => {
       undefined,
       0,
     );
-    expect(screen.getByRole("button", { name: /G-002/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /G-001/ })).toBeNull();
+    expect(screen.getByText("G-002")).toBeInTheDocument();
+    expect(screen.queryByText("G-001")).toBeNull();
   });
 
-  it("muestra el detalle al seleccionar un folio con artículos e historial", () => {
+  it("abre el detalle modal al hacer clic en un folio con artículos, ruta e historial", async () => {
+    const user = userEvent.setup();
     const respConContenido = {
       detalle: {
         garantia: {
@@ -235,7 +223,7 @@ describe("GarantiasOficinaScreen", () => {
           {
             id: "evt-1",
             garantia_id: "garantia-1",
-            tipo: "creacion",
+            tipo: "folio_abierto",
             description: "Folio registrado en oficina",
             usuario: "usuario-1",
             created_at: "2026-11-13T14:05:00Z",
@@ -260,27 +248,104 @@ describe("GarantiasOficinaScreen", () => {
 
     montarPantalla();
 
-    fireEvent.click(screen.getByRole("button", { name: /G-001/ }));
+    await user.click(screen.getByText("G-001"));
 
     expect(mocks.detalle).toHaveBeenLastCalledWith("garantia-1", 0);
-    expect(screen.getByText("Acciones de folio")).toBeInTheDocument();
-    expect(screen.getByText(/SAL-01/)).toBeInTheDocument();
-    expect(screen.getByText(/Sillón gris/)).toBeInTheDocument();
-    expect(screen.getByText("Acciones de artículo")).toBeInTheDocument();
-    expect(screen.getByText("Cierre y auditoría")).toBeInTheDocument();
-    expect(screen.getByText("Historial de eventos")).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("SAL-01")).toBeInTheDocument();
+    expect(within(dialog).getAllByText("Sillón gris").length).toBeGreaterThanOrEqual(
+      1,
+    );
+    expect(within(dialog).getByText("Ruta del artículo")).toBeInTheDocument();
+    expect(within(dialog).getByText("Acciones de artículo")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("tab", { name: /Historial/ }));
     expect(
-      screen.getByText("Folio registrado en oficina"),
+      within(dialog).getByText("Folio registrado en oficina"),
     ).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("tab", { name: "Auditoría" }));
+    expect(within(dialog).getByText("Cierre y auditoría")).toBeInTheDocument();
   });
 
-  it("aplica los filtros seleccionados a la bandeja", () => {
+  it("filtra por búsqueda q y menú Vistas de pendientes con contadores", async () => {
+    const user = userEvent.setup();
+    const folioTaller = {
+      ...garantia,
+      id: "gar-taller",
+      folio: "G-900",
+      estado: "en_proceso",
+      articulos: [
+        {
+          id: "art-taller",
+          garantia_id: "gar-taller",
+          rol: "original",
+          clave: "LAV-19",
+          description: "Lavadora 19 kg",
+          ruta: "taller",
+          etapa: "en_taller",
+          ubicacion: "taller",
+          created_at: "2026-11-13T14:00:00Z",
+          updated_at: "2026-11-13T14:00:00Z",
+        },
+      ],
+    };
+
+    const contadores = {
+      todas: 10,
+      por_recibir: 2,
+      en_revision: 1,
+      proveedor_y_taller: 4,
+      por_entregar: 2,
+      por_cerrar: 1,
+    };
+    const respTodas = {
+      pagina: {
+        items: [garantia, folioTaller],
+        next_cursor: "",
+        has_more: false,
+        contadores_vistas: contadores,
+      },
+      cargando: false,
+      error: null,
+    };
+    const respTaller = {
+      pagina: {
+        items: [folioTaller],
+        next_cursor: "",
+        has_more: false,
+        contadores_vistas: contadores,
+      },
+      cargando: false,
+      error: null,
+    };
+
+    mocks.bandeja.mockImplementation((filtros: Record<string, unknown>) =>
+      filtros.vista === "proveedor_y_taller" ? respTaller : respTodas,
+    );
+
     montarPantalla();
 
-    seleccionarFiltro("Estado", "Cerrado");
+    await user.click(
+      screen.getByRole("button", { name: "Vistas de pendientes" }),
+    );
+    await user.click(
+      screen.getByRole("menuitem", { name: /Proveedor y taller.*4/ }),
+    );
 
     expect(mocks.bandeja).toHaveBeenLastCalledWith(
-      expect.objectContaining({ estado: "cerrado" }),
+      expect.objectContaining({ vista: "proveedor_y_taller" }),
+      undefined,
+      0,
+    );
+    expect(screen.getByText("G-900")).toBeInTheDocument();
+    expect(screen.queryByText("G-001")).toBeNull();
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Buscar garantías" }), {
+      target: { value: "LAV-19" },
+    });
+    expect(mocks.bandeja).toHaveBeenLastCalledWith(
+      expect.objectContaining({ vista: "proveedor_y_taller", q: "LAV-19" }),
       undefined,
       0,
     );
@@ -298,7 +363,8 @@ describe("GarantiasOficinaScreen", () => {
     );
   });
 
-  it("muestra el mensaje de bandeja vacía", () => {
+  it("muestra estado vacío sin filtros y con filtros activos permite limpiarlos", async () => {
+    const user = userEvent.setup();
     mocks.bandeja.mockReturnValue({
       pagina: {
         items: [],
@@ -311,14 +377,17 @@ describe("GarantiasOficinaScreen", () => {
 
     montarPantalla();
 
-    expect(
-      screen.getByText("No se encontraron garantías con esos filtros."),
-    ).toBeInTheDocument();
+    expect(screen.getByText("No hay garantías")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Limpiar filtros" })).toBeNull();
 
-    expect(
-      (screen.getByRole("button", { name: "Cargar más" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
+    const grupoOrigen = screen.getByRole("group", {
+      name: "Filtrar por origen",
+    });
+    await user.click(within(grupoOrigen).getByRole("button", { name: "Piso" }));
+
+    expect(screen.getByText("Sin resultados")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Limpiar filtros" }));
+    expect(mocks.bandeja).toHaveBeenLastCalledWith({}, undefined, 0);
   });
 
   it("acumula folios sin duplicar al presionar Cargar más", () => {
@@ -351,8 +420,8 @@ describe("GarantiasOficinaScreen", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Cargar más" }));
 
-    expect(screen.getByRole("button", { name: /G-001/ })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /G-002/ })).toBeInTheDocument();
+    expect(screen.getByText("G-001")).toBeInTheDocument();
+    expect(screen.getByText("G-002")).toBeInTheDocument();
     expect(screen.getByText("Mostrando 2 folios")).toBeInTheDocument();
     expect(
       (screen.getByRole("button", { name: "Cargar más" }) as HTMLButtonElement)
@@ -360,7 +429,8 @@ describe("GarantiasOficinaScreen", () => {
     ).toBe(true);
   });
 
-  it("reinicia la paginación al cambiar el origen", () => {
+  it("reinicia la paginación al cambiar el origen desde el switch rápido", async () => {
+    const user = userEvent.setup();
     montarPantalla();
 
     fireEvent.click(screen.getByRole("button", { name: "Cargar más" }));
@@ -371,7 +441,10 @@ describe("GarantiasOficinaScreen", () => {
       0,
     );
 
-    seleccionarFiltro("Origen", "Piso");
+    const grupoOrigen = screen.getByRole("group", {
+      name: "Filtrar por origen",
+    });
+    await user.click(within(grupoOrigen).getByRole("button", { name: "Piso" }));
 
     expect(mocks.bandeja).toHaveBeenLastCalledWith(
       expect.objectContaining({ origen: "piso" }),
@@ -380,8 +453,11 @@ describe("GarantiasOficinaScreen", () => {
     );
   });
 
-  it("aplica filtros de etapa, ubicación y cliente", () => {
+  it("aplica filtros de etapa, ubicación, cliente y rango de fechas dentro del popover Filtros", async () => {
+    const user = userEvent.setup();
     montarPantalla();
+
+    await user.click(screen.getByRole("button", { name: /^Filtros/ }));
 
     seleccionarFiltro("Etapa", "Registrado");
     seleccionarFiltro("Ubicación", "Taller");
@@ -389,20 +465,6 @@ describe("GarantiasOficinaScreen", () => {
     fireEvent.change(screen.getByLabelText("ID cliente"), {
       target: { value: "15" },
     });
-
-    expect(mocks.bandeja).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        etapa: "registrado",
-        ubicacion: "taller",
-        cliente_id: 15,
-      }),
-      undefined,
-      0,
-    );
-  });
-
-  it("aplica filtros desde y hasta con rango de negocio y valida rangos invertidos", () => {
-    montarPantalla();
 
     fireEvent.change(screen.getByLabelText("Desde"), {
       target: { value: "2026-11-10" },
@@ -412,7 +474,12 @@ describe("GarantiasOficinaScreen", () => {
     });
 
     expect(mocks.bandeja).toHaveBeenLastCalledWith(
-      expect.objectContaining(rangoFiltroGarantias("2026-11-10", "2026-11-12")),
+      expect.objectContaining({
+        etapa: "registrado",
+        ubicacion: "taller",
+        cliente_id: 15,
+        ...rangoFiltroGarantias("2026-11-10", "2026-11-12"),
+      }),
       undefined,
       0,
     );
@@ -422,26 +489,27 @@ describe("GarantiasOficinaScreen", () => {
     });
 
     expect(screen.getByRole("alert").textContent).toContain(
-      "El rango de fechas no es válido",
+      "Verifica que «Desde» no sea posterior a «Hasta».",
     );
   });
 
-  it("muestra un error de catálogos sin ocultar la bandeja", () => {
+  it("no pinta filas ni 'Otro estado' mientras no hay catálogo en el contexto", () => {
     mocks.catalogos.mockReturnValue({
       catalogos: null,
-      cargando: false,
-      error: "No disponibles",
+      cargando: true,
+      error: null,
     });
 
     montarPantalla();
 
     expect(
-      screen.getByText(/No se pudieron cargar los filtros/),
+      screen.getByRole("status", { name: "Cargando garantías" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /G-001/ })).toBeInTheDocument();
+    expect(screen.queryByText("G-001")).toBeNull();
+    expect(screen.queryByText("Otro estado")).toBeNull();
   });
 
-  it("muestra un error de la bandeja", () => {
+  it("muestra estado de error de la bandeja con botón Reintentar", () => {
     mocks.bandeja.mockReturnValue({
       pagina: null,
       cargando: false,
@@ -450,10 +518,16 @@ describe("GarantiasOficinaScreen", () => {
 
     montarPantalla();
 
-    expect(screen.getByText("Error 500")).toBeInTheDocument();
+    const alerta = screen.getByRole("alert");
+    expect(alerta).toHaveTextContent("No se pudieron cargar las garantías");
+    expect(alerta).toHaveTextContent("Error 500");
+    expect(
+      screen.getByRole("button", { name: "Reintentar" }),
+    ).toBeInTheDocument();
   });
 
-  it("pinta únicamente las opciones del catálogo inventado recibido del servidor", () => {
+  it("pinta únicamente las opciones del catálogo inventado recibido del servidor", async () => {
+    const user = userEvent.setup();
     mocks.catalogos.mockReturnValue({
       catalogos: makeFakeCatalogosGarantias({
         estados: ["estado_inventado_x"],
@@ -486,6 +560,18 @@ describe("GarantiasOficinaScreen", () => {
 
     montarPantalla();
 
+    const grupoOrigen = screen.getByRole("group", {
+      name: "Filtrar por origen",
+    });
+    const botonesOrigen = within(grupoOrigen)
+      .getAllByRole("button")
+      .map((b) => b.textContent ?? "");
+    expect(botonesOrigen).toEqual(["Todos", "Origen inventado W"]);
+    expect(botonesOrigen).not.toContain("Cliente");
+    expect(botonesOrigen).not.toContain("Piso");
+
+    await user.click(screen.getByRole("button", { name: /^Filtros/ }));
+
     const leerOpcionesFiltro = (label: string) => {
       fireEvent.click(screen.getByRole("combobox", { name: label }));
       const opciones = screen
@@ -496,24 +582,18 @@ describe("GarantiasOficinaScreen", () => {
     };
 
     const opcionesEstado = leerOpcionesFiltro("Estado");
-    const opcionesOrigen = leerOpcionesFiltro("Origen");
     const opcionesEtapa = leerOpcionesFiltro("Etapa");
     const opcionesUbicacion = leerOpcionesFiltro("Ubicación");
 
     expect(opcionesEstado).toEqual(["Todos", "Estado inventado X"]);
-    expect(opcionesOrigen).toEqual(["Todos", "Origen inventado W"]);
     expect(opcionesEtapa).toEqual(["Todos", "Etapa inventada Y"]);
     expect(opcionesUbicacion).toEqual(["Todos", "Ubicación inventada Z"]);
-
     expect(opcionesEstado).not.toContain("Abierto");
     expect(opcionesEstado).not.toContain("estado_inventado_x");
-    expect(opcionesOrigen).not.toContain("Cliente");
-    expect(opcionesOrigen).not.toContain("Piso");
-    expect(opcionesEtapa).not.toContain("Registrado");
-    expect(opcionesUbicacion).not.toContain("Taller");
   });
 
-  it("muestra el detalle completo con firma, distancia de entrega, auditoría GPS y ruta del artículo", () => {
+  it("muestra el detalle completo con firma, distancia de entrega, auditoría GPS y ruta del artículo", async () => {
+    const user = userEvent.setup();
     const detalleCompleto = {
       garantia: {
         ...garantia,
@@ -549,7 +629,7 @@ describe("GarantiasOficinaScreen", () => {
           id: "evt-1",
           garantia_id: "garantia-1",
           articulo_ref: "art-1",
-          tipo: "entrega",
+          tipo: "folio_entregado",
           description: "Entrega en domicilio",
           usuario: "chofer-1",
           created_at: "2026-11-15T17:30:00Z",
@@ -588,55 +668,51 @@ describe("GarantiasOficinaScreen", () => {
     }));
 
     montarPantalla();
+    await user.click(screen.getByText("G-001"));
 
-    fireEvent.click(screen.getByRole("button", { name: /G-001/ }));
-
+    const dialog = screen.getByRole("dialog");
     expect(
-      screen.getByText("Av. Reforma 123, Centro, León, CP 37000"),
+      within(dialog).getByText("Av. Reforma 123, Centro, León, CP 37000"),
     ).toBeInTheDocument();
-    expect(screen.getByText("Ruta").parentElement?.textContent).toContain(
+    expect(within(dialog).getByText("Ruta").parentElement?.textContent).toContain(
       "Taller",
     );
-    expect(screen.getByText("Acciones de artículo")).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("tab", { name: /Historial/ }));
     expect(
-      screen.getAllByText(/Distancia de entrega: 42 m/).length,
-    ).toBeGreaterThan(0);
-    const historial = screen.getByRole("region", {
-      name: "Historial de eventos",
-    });
-    expect(
-      within(historial).getByText(/Auditoría GPS:.*ubicación aproximada/i),
+      within(dialog).getByText(/Distancia de entrega: 42 m/),
     ).toBeInTheDocument();
     expect(
-      within(historial).getByText(
+      within(dialog).getByText(/Auditoría GPS:.*ubicación aproximada/i),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(
         /GPS \(ubicación aproximada\): 21\.1235, -101\.6788/i,
       ),
     ).toBeInTheDocument();
+    expect(within(dialog).getByText("Imágenes del evento (2)")).toBeInTheDocument();
+    expect(within(dialog).getByText("Visor de evidencia")).toBeInTheDocument();
+    expect(within(dialog).getByText("Visor de firma")).toBeInTheDocument();
 
-    const cierreAuditoria = screen.getByRole("region", {
-      name: "Información de cierre y auditoría",
-    });
+    await user.click(within(dialog).getByRole("tab", { name: "Auditoría" }));
     expect(
-      within(cierreAuditoria).getByText("Auditoría GPS de entregas"),
+      within(dialog).getByText("Auditoría GPS de entregas"),
     ).toBeInTheDocument();
     expect(
-      within(cierreAuditoria).getByText(/Auditoría GPS:.*ubicación aproximada/i),
+      within(dialog).getByText(/Auditoría GPS:.*ubicación aproximada/i),
     ).toBeInTheDocument();
     expect(
-      within(cierreAuditoria).getByText(
+      within(dialog).getByText(
         /Coordenadas GPS \(ubicación aproximada\): 21\.1235, -101\.6788/i,
       ),
     ).toBeInTheDocument();
-
-    expect(screen.getByText("Imágenes del evento (2)")).toBeInTheDocument();
-    expect(screen.getByText("Visor de evidencia")).toBeInTheDocument();
-    expect(screen.getByText("Visor de firma")).toBeInTheDocument();
     expect(
       screen.queryByText("Consulta de folios, artículos y seguimiento de eventos."),
     ).toBeNull();
   });
 
-  it("muestra Registro de Folio cerrado, Cambio físico autorizado y Estado de cuenta etiquetado", () => {
+  it("muestra Registro de folio cerrado, Cambio físico y Estado de cuenta etiquetado", async () => {
+    const user = userEvent.setup();
     const detalleCerrado = {
       garantia: {
         ...garantia,
@@ -692,18 +768,26 @@ describe("GarantiasOficinaScreen", () => {
     }));
 
     montarPantalla();
-    fireEvent.click(screen.getByRole("button", { name: /G-001/ }));
+    await user.click(screen.getByText("G-001"));
 
-    expect(screen.getByText("Saldo pendiente")).toBeInTheDocument();
-    expect(screen.queryByText("saldo_pendiente")).toBeNull();
-    expect(screen.getByText("Registro de folio cerrado")).toBeInTheDocument();
-    expect(screen.getByText("Sustitución de artículo")).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Saldo pendiente")).toBeInTheDocument();
+    expect(within(dialog).queryByText("saldo_pendiente")).toBeNull();
     expect(
-      screen.getByText("Cambio autorizado por oficina"),
+      within(dialog).getByText("Sustitución de artículo"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/Cambio autorizado por oficina/),
+    ).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("tab", { name: "Auditoría" }));
+    expect(
+      within(dialog).getByText("Registro de folio cerrado"),
     ).toBeInTheDocument();
   });
 
-  it("conserva el orden exacto de eventos recibido en detalle.eventos", () => {
+  it("conserva el orden exacto de eventos recibido en detalle.eventos", async () => {
+    const user = userEvent.setup();
     mocks.detalle.mockImplementation((id: string | null) => ({
       detalle:
         id === "garantia-1"
@@ -713,7 +797,7 @@ describe("GarantiasOficinaScreen", () => {
                 {
                   id: "evt-1",
                   garantia_id: "garantia-1",
-                  tipo: "creacion",
+                  tipo: "folio_abierto",
                   description: "Primer evento recibido",
                   usuario: "usuario-1",
                   created_at: "2026-11-13T14:00:00Z",
@@ -724,7 +808,7 @@ describe("GarantiasOficinaScreen", () => {
                 {
                   id: "evt-2",
                   garantia_id: "garantia-1",
-                  tipo: "seguimiento",
+                  tipo: "nota",
                   description: "Segundo evento recibido",
                   usuario: "usuario-2",
                   created_at: "2026-11-13T15:00:00Z",
@@ -740,13 +824,13 @@ describe("GarantiasOficinaScreen", () => {
     }));
 
     montarPantalla();
-    fireEvent.click(screen.getByRole("button", { name: /G-001/ }));
+    await user.click(screen.getByText("G-001"));
 
-    const historial = screen.getByRole("region", {
-      name: "Historial de eventos",
-    });
-    const primero = within(historial).getByText("Primer evento recibido");
-    const segundo = within(historial).getByText("Segundo evento recibido");
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("tab", { name: /Historial/ }));
+
+    const primero = within(dialog).getByText("Primer evento recibido");
+    const segundo = within(dialog).getByText("Segundo evento recibido");
 
     expect(
       Boolean(
@@ -756,7 +840,8 @@ describe("GarantiasOficinaScreen", () => {
     ).toBe(true);
   });
 
-  it("muestra ubicación aproximada en auditoría GPS aunque el evento no incluya gps_lat ni gps_lon", () => {
+  it("muestra ubicación aproximada en auditoría GPS aunque el evento no incluya gps_lat ni gps_lon", async () => {
+    const user = userEvent.setup();
     mocks.detalle.mockImplementation((id: string | null) => ({
       detalle:
         id === "garantia-1"
@@ -766,7 +851,7 @@ describe("GarantiasOficinaScreen", () => {
                 {
                   id: "evt-aud",
                   garantia_id: "garantia-1",
-                  tipo: "entrega",
+                  tipo: "folio_entregado",
                   description: "Entrega auditada sin coordenadas",
                   usuario: "chofer-1",
                   created_at: "2026-11-15T17:30:00Z",
@@ -783,13 +868,17 @@ describe("GarantiasOficinaScreen", () => {
     }));
 
     montarPantalla();
-    fireEvent.click(screen.getByRole("button", { name: /G-001/ }));
+    await user.click(screen.getByText("G-001"));
 
-    const historial = screen.getByRole("region", {
-      name: "Historial de eventos",
-    });
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("tab", { name: /Historial/ }));
     expect(
-      within(historial).getByText(/Auditoría GPS:.*ubicación aproximada/i),
+      within(dialog).getByText(/Auditoría GPS:.*ubicación aproximada/i),
+    ).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole("tab", { name: "Auditoría" }));
+    expect(
+      within(dialog).getByText(/Auditoría GPS:.*ubicación aproximada/i),
     ).toBeInTheDocument();
   });
 });

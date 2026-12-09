@@ -1,0 +1,477 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import {
+  FakeGarantiasPort,
+  makeFakeArticulo,
+  makeFakeCatalogosGarantias,
+  makeFakeDetalleGarantia,
+  makeFakeEvento,
+  makeFakeGarantia,
+  makeFakeImagen,
+} from "../../application/__tests__/fakeGarantiasPort";
+import { DomainError } from "../../domain/errors";
+import { GarantiasProvider } from "../../presentation/context/GarantiasProvider";
+import { renderConGarantias } from "../../test/renderConGarantias";
+import { CancelarGarantiaDialog } from "../CancelarGarantiaDialog";
+import { GarantiaAuditoriaTab } from "../GarantiaAuditoriaTab";
+import { GarantiaDetalleModal } from "../GarantiaDetalleModal";
+import { GarantiaWorkflowTimeline } from "../GarantiaWorkflowTimeline";
+import { RutaArticuloTimeline } from "../RutaArticuloTimeline";
+
+const mocks = vi.hoisted(() => ({
+  toastSuccess: vi.fn(),
+  toastError: vi.fn(),
+}));
+
+vi.mock("sonner", () => ({
+  toast: {
+    success: mocks.toastSuccess,
+    error: mocks.toastError,
+  },
+}));
+
+describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", () => {
+  const catalogos = makeFakeCatalogosGarantias();
+
+  beforeEach(() => {
+    mocks.toastSuccess.mockReset();
+    mocks.toastError.mockReset();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+  });
+
+  it("GarantiaWorkflowTimeline pinta los 5 pasos del folio y el estado actual/cerrado/cancelado", () => {
+    const enProceso = makeFakeGarantia({ estado: "en_proceso" });
+    const { rerender } = renderConGarantias(
+      <GarantiaWorkflowTimeline
+        garantia={enProceso}
+        eventos={[
+          makeFakeEvento({ tipo: "folio_abierto" }),
+          makeFakeEvento({ id: "e-2", tipo: "folio_en_proceso" }),
+        ]}
+        catalogos={catalogos}
+      />,
+      { catalogos },
+    );
+
+    const flujo = screen.getByRole("region", { name: "Flujo de la garantía" });
+    expect(flujo).toHaveTextContent("Paso actual");
+    for (const nombre of [
+      "Abierto",
+      "En proceso",
+      "Listo para entrega",
+      "Entregado",
+      "Cerrado",
+    ]) {
+      expect(within(flujo).getAllByText(nombre).length).toBeGreaterThanOrEqual(
+        1,
+      );
+    }
+
+    rerender(
+      <GarantiaWorkflowTimeline
+        garantia={makeFakeGarantia({
+          estado: "cerrado",
+          cerrado_en: "2026-12-03T18:00:00Z",
+        })}
+        eventos={[]}
+        catalogos={catalogos}
+      />,
+    );
+    expect(screen.getByText("Completada")).toBeInTheDocument();
+
+    rerender(
+      <GarantiaWorkflowTimeline
+        garantia={makeFakeGarantia({ estado: "cancelado", fase_alcanzada: 2 })}
+        eventos={[]}
+        catalogos={catalogos}
+      />,
+    );
+    expect(screen.getByText("Cancelada")).toBeInTheDocument();
+  });
+
+  it("RutaArticuloTimeline muestra 'Según el diagnóstico' antes de diagnosticar y la ruta elegida después", () => {
+    const garantia = makeFakeGarantia({ origen: "piso" });
+    const sinDiag = makeFakeArticulo({ clave: "REF-11", etapa: "en_revision" });
+
+    const { rerender } = renderConGarantias(
+      <RutaArticuloTimeline
+        garantia={garantia}
+        articulo={sinDiag}
+        eventos={[]}
+        catalogos={catalogos}
+      />,
+      { catalogos },
+    );
+
+    const lista = screen.getByRole("list", { name: "Ruta del artículo REF-11" });
+    expect(lista).toHaveTextContent("Según el diagnóstico");
+    expect(
+      screen.getByText("Se completa al registrar el diagnóstico"),
+    ).toBeInTheDocument();
+
+    const enProveedor = makeFakeArticulo({
+      id: "art-prov",
+      clave: "LAV-19",
+      ruta: "proveedor",
+      etapa: "enviado_proveedor",
+    });
+    rerender(
+      <RutaArticuloTimeline
+        garantia={garantia}
+        articulo={enProveedor}
+        eventos={[
+          makeFakeEvento({
+            articulo_ref: "art-prov",
+            tipo: "diagnostico_registrado",
+            etapa_hasta: "orden_generada",
+            rol_decisor: "oficina",
+            created_at: "2026-12-08T16:00:00Z",
+          }),
+        ]}
+        catalogos={catalogos}
+      />,
+    );
+
+    expect(screen.getByText("Proveedor · Oficina decidió")).toBeInTheDocument();
+    expect(
+      screen.getByRole("list", { name: "Ruta del artículo LAV-19" }),
+    ).toHaveTextContent("Enviado a proveedor");
+  });
+
+  it("GarantiaDetalleModal controla permisos, Listo para entrega, pestaña Imágenes y reintentos con misma clave", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-09T12:00:00.000Z"));
+
+    const user = userEvent.setup();
+    const port = new FakeGarantiasPort();
+    const gEnProcesoNoListo = makeFakeGarantia({
+      id: "gar-modal",
+      folio: "GA-1001",
+      estado: "en_proceso",
+      articulos: [makeFakeArticulo({ etapa: "en_taller", ruta: "taller" })],
+    });
+    port.obtenerResponse = makeFakeDetalleGarantia({
+      garantia: gEnProcesoNoListo,
+      eventos: [
+        makeFakeEvento({
+          id: "evt-img",
+          tipo: "evidencia_adjuntada",
+          imagenes: [
+            makeFakeImagen({ id: "img-1", descripcion: "Foto frontal" }),
+          ],
+        }),
+      ],
+    });
+
+    const { rerender } = render(
+      <GarantiasProvider port={port} catalogosIniciales={catalogos}>
+        <GarantiaDetalleModal
+          garantiaId="gar-modal"
+          revision={0}
+          permisos={["garantias:leer", "garantias:actualizar", "garantias:crear"]}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+        />
+      </GarantiasProvider>,
+    );
+
+    const botonListoDeshabilitado = await screen.findByRole("button", {
+      name: "Listo para entrega",
+    });
+    expect((botonListoDeshabilitado as HTMLButtonElement).disabled).toBe(true);
+
+    // Pestaña Imágenes muestra todas las imágenes del folio.
+    await user.click(screen.getByRole("tab", { name: /Imágenes/ }));
+    expect(screen.getByText(/Foto frontal/)).toBeInTheDocument();
+
+    // Volver a Artículos y probar Agregar artículo con 422 -> reintento conserva Idempotency-Key.
+    await user.click(screen.getByRole("tab", { name: /Artículos/ }));
+    await user.click(screen.getByRole("button", { name: "Agregar artículo" }));
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Clave del artículo" }),
+      { target: { value: "COL-01" } },
+    );
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Descripción del artículo" }),
+      { target: { value: "Colchón extra" } },
+    );
+
+    port.queueError(
+      "agregarArticulo",
+      new DomainError("http_422", "Error de validación."),
+    );
+    await user.click(screen.getByRole("button", { name: "Guardar artículo" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Error de validación.",
+    );
+
+    vi.setSystemTime(new Date("2026-12-09T12:05:00.000Z"));
+    await user.click(
+      screen.getByRole("button", { name: "Reintentar agregar artículo" }),
+    );
+    await waitFor(() => expect(port.agregarArticuloCalls).toHaveLength(2));
+    expect(port.agregarArticuloCalls[1].identidad).toEqual(
+      port.agregarArticuloCalls[0].identidad,
+    );
+
+    // Cuando todos los artículos están listos, Listo para entrega se habilita y conserva clave en 422.
+    port.obtenerResponse = makeFakeDetalleGarantia({
+      garantia: {
+        ...gEnProcesoNoListo,
+        articulos: [makeFakeArticulo({ etapa: "listo_entrega" })],
+      },
+      eventos: [],
+    });
+    port.queueError(
+      "ejecutarComandoFolio",
+      new DomainError("http_422", "Aún no puede avanzar."),
+    );
+
+    rerender(
+      <GarantiasProvider port={port} catalogosIniciales={catalogos}>
+        <GarantiaDetalleModal
+          garantiaId="gar-modal"
+          revision={1}
+          permisos={["garantias:leer", "garantias:actualizar"]}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+        />
+      </GarantiasProvider>,
+    );
+
+    const botonListo = await screen.findByRole("button", {
+      name: "Listo para entrega",
+    });
+    await waitFor(() =>
+      expect((botonListo as HTMLButtonElement).disabled).toBe(false),
+    );
+
+    await user.click(botonListo);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Aún no puede avanzar.",
+    );
+
+    vi.setSystemTime(new Date("2026-12-09T12:10:00.000Z"));
+    await user.click(
+      screen.getByRole("button", { name: "Reintentar listo para entrega" }),
+    );
+    await waitFor(() =>
+      expect(port.ejecutarComandoFolioCalls).toHaveLength(2),
+    );
+    expect(port.ejecutarComandoFolioCalls[1].identidad).toEqual(
+      port.ejecutarComandoFolioCalls[0].identidad,
+    );
+  });
+
+  it("GarantiaAuditoriaTab muestra 'Sin ubicación', auditoría sin firma y reintenta 422 con misma clave", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-09T15:00:00.000Z"));
+
+    const user = userEvent.setup();
+    const port = new FakeGarantiasPort();
+    const onSuccess = vi.fn();
+
+    // 1) Sin ubicación cuando folio_entregado no trae auditoría GPS ni coordenadas.
+    const garantiaSinUbic = makeFakeGarantia({
+      id: "gar-sin-ubic",
+      estado: "entregado",
+    });
+    const { rerender } = render(
+      <GarantiasProvider port={port} catalogosIniciales={catalogos}>
+        <GarantiaAuditoriaTab
+          garantia={garantiaSinUbic}
+          eventos={[makeFakeEvento({ tipo: "folio_entregado" })]}
+          permisos={["garantias:leer"]}
+          etiqueta={(cat) =>
+            cat === "tipo_evento" ? "Folio entregado" : "Entregado"
+          }
+          domicilio={null}
+          onSuccess={onSuccess}
+        />
+      </GarantiasProvider>,
+    );
+
+    expect(
+      screen.getByText("Auditoría por hora y ubicación (sin firma)"),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Sin ubicación")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cerrar garantía" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Confirmar cierre" }),
+    ).toBeNull();
+
+    // 2) Folio entregado con permiso de cierre + 422 warranty_deviation_justification_required -> misma clave al reenviar.
+    port.queueError(
+      "ejecutarComandoFolio",
+      new DomainError(
+        "warranty_deviation_justification_required",
+        "La entrega requiere justificación de desvío.",
+      ),
+    );
+
+    rerender(
+      <GarantiasProvider port={port} catalogosIniciales={catalogos}>
+        <GarantiaAuditoriaTab
+          garantia={makeFakeGarantia({ id: "gar-cerrar", estado: "entregado" })}
+          eventos={[
+            makeFakeEvento({
+              tipo: "folio_entregado",
+              distancia_entrega_m: 420,
+              auditoria_gps: "sin_desvio",
+              gps_lat: 19.4,
+              gps_lon: -102.05,
+            }),
+          ]}
+          permisos={["garantias:cerrar"]}
+          etiqueta={(cat, cod) =>
+            cat === "auditoria_gps" ? "Sin desvío" : cod
+          }
+          domicilio="Av. Madero 420"
+          onSuccess={onSuccess}
+        />
+      </GarantiasProvider>,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Cerrar garantía" }));
+
+    const textarea = screen.getByRole("textbox", {
+      name: "Justificación de desvío",
+    });
+    expect(textarea.getAttribute("maxlength")).toBe("500");
+
+    await user.click(screen.getByRole("button", { name: "Confirmar cierre" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "La entrega requiere justificación de desvío.",
+    );
+
+    // Tras 422 se vuelve obligatoria la justificación y al completarla mantiene clave y deviceCreatedAt.
+    expect(
+      screen.getByText("Justificación de desvío (requerida)"),
+    ).toBeInTheDocument();
+
+    fireEvent.change(textarea, {
+      target: { value: "Cliente pidió entrega en domicilio alterno." },
+    });
+    vi.setSystemTime(new Date("2026-12-09T15:05:00.000Z"));
+    await user.click(screen.getByRole("button", { name: "Reintentar cierre" }));
+
+    await waitFor(() => {
+      expect(port.ejecutarComandoFolioCalls).toHaveLength(2);
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+    });
+    expect(port.ejecutarComandoFolioCalls[1].identidad).toEqual(
+      port.ejecutarComandoFolioCalls[0].identidad,
+    );
+    expect(port.ejecutarComandoFolioCalls[1].comando).toEqual({
+      tipo: "cerrar",
+      justificacion_desvio: "Cliente pidió entrega en domicilio alterno.",
+    });
+  });
+
+  it("CancelarGarantiaDialog exige motivo (maxLength 500), conserva clave en reintento y la cambia al cerrar/reabrir", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-09T16:00:00.000Z"));
+
+    const user = userEvent.setup();
+    const port = new FakeGarantiasPort();
+    port.queueError(
+      "ejecutarComandoFolio",
+      new DomainError("http_422", "No se pudo cancelar."),
+    );
+    const onOpenChange = vi.fn();
+    const onSuccess = vi.fn();
+
+    const { rerender } = render(
+      <GarantiasProvider port={port} catalogosIniciales={catalogos}>
+        <CancelarGarantiaDialog
+          garantiaId="gar-cancel"
+          folio="GA-002799"
+          open
+          onOpenChange={onOpenChange}
+          onSuccess={onSuccess}
+        />
+      </GarantiasProvider>,
+    );
+
+    const textarea = screen.getByRole("textbox", {
+      name: "Motivo de cancelación",
+    });
+    expect(textarea.getAttribute("maxlength")).toBe("500");
+
+    // Motivo vacío bloquea envío.
+    await user.click(screen.getByRole("button", { name: "Cancelar garantía" }));
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "La cancelación requiere un motivo.",
+    );
+    expect(port.ejecutarComandoFolioCalls).toHaveLength(0);
+
+    // Envía con motivo, recibe 422 y reintenta conservando Idempotency-Key y deviceCreatedAt.
+    port.queueError(
+      "ejecutarComandoFolio",
+      new DomainError("http_500", "Error temporal."),
+    );
+    fireEvent.change(textarea, {
+      target: { value: "Cliente desistió de la garantía." },
+    });
+    await user.click(screen.getByRole("button", { name: "Cancelar garantía" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No se pudo cancelar.",
+    );
+
+    vi.setSystemTime(new Date("2026-12-09T16:05:00.000Z"));
+    await user.click(
+      screen.getByRole("button", { name: "Reintentar cancelación" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Error temporal.",
+    );
+    expect(port.ejecutarComandoFolioCalls).toHaveLength(2);
+    expect(port.ejecutarComandoFolioCalls[1].identidad).toEqual(
+      port.ejecutarComandoFolioCalls[0].identidad,
+    );
+
+    // Cerrar con "Volver" y reabrir genera una clave nueva.
+    await user.click(screen.getByRole("button", { name: "Volver" }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+
+    rerender(
+      <GarantiasProvider port={port} catalogosIniciales={catalogos}>
+        <CancelarGarantiaDialog
+          garantiaId="gar-cancel"
+          folio="GA-002799"
+          open={false}
+          onOpenChange={onOpenChange}
+          onSuccess={onSuccess}
+        />
+      </GarantiasProvider>,
+    );
+    rerender(
+      <GarantiasProvider port={port} catalogosIniciales={catalogos}>
+        <CancelarGarantiaDialog
+          garantiaId="gar-cancel"
+          folio="GA-002799"
+          open
+          onOpenChange={onOpenChange}
+          onSuccess={onSuccess}
+        />
+      </GarantiasProvider>,
+    );
+
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Motivo de cancelación" }),
+      { target: { value: "Cliente desistió de la garantía." } },
+    );
+    vi.setSystemTime(new Date("2026-12-09T16:10:00.000Z"));
+    await user.click(screen.getByRole("button", { name: "Cancelar garantía" }));
+
+    await waitFor(() => expect(port.ejecutarComandoFolioCalls).toHaveLength(3));
+    expect(
+      port.ejecutarComandoFolioCalls[2].identidad.claveIdempotencia,
+    ).not.toBe(port.ejecutarComandoFolioCalls[1].identidad.claveIdempotencia);
+  });
+});

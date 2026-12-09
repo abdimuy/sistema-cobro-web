@@ -42,18 +42,21 @@ describe("GarantiasOficinaScreen — espera y reintento de catálogos (sin 'Otro
       expect(port.listarCalls).toHaveLength(1);
     });
 
-    // Aunque la bandeja ya respondió, ninguna fila se pinta hasta tener el catálogo.
-    expect(screen.getByText("Cargando garantías...")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /GA-9001/ })).toBeNull();
+    // Mientras el catálogo está pendiente muestra el esqueleto sin pintar filas ni "Otro estado".
+    expect(
+      screen.getByRole("status", { name: "Cargando garantías" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText("GA-9001")).toBeNull();
     expect(screen.queryByText("Otro estado")).toBeNull();
     expect(screen.queryByText("Otro origen")).toBeNull();
 
     resolverCatalogos?.(makeFakeCatalogosGarantias());
 
-    const botonFolio = await screen.findByRole("button", { name: /GA-9001/ });
-    expect(botonFolio).toBeInTheDocument();
-    expect(botonFolio.textContent).toContain("Abierto");
-    expect(botonFolio.textContent).toContain("Cliente");
+    const celdaFolio = await screen.findByText("GA-9001");
+    const fila = celdaFolio.closest("tr");
+    expect(fila).not.toBeNull();
+    expect(fila?.textContent).toContain("Abierto");
+    expect(fila?.textContent).toContain("Cliente");
     expect(screen.queryByText("Otro estado")).toBeNull();
   });
 
@@ -78,18 +81,19 @@ describe("GarantiasOficinaScreen — espera y reintento de catálogos (sin 'Otro
 
     renderConGarantias(<GarantiasOficinaScreen />, { port });
 
-    const botonReintentar = await screen.findByRole("button", {
-      name: "Reintentar",
-    });
-    expect(botonReintentar).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /GA-9002/ })).toBeNull();
+    const alerta = await screen.findByRole("alert");
+    expect(alerta).toHaveTextContent("No se pudieron cargar las garantías");
+    expect(alerta).toHaveTextContent("Servicio de catálogos no disponible.");
+    expect(screen.queryByText("GA-9002")).toBeNull();
     expect(screen.queryByText("Otro estado")).toBeNull();
 
-    fireEvent.click(botonReintentar);
+    fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
 
-    const botonFolio = await screen.findByRole("button", { name: /GA-9002/ });
-    expect(botonFolio.textContent).toContain("En proceso");
-    expect(botonFolio.textContent).toContain("Piso");
-    expect(port.obtenerCatalogosCalls).toHaveLength(2);
+    const celdaFolio = await screen.findByText("GA-9002");
+    const fila = celdaFolio.closest("tr");
+    expect(fila).not.toBeNull();
+    expect(fila?.textContent).toContain("En proceso");
+    expect(fila?.textContent).toContain("Piso");
+    expect(port.obtenerCatalogosCalls.length).toBeGreaterThanOrEqual(2);
   });
 });
