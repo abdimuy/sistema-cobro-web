@@ -1,4 +1,14 @@
+import { ChevronDown, Plus } from "lucide-react";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -7,8 +17,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useMemo, useState } from "react";
-import { toast } from "sonner";
 import {
   avanzarArticuloGarantia,
   ejecutarComandoArticuloGarantia,
@@ -37,6 +45,7 @@ interface Props {
   transiciones: readonly TransicionGarantia[];
   permisos: readonly string[];
   onSuccess: () => void;
+  onAgregarArticulo?: () => void;
 }
 
 const TIPOS_COMANDO: readonly TipoComandoArticulo[] = [
@@ -78,31 +87,41 @@ type RolDecisorComando = NonNullable<
 
 const TEXTOS_ACCION_COMANDO: Record<
   TipoComandoArticulo,
-  { boton: string; enviar: string; enviando: string; reintentar: string }
+  {
+    boton: string;
+    menu: string;
+    enviar: string;
+    enviando: string;
+    reintentar: string;
+  }
 > = {
   diagnostico: {
-    boton: "Diagnóstico",
+    boton: "Registrar diagnóstico",
+    menu: "Registrar diagnóstico",
     enviar: "Registrar diagnóstico",
     enviando: "Registrando...",
     reintentar: "Reintentar diagnóstico",
   },
   dictamen: {
-    boton: "Dictamen",
+    boton: "Registrar dictamen",
+    menu: "Registrar dictamen",
     enviar: "Registrar dictamen",
     enviando: "Registrando...",
     reintentar: "Reintentar dictamen",
   },
   "cambio-fisico": {
-    boton: "Cambio físico",
+    boton: "Autorizar cambio físico",
+    menu: "Cambio físico",
     enviar: "Autorizar cambio físico",
     enviando: "Autorizando...",
     reintentar: "Reintentar cambio físico",
   },
   desenlace: {
-    boton: "Desenlace",
-    enviar: "Registrar desenlace",
+    boton: "Registrar destino",
+    menu: "Registrar destino",
+    enviar: "Registrar destino",
     enviando: "Registrando...",
-    reintentar: "Reintentar desenlace",
+    reintentar: "Reintentar destino",
   },
 };
 
@@ -138,6 +157,41 @@ function mismoComandoArticulo(
   }
 }
 
+type AccionPrincipal =
+  | { readonly kind: "avanzar-unico"; readonly etapaDestino: string }
+  | { readonly kind: "avanzar-multiple" }
+  | { readonly kind: "comando"; readonly tipo: TipoComandoArticulo };
+
+function elegirAccionPrincipal(
+  etapa: string,
+  puedeAvanzar: boolean,
+  siguientes: readonly string[],
+  comandosDisponibles: readonly TipoComandoArticulo[],
+): AccionPrincipal | null {
+  if (etapa === "en_revision" && comandosDisponibles.includes("diagnostico")) {
+    return { kind: "comando", tipo: "diagnostico" };
+  }
+  if (
+    etapa === "dictamen_recibido" &&
+    comandosDisponibles.includes("dictamen")
+  ) {
+    return { kind: "comando", tipo: "dictamen" };
+  }
+  if (etapa === "standby" && comandosDisponibles.includes("desenlace")) {
+    return { kind: "comando", tipo: "desenlace" };
+  }
+  if (puedeAvanzar && siguientes.length === 1) {
+    return { kind: "avanzar-unico", etapaDestino: siguientes[0] };
+  }
+  if (puedeAvanzar && siguientes.length > 1) {
+    return { kind: "avanzar-multiple" };
+  }
+  if (comandosDisponibles.length > 0) {
+    return { kind: "comando", tipo: comandosDisponibles[0] };
+  }
+  return null;
+}
+
 export function AccionesArticuloRow({
   garantiaId,
   origen,
@@ -145,6 +199,7 @@ export function AccionesArticuloRow({
   transiciones,
   permisos,
   onSuccess,
+  onAgregarArticulo,
 }: Props) {
   const port = useGarantiasPort();
   const {
@@ -166,12 +221,20 @@ export function AccionesArticuloRow({
   );
 
   const puedeAvanzar = permisos.includes("garantias:actualizar");
+  const puedeCrear = permisos.includes("garantias:crear");
   const siguientes =
-    transiciones.find(
-      (t) => t.origen === origen && t.etapa === articulo.etapa,
-    )?.siguientes.filter((etapa) => etapa.trim().length > 0) ?? [];
+    transiciones
+      .find((t) => t.origen === origen && t.etapa === articulo.etapa)
+      ?.siguientes.filter((etapa) => etapa.trim().length > 0) ?? [];
   const comandosDisponibles = TIPOS_COMANDO.filter((tipo) =>
     puedeEjecutarComando(permisos, tipo),
+  );
+
+  const accionPrincipal = elegirAccionPrincipal(
+    articulo.etapa,
+    puedeAvanzar,
+    siguientes,
+    comandosDisponibles,
   );
 
   const [panel, setPanel] = useState<PanelArticulo>(null);
@@ -183,10 +246,23 @@ export function AccionesArticuloRow({
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const hayAcciones =
-    (puedeAvanzar && siguientes.length > 0) || comandosDisponibles.length > 0;
+  const puedeMostrarAvanzarEnMenu =
+    puedeAvanzar &&
+    siguientes.length > 0 &&
+    accionPrincipal?.kind !== "avanzar-unico" &&
+    accionPrincipal?.kind !== "avanzar-multiple";
 
-  if (!hayAcciones) {
+  const comandosEnMenu = comandosDisponibles.filter(
+    (tipo) =>
+      !(accionPrincipal?.kind === "comando" && accionPrincipal.tipo === tipo),
+  );
+
+  const hayMasAcciones =
+    puedeMostrarAvanzarEnMenu ||
+    comandosEnMenu.length > 0 ||
+    (puedeCrear && Boolean(onAgregarArticulo));
+
+  if (!accionPrincipal && !hayMasAcciones) {
     return null;
   }
 
@@ -356,49 +432,103 @@ export function AccionesArticuloRow({
           : [];
 
   return (
-    <div className="mt-3 space-y-2 border-t pt-2">
-      <div className="flex flex-wrap items-center gap-1.5">
-        {puedeAvanzar && siguientes.length === 1 && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={enviando}
-            onClick={() => enviarAvance(siguientes[0])}
-          >
-            {enviando && pendiente?.tipo === "avanzar"
-              ? "Avanzando..."
-              : `Avanzar a ${etiqueta("etapa", siguientes[0])}`}
-          </Button>
-        )}
+    <div className="mt-3 space-y-2 border-t pt-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {accionPrincipal?.kind === "avanzar-unico" && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={enviando}
+              onClick={() => enviarAvance(accionPrincipal.etapaDestino)}
+            >
+              {enviando && pendiente?.tipo === "avanzar"
+                ? "Avanzando..."
+                : `Avanzar a ${etiqueta("etapa", accionPrincipal.etapaDestino)}`}
+            </Button>
+          )}
 
-        {puedeAvanzar && siguientes.length > 1 && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={enviando}
-            onClick={() => seleccionarPanel("avanzar")}
-          >
-            Avanzar etapa
-          </Button>
-        )}
+          {accionPrincipal?.kind === "avanzar-multiple" && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={enviando}
+              onClick={() => seleccionarPanel("avanzar")}
+            >
+              Avanzar etapa
+            </Button>
+          )}
 
-        {comandosDisponibles.map((tipo) => (
-          <Button
-            key={tipo}
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={enviando}
-            onClick={() => seleccionarPanel(tipo)}
-          >
-            {TEXTOS_ACCION_COMANDO[tipo].boton}
-          </Button>
-        ))}
+          {accionPrincipal?.kind === "comando" && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={enviando}
+              onClick={() => seleccionarPanel(accionPrincipal.tipo)}
+            >
+              {TEXTOS_ACCION_COMANDO[accionPrincipal.tipo].boton}
+            </Button>
+          )}
+        </div>
+
+        {hayMasAcciones && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={enviando}
+                className="gap-1.5 text-xs"
+              >
+                <span>Más acciones</span>
+                <ChevronDown className="h-3 w-3 opacity-60" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {puedeMostrarAvanzarEnMenu && (
+                <DropdownMenuItem
+                  onClick={() =>
+                    siguientes.length === 1
+                      ? enviarAvance(siguientes[0])
+                      : seleccionarPanel("avanzar")
+                  }
+                  className="text-xs"
+                >
+                  {siguientes.length === 1
+                    ? `Mover a ${etiqueta("etapa", siguientes[0])}`
+                    : "Mover a otra etapa"}
+                </DropdownMenuItem>
+              )}
+              {comandosEnMenu.map((tipo) => (
+                <DropdownMenuItem
+                  key={tipo}
+                  onClick={() => seleccionarPanel(tipo)}
+                  className="text-xs"
+                >
+                  {TEXTOS_ACCION_COMANDO[tipo].menu}
+                </DropdownMenuItem>
+              ))}
+              {puedeCrear && onAgregarArticulo && (
+                <>
+                  {(puedeMostrarAvanzarEnMenu || comandosEnMenu.length > 0) && (
+                    <DropdownMenuSeparator />
+                  )}
+                  <DropdownMenuItem
+                    onClick={onAgregarArticulo}
+                    className="gap-1.5 text-xs"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Agregar artículo
+                  </DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
 
-      {panel === "avanzar" && siguientes.length > 1 && (
+      {panel === "avanzar" && siguientes.length > 0 && (
         <div className="space-y-2 rounded border bg-muted/30 p-2.5">
           <div className="space-y-1">
             <Label htmlFor={campoEtapaId} className="text-xs">
@@ -463,10 +593,10 @@ export function AccionesArticuloRow({
               <div className="space-y-1">
                 <Label htmlFor={campoValorId} className="text-xs">
                   {panel === "diagnostico"
-                    ? "Ruta"
+                    ? "A dónde va"
                     : panel === "dictamen"
                       ? "Dictamen"
-                      : "Desenlace"}
+                      : "Destino del original"}
                 </Label>
                 <Select
                   key={panel}
@@ -502,7 +632,7 @@ export function AccionesArticuloRow({
               panel === "desenlace") && (
               <div className="space-y-1">
                 <Label htmlFor={campoRolId} className="text-xs">
-                  Rol decisor
+                  Quién decide
                 </Label>
                 <Select
                   value={rol}
@@ -519,7 +649,7 @@ export function AccionesArticuloRow({
                     id={campoRolId}
                     className="mt-1 h-8 bg-background text-xs"
                   >
-                    <SelectValue placeholder="Seleccionar rol decisor" />
+                    <SelectValue placeholder="Seleccionar rol" />
                   </SelectTrigger>
                   <SelectContent>
                     {opcionesComandos.rolesDecisor
