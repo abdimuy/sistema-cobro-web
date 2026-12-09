@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -326,6 +327,10 @@ export function GarantiaDetalleModal({
         <DialogTitle className="sr-only">
           Detalle de garantía {garantia?.folio ?? ""}
         </DialogTitle>
+        <DialogDescription className="sr-only">
+          Detalle, ruta de artículos, historial, imágenes y auditoría de la
+          garantía.
+        </DialogDescription>
 
         {cargando || !detalle || !garantia ? (
           error ? (
