@@ -371,7 +371,7 @@ describe("GarantiasOficinaScreen", () => {
       0,
     );
 
-    seleccionarFiltro("Origen", "Piso de tienda");
+    seleccionarFiltro("Origen", "Piso");
 
     expect(mocks.bandeja).toHaveBeenLastCalledWith(
       expect.objectContaining({ origen: "piso" }),
@@ -508,7 +508,7 @@ describe("GarantiasOficinaScreen", () => {
     expect(opcionesEstado).not.toContain("Abierto");
     expect(opcionesEstado).not.toContain("estado_inventado_x");
     expect(opcionesOrigen).not.toContain("Cliente");
-    expect(opcionesOrigen).not.toContain("Piso de tienda");
+    expect(opcionesOrigen).not.toContain("Piso");
     expect(opcionesEtapa).not.toContain("Registrado");
     expect(opcionesUbicacion).not.toContain("Taller");
   });

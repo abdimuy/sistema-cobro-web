@@ -11,6 +11,31 @@ export interface ImagenDTO {
   readonly url: string;
 }
 
+export interface ContadoresVistasGarantiasDTO {
+  readonly todas: number;
+  readonly por_recibir: number;
+  readonly en_revision: number;
+  readonly proveedor_y_taller: number;
+  readonly por_entregar: number;
+  readonly por_cerrar: number;
+}
+
+export interface HitoBitacoraGarantiaDTO {
+  readonly codigo: string;
+  readonly etiqueta: string;
+  readonly fecha: string | null;
+  readonly estado: string;
+  readonly dias_en_paso?: number | null;
+  readonly detenido?: boolean | null;
+}
+
+export interface PasoRutaArticuloDTO {
+  readonly codigo: string;
+  readonly etiqueta: string;
+  readonly fecha: string | null;
+  readonly estado: string;
+}
+
 export interface ArticuloDTO {
   readonly id: string;
   readonly garantia_id: string;
@@ -27,6 +52,7 @@ export interface ArticuloDTO {
   readonly cerrado_en?: string | null;
   readonly created_at: string;
   readonly updated_at: string;
+  readonly ruta_pasos?: readonly PasoRutaArticuloDTO[] | null;
 }
 
 export interface GarantiaDTO {
@@ -34,6 +60,8 @@ export interface GarantiaDTO {
   readonly folio: string;
   readonly origen: string;
   readonly cliente_id?: number | null;
+  readonly cliente_nombre?: string | null;
+  readonly cliente_telefono?: string | null;
   readonly venta_id?: number | null;
   readonly estado_cuenta?: string | null;
   readonly estado: string;
@@ -51,6 +79,12 @@ export interface GarantiaDTO {
   readonly cerrado_en?: string | null;
   readonly created_at: string;
   readonly updated_at: string;
+  readonly fase_desde?: string | null;
+  readonly fase_alcanzada?: number | null;
+  readonly dias_en_fase?: number | null;
+  readonly detenido?: boolean | null;
+  readonly siguiente_paso?: string | null;
+  readonly bitacora?: readonly HitoBitacoraGarantiaDTO[] | null;
   readonly articulos: readonly ArticuloDTO[];
 }
 
@@ -78,6 +112,7 @@ export interface ListarGarantiasResponseDTO {
   readonly items: readonly GarantiaDTO[];
   readonly next_cursor: string;
   readonly has_more: boolean;
+  readonly contadores_vistas?: ContadoresVistasGarantiasDTO | null;
 }
 
 export interface ObtenerGarantiaResponseDTO {

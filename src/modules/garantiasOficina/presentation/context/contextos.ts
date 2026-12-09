@@ -7,10 +7,22 @@ import type {
   OpcionDesenlace,
 } from "../../domain/catalogos";
 
+export interface ReporteEstadoCatalogos {
+  readonly cargando: boolean;
+  readonly error: string | null;
+  readonly reintentar: () => void;
+}
+
 export interface ValorGarantiasContext {
   readonly port: GarantiasPort;
   readonly catalogos: CatalogosGarantias | null;
+  readonly cargandoCatalogos: boolean;
+  readonly errorCatalogos: string | null;
+  readonly catalogosListos: boolean;
+  readonly catalogosGestionados: boolean;
+  readonly reintentarCatalogos: () => void;
   readonly establecerCatalogos: (catalogos: CatalogosGarantias | null) => void;
+  readonly reportarEstadoCatalogos: (estado: ReporteEstadoCatalogos) => void;
   readonly etiqueta: (categoria: ClaveCatalogoEtiquetas, codigo: string) => string;
   readonly rutas: readonly OpcionCatalogo[];
   readonly dictamenes: readonly OpcionCatalogo[];

@@ -89,6 +89,38 @@ describe("HttpGarantiasAdapter", () => {
     );
   });
 
+  it("envía vista y búsqueda q limpia y omite vista 'todas' o q vacío", async () => {
+    const { adapter, get } = crearAdapter();
+    get.mockResolvedValue({
+      data: { items: [], next_cursor: "", has_more: false },
+    });
+
+    await adapter.listar(
+      { vista: "por_entregar", q: "  GA-002796  " },
+      { limit: 20 },
+    );
+    expect(get).toHaveBeenLastCalledWith(
+      "/garantias",
+      expect.objectContaining({
+        params: {
+          vista: "por_entregar",
+          q: "GA-002796",
+          limit: 20,
+        },
+      }),
+    );
+
+    await adapter.listar({ vista: "todas", q: "   " }, { limit: 20 });
+    expect(get).toHaveBeenLastCalledWith(
+      "/garantias",
+      expect.objectContaining({
+        params: {
+          limit: 20,
+        },
+      }),
+    );
+  });
+
   it("mapea la bandeja con todos los campos del contrato DTO", async () => {
     const { adapter, get } = crearAdapter();
     const dto = {

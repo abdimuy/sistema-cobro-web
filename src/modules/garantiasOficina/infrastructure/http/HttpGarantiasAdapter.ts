@@ -186,11 +186,15 @@ export class HttpGarantiasAdapter implements GarantiasPort {
     signal?: AbortSignal,
   ): Promise<PaginaGarantias> {
     try {
+      const { vista, q, ...restoFiltros } = filtros;
+      const busquedaLimpia = q?.trim();
       const { data } = await this.client.get<ListarGarantiasResponseDTO>(
         "/garantias",
         {
           params: {
-            ...filtros,
+            ...restoFiltros,
+            ...(vista && vista !== "todas" ? { vista } : {}),
+            ...(busquedaLimpia ? { q: busquedaLimpia } : {}),
             limit: pagina.limit,
             ...(pagina.cursor ? { cursor: pagina.cursor } : {}),
           },

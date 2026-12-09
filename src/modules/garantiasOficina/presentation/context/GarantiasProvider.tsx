@@ -6,7 +6,9 @@ import {
   type CatalogosGarantias,
   type ClaveCatalogoEtiquetas,
 } from "../../domain/catalogos";
-import { GarantiasContext } from "./contextos";
+import { GarantiasContext, type ReporteEstadoCatalogos } from "./contextos";
+
+const REINTENTO_VACIO = () => {};
 
 // GarantiasProvider entrega el puerto y el catálogo compartido al subárbol de Garantías de oficina.
 // GarantiasContainer inyecta el adaptador HTTP en producción; las pruebas, FakeGarantiasPort.
@@ -21,6 +23,39 @@ export function GarantiasProvider({
 }) {
   const [catalogos, setCatalogos] = useState<CatalogosGarantias | null>(
     catalogosIniciales,
+  );
+  const [estadoCatalogos, setEstadoCatalogos] = useState<{
+    gestionados: boolean;
+    cargando: boolean;
+    error: string | null;
+    reintentar: () => void;
+  }>({
+    gestionados: false,
+    cargando: false,
+    error: null,
+    reintentar: REINTENTO_VACIO,
+  });
+
+  const reportarEstadoCatalogos = useCallback(
+    (siguiente: ReporteEstadoCatalogos) => {
+      setEstadoCatalogos((prev) => {
+        if (
+          prev.gestionados &&
+          prev.cargando === siguiente.cargando &&
+          prev.error === siguiente.error &&
+          prev.reintentar === siguiente.reintentar
+        ) {
+          return prev;
+        }
+        return {
+          gestionados: true,
+          cargando: siguiente.cargando,
+          error: siguiente.error,
+          reintentar: siguiente.reintentar,
+        };
+      });
+    },
+    [],
   );
 
   const etiqueta = useCallback(
@@ -40,11 +75,22 @@ export function GarantiasProvider({
     [catalogos],
   );
 
+  const catalogosListos =
+    catalogos !== null &&
+    !estadoCatalogos.cargando &&
+    estadoCatalogos.error === null;
+
   const valor = useMemo(
     () => ({
       port,
       catalogos,
+      cargandoCatalogos: estadoCatalogos.cargando,
+      errorCatalogos: estadoCatalogos.error,
+      catalogosListos,
+      catalogosGestionados: estadoCatalogos.gestionados,
+      reintentarCatalogos: estadoCatalogos.reintentar,
       establecerCatalogos: setCatalogos,
+      reportarEstadoCatalogos,
       etiqueta,
       rutas,
       dictamenes,
@@ -54,6 +100,9 @@ export function GarantiasProvider({
     [
       port,
       catalogos,
+      estadoCatalogos,
+      catalogosListos,
+      reportarEstadoCatalogos,
       etiqueta,
       rutas,
       dictamenes,

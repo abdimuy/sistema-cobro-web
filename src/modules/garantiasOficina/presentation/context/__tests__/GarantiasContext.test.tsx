@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { renderHook, screen, waitFor } from "@testing-library/react";
+import { act, renderHook, screen, waitFor } from "@testing-library/react";
+import { DomainError } from "../../../domain/errors";
 import {
   FakeGarantiasPort,
   makeFakeCatalogosGarantias,
@@ -77,7 +78,7 @@ describe("GarantiasContext / useGarantiasPort", () => {
     expect(result.current.etiqueta("tipo_evento", "folio_cerrado")).toBe(
       "Folio cerrado",
     );
-    expect(result.current.etiqueta("origen", "piso")).toBe("Piso de tienda");
+    expect(result.current.etiqueta("origen", "piso")).toBe("Piso");
     expect(result.current.etiqueta("estado_cuenta", "saldo_pendiente")).toBe(
       "Saldo pendiente",
     );
@@ -133,5 +134,48 @@ describe("GarantiasContext / useGarantiasPort", () => {
     expect(result.current.ctx.etiqueta("etapa", "nueva_etapa")).toBe(
       "Etapa desde servidor",
     );
+    expect(result.current.ctx.catalogosListos).toBe(true);
+    expect(result.current.ctx.cargandoCatalogos).toBe(false);
+    expect(result.current.ctx.errorCatalogos).toBeNull();
+  });
+
+  it("propaga cargandoCatalogos, errorCatalogos y reintentarCatalogos en el contexto", async () => {
+    const port = new FakeGarantiasPort();
+    port.queueError(
+      "obtenerCatalogos",
+      new DomainError("http_503", "Sin catálogos"),
+    );
+
+    const { result } = renderHook(
+      () => ({
+        carga: useCatalogosGarantias(),
+        ctx: useCatalogosGarantiasContext(),
+      }),
+      {
+        wrapper: ({ children }) => (
+          <GarantiasProvider port={port}>{children}</GarantiasProvider>
+        ),
+      },
+    );
+
+    expect(result.current.ctx.cargandoCatalogos).toBe(true);
+    expect(result.current.ctx.catalogosListos).toBe(false);
+
+    await waitFor(() => {
+      expect(result.current.carga.cargando).toBe(false);
+    });
+
+    expect(result.current.ctx.errorCatalogos).toBe("Sin catálogos");
+    expect(result.current.ctx.catalogosListos).toBe(false);
+
+    act(() => {
+      result.current.ctx.reintentarCatalogos();
+    });
+
+    await waitFor(() => {
+      expect(result.current.ctx.catalogosListos).toBe(true);
+    });
+    expect(result.current.ctx.errorCatalogos).toBeNull();
+    expect(port.obtenerCatalogosCalls).toHaveLength(2);
   });
 });

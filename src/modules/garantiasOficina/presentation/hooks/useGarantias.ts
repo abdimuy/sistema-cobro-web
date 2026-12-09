@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
   listarGarantias,
   obtenerDetalleGarantia,
@@ -9,6 +9,7 @@ import type {
   PaginaGarantias,
 } from "../../domain/garantia";
 import { mensajeErrorGarantias } from "../../infrastructure/mappers/errorMapper";
+import { GarantiasContext } from "../context/contextos";
 import { useGarantiasPort } from "../context/useGarantiasPort";
 
 export function useBandejaGarantias(
@@ -17,13 +18,35 @@ export function useBandejaGarantias(
   revision = 0,
 ) {
   const port = useGarantiasPort();
+  const ctx = useContext(GarantiasContext);
   const [pagina, setPagina] = useState<PaginaGarantias | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const revisionPreviaRef = useRef(revision);
 
   const {
-    estado, origen, cliente_id, etapa, ubicacion, desde, hasta,
+    vista,
+    q,
+    estado,
+    origen,
+    cliente_id,
+    etapa,
+    ubicacion,
+    desde,
+    hasta,
   } = filtros;
+
+  const errorCatalogos = ctx?.errorCatalogos ?? null;
+  const reintentarCatalogos = ctx?.reintentarCatalogos;
+
+  useEffect(() => {
+    if (revisionPreviaRef.current !== revision) {
+      revisionPreviaRef.current = revision;
+      if (errorCatalogos) {
+        reintentarCatalogos?.();
+      }
+    }
+  }, [revision, errorCatalogos, reintentarCatalogos]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -33,7 +56,7 @@ export function useBandejaGarantias(
 
     void listarGarantias(
       port,
-      { estado, origen, cliente_id, etapa, ubicacion, desde, hasta },
+      { vista, q, estado, origen, cliente_id, etapa, ubicacion, desde, hasta },
       { limit: 20, cursor },
       controller.signal,
     ).then((resultado) => {
@@ -45,7 +68,28 @@ export function useBandejaGarantias(
     });
 
     return () => controller.abort();
-  }, [port, estado, origen, cliente_id, etapa, ubicacion, desde, hasta, cursor, revision]);
+  }, [
+    port,
+    vista,
+    q,
+    estado,
+    origen,
+    cliente_id,
+    etapa,
+    ubicacion,
+    desde,
+    hasta,
+    cursor,
+    revision,
+  ]);
+
+  // Nunca entregar filas mientras el catálogo está cargando o falló para evitar "Otro estado".
+  if (ctx?.catalogosGestionados && ctx.catalogos === null) {
+    if (ctx.errorCatalogos) {
+      return { pagina: null, cargando: false, error: ctx.errorCatalogos };
+    }
+    return { pagina: null, cargando: true, error: null };
+  }
 
   return { pagina, cargando, error };
 }

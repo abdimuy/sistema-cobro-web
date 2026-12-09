@@ -7,11 +7,16 @@ import type {
 import { DomainError } from "../../domain/errors";
 import type {
   ArticuloGarantia,
+  ContadoresVistasGarantias,
   DetalleGarantia,
+  EstadoHitoBitacora,
+  EstadoPasoRutaArticulo,
   EventoGarantia,
   Garantia,
+  HitoBitacoraGarantia,
   ImagenGarantia,
   PaginaGarantias,
+  PasoRutaArticulo,
 } from "../../domain/garantia";
 
 type Obj = Record<string, unknown>;
@@ -61,8 +66,112 @@ function booleano(v: unknown, campo: string): boolean {
   return v;
 }
 
+function booleanoOpcional(v: unknown, campo: string): boolean | undefined {
+  if (v === undefined || v === null) return undefined;
+  return booleano(v, campo);
+}
+
 function listaDeTextos(v: unknown, campo: string): string[] {
   return lista(v, campo).map((item, i) => texto(item, `${campo}[${i}]`));
+}
+
+const ESTADOS_HITO_BITACORA = new Set<EstadoHitoBitacora>([
+  "completado",
+  "actual",
+  "pendiente",
+  "cancelado",
+]);
+
+const ESTADOS_PASO_RUTA = new Set<EstadoPasoRutaArticulo>([
+  "completado",
+  "actual",
+  "por_definir",
+  "pendiente",
+]);
+
+function enumEnConjunto<T extends string>(
+  v: unknown,
+  validos: ReadonlySet<T>,
+  campo: string,
+): T {
+  const valor = texto(v, campo);
+  if (!validos.has(valor as T)) {
+    throw invalida(campo);
+  }
+  return valor as T;
+}
+
+function mapHitoBitacora(
+  raw: unknown,
+  prefijo: string,
+): HitoBitacoraGarantia {
+  const o = obj(raw, prefijo);
+  const fecha = o.fecha === null ? null : texto(o.fecha, `${prefijo}.fecha`);
+  const dias_en_paso = numeroOpcional(
+    o.dias_en_paso,
+    `${prefijo}.dias_en_paso`,
+  );
+  const detenido = booleanoOpcional(o.detenido, `${prefijo}.detenido`);
+
+  return {
+    codigo: texto(o.codigo, `${prefijo}.codigo`),
+    etiqueta: texto(o.etiqueta, `${prefijo}.etiqueta`),
+    fecha,
+    estado: enumEnConjunto(o.estado, ESTADOS_HITO_BITACORA, `${prefijo}.estado`),
+    ...(dias_en_paso !== undefined ? { dias_en_paso } : {}),
+    ...(detenido !== undefined ? { detenido } : {}),
+  };
+}
+
+function mapBitacoraOpcional(
+  raw: unknown,
+  campo: string,
+): readonly HitoBitacoraGarantia[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  return lista(raw, campo).map((item, i) =>
+    mapHitoBitacora(item, `${campo}[${i}]`),
+  );
+}
+
+function mapPasoRutaArticulo(raw: unknown, prefijo: string): PasoRutaArticulo {
+  const o = obj(raw, prefijo);
+  const fecha = o.fecha === null ? null : texto(o.fecha, `${prefijo}.fecha`);
+
+  return {
+    codigo: texto(o.codigo, `${prefijo}.codigo`),
+    etiqueta: texto(o.etiqueta, `${prefijo}.etiqueta`),
+    fecha,
+    estado: enumEnConjunto(o.estado, ESTADOS_PASO_RUTA, `${prefijo}.estado`),
+  };
+}
+
+function mapRutaPasosOpcional(
+  raw: unknown,
+  campo: string,
+): readonly PasoRutaArticulo[] | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  return lista(raw, campo).map((item, i) =>
+    mapPasoRutaArticulo(item, `${campo}[${i}]`),
+  );
+}
+
+function mapContadoresVistasOpcional(
+  raw: unknown,
+  prefijo: string,
+): ContadoresVistasGarantias | undefined {
+  if (raw === undefined || raw === null) return undefined;
+  const o = obj(raw, prefijo);
+  return {
+    todas: numero(o.todas, `${prefijo}.todas`),
+    por_recibir: numero(o.por_recibir, `${prefijo}.por_recibir`),
+    en_revision: numero(o.en_revision, `${prefijo}.en_revision`),
+    proveedor_y_taller: numero(
+      o.proveedor_y_taller,
+      `${prefijo}.proveedor_y_taller`,
+    ),
+    por_entregar: numero(o.por_entregar, `${prefijo}.por_entregar`),
+    por_cerrar: numero(o.por_cerrar, `${prefijo}.por_cerrar`),
+  };
 }
 
 /**
@@ -99,6 +208,10 @@ export function mapArticuloGarantia(
   const dictamen = textoOpcional(o.dictamen, `${prefijo}.dictamen`);
   const desenlace = textoOpcional(o.desenlace, `${prefijo}.desenlace`);
   const cerrado_en = textoOpcional(o.cerrado_en, `${prefijo}.cerrado_en`);
+  const ruta_pasos = mapRutaPasosOpcional(
+    o.ruta_pasos,
+    `${prefijo}.ruta_pasos`,
+  );
 
   return {
     id: texto(o.id, `${prefijo}.id`),
@@ -116,6 +229,7 @@ export function mapArticuloGarantia(
     ...(cerrado_en !== undefined ? { cerrado_en } : {}),
     created_at: texto(o.created_at, `${prefijo}.created_at`),
     updated_at: texto(o.updated_at, `${prefijo}.updated_at`),
+    ...(ruta_pasos !== undefined ? { ruta_pasos } : {}),
   };
 }
 
@@ -129,6 +243,14 @@ export function mapGarantia(
 ): Garantia {
   const o = obj(raw, prefijo);
   const cliente_id = numeroOpcional(o.cliente_id, `${prefijo}.cliente_id`);
+  const cliente_nombre = textoOpcional(
+    o.cliente_nombre,
+    `${prefijo}.cliente_nombre`,
+  );
+  const cliente_telefono = textoOpcional(
+    o.cliente_telefono,
+    `${prefijo}.cliente_telefono`,
+  );
   const venta_id = numeroOpcional(o.venta_id, `${prefijo}.venta_id`);
   const estado_cuenta = textoOpcional(
     o.estado_cuenta,
@@ -153,6 +275,21 @@ export function mapGarantia(
   const gps_lat = numeroOpcional(o.gps_lat, `${prefijo}.gps_lat`);
   const gps_lon = numeroOpcional(o.gps_lon, `${prefijo}.gps_lon`);
   const cerrado_en = textoOpcional(o.cerrado_en, `${prefijo}.cerrado_en`);
+  const fase_desde = textoOpcional(o.fase_desde, `${prefijo}.fase_desde`);
+  const fase_alcanzada = numeroOpcional(
+    o.fase_alcanzada,
+    `${prefijo}.fase_alcanzada`,
+  );
+  const dias_en_fase = numeroOpcional(
+    o.dias_en_fase,
+    `${prefijo}.dias_en_fase`,
+  );
+  const detenido = booleanoOpcional(o.detenido, `${prefijo}.detenido`);
+  const siguiente_paso = textoOpcional(
+    o.siguiente_paso,
+    `${prefijo}.siguiente_paso`,
+  );
+  const bitacora = mapBitacoraOpcional(o.bitacora, `${prefijo}.bitacora`);
   const articulos = lista(o.articulos, `${prefijo}.articulos`).map((item, i) =>
     mapArticuloGarantia(item, `${prefijo}.articulos[${i}]`),
   );
@@ -162,6 +299,8 @@ export function mapGarantia(
     folio: texto(o.folio, `${prefijo}.folio`),
     origen: texto(o.origen, `${prefijo}.origen`),
     ...(cliente_id !== undefined ? { cliente_id } : {}),
+    ...(cliente_nombre !== undefined ? { cliente_nombre } : {}),
+    ...(cliente_telefono !== undefined ? { cliente_telefono } : {}),
     ...(venta_id !== undefined ? { venta_id } : {}),
     ...(estado_cuenta !== undefined ? { estado_cuenta } : {}),
     estado: texto(o.estado, `${prefijo}.estado`),
@@ -179,6 +318,12 @@ export function mapGarantia(
     ...(cerrado_en !== undefined ? { cerrado_en } : {}),
     created_at: texto(o.created_at, `${prefijo}.created_at`),
     updated_at: texto(o.updated_at, `${prefijo}.updated_at`),
+    ...(fase_desde !== undefined ? { fase_desde } : {}),
+    ...(fase_alcanzada !== undefined ? { fase_alcanzada } : {}),
+    ...(dias_en_fase !== undefined ? { dias_en_fase } : {}),
+    ...(detenido !== undefined ? { detenido } : {}),
+    ...(siguiente_paso !== undefined ? { siguiente_paso } : {}),
+    ...(bitacora !== undefined ? { bitacora } : {}),
     articulos,
   };
 }
@@ -240,12 +385,17 @@ export function mapEventoGarantia(
 /** Convierte la respuesta paginada de `GET /v2/garantias` en `PaginaGarantias`. */
 export function mapPaginaGarantias(raw: unknown): PaginaGarantias {
   const o = obj(raw, "pagina");
+  const contadores_vistas = mapContadoresVistasOpcional(
+    o.contadores_vistas,
+    "pagina.contadores_vistas",
+  );
   return {
     items: lista(o.items, "pagina.items").map((item, i) =>
       mapGarantia(item, `pagina.items[${i}]`),
     ),
     next_cursor: texto(o.next_cursor, "pagina.next_cursor"),
     has_more: booleano(o.has_more, "pagina.has_more"),
+    ...(contadores_vistas !== undefined ? { contadores_vistas } : {}),
   };
 }
 

@@ -18,13 +18,13 @@ describe("domain/catalogos", () => {
       ["tipo_evento", "folio_cerrado", "Folio cerrado"],
       ["ruta", "taller", "Taller"],
       ["dictamen", "aceptada", "Aceptada"],
-      ["rol_decisor", "tecnica", "Área técnica"],
+      ["rol_decisor", "tecnica", "Técnica"],
       ["desenlace", "merma", "Merma"],
-      ["origen", "piso", "Piso de tienda"],
+      ["origen", "piso", "Piso"],
       ["estado_cuenta", "saldo_pendiente", "Saldo pendiente"],
-      ["rol_articulo", "reemplazo", "Artículo de reemplazo"],
+      ["rol_articulo", "reemplazo", "Reemplazo"],
       ["auditoria_gps", "con_desvio", "Con desvío"],
-      ["tipo_imagen", "firma", "Firma de conformidad"],
+      ["tipo_imagen", "firma", "Firma"],
     ];
 
     expect(casos).toHaveLength(13);

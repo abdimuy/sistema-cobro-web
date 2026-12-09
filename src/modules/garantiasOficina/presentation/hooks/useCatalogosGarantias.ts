@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
 import { obtenerCatalogosGarantias } from "../../application/usecases/consultas";
 import type { CatalogosGarantias } from "../../domain/catalogos";
 import { mensajeErrorGarantias } from "../../infrastructure/mappers/errorMapper";
@@ -9,23 +9,46 @@ export function useCatalogosGarantias() {
   const port = useGarantiasPort();
   const ctx = useContext(GarantiasContext);
   const establecerCatalogos = ctx?.establecerCatalogos;
+  const reportarEstadoCatalogos = ctx?.reportarEstadoCatalogos;
   const [catalogos, setCatalogos] = useState<CatalogosGarantias | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [intento, setIntento] = useState(0);
+
+  const reintentar = useCallback(() => {
+    setIntento((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
+    setCargando(true);
+    setError(null);
+    reportarEstadoCatalogos?.({ cargando: true, error: null, reintentar });
 
     void obtenerCatalogosGarantias(port, controller.signal)
       .then((resultado) => {
         if (!controller.signal.aborted) {
           setCatalogos(resultado);
           establecerCatalogos?.(resultado);
+          setError(null);
+          reportarEstadoCatalogos?.({
+            cargando: false,
+            error: null,
+            reintentar,
+          });
         }
       })
       .catch((e: unknown) => {
         if (!controller.signal.aborted) {
-          setError(mensajeErrorGarantias(e));
+          const mensaje = mensajeErrorGarantias(e);
+          setCatalogos(null);
+          establecerCatalogos?.(null);
+          setError(mensaje);
+          reportarEstadoCatalogos?.({
+            cargando: false,
+            error: mensaje,
+            reintentar,
+          });
         }
       })
       .finally(() => {
@@ -35,7 +58,7 @@ export function useCatalogosGarantias() {
       });
 
     return () => controller.abort();
-  }, [port, establecerCatalogos]);
+  }, [port, intento, establecerCatalogos, reportarEstadoCatalogos, reintentar]);
 
-  return { catalogos, cargando, error };
+  return { catalogos, cargando, error, reintentar };
 }

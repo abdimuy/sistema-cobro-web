@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { AxiosError, type AxiosResponse } from "axios";
 import { describe, expect, it } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import {
   FakeGarantiasPort,
   makeFakeCatalogosGarantias,
@@ -93,5 +93,37 @@ describe("useCatalogosGarantias", () => {
     expect(signal.aborted).toBe(false);
     unmount();
     expect(signal.aborted).toBe(true);
+  });
+
+  it("permite reintentar tras un fallo y limpia el error al recuperarse", async () => {
+    const port = new FakeGarantiasPort();
+    port.queueError(
+      "obtenerCatalogos",
+      new DomainError("http_503", "Servicio temporalmente fuera"),
+    );
+    port.obtenerCatalogosResponse = catalogos;
+
+    const { result } = renderHook(() => useCatalogosGarantias(), {
+      wrapper: wrapperDe(port),
+    });
+
+    await waitFor(() => {
+      expect(result.current.cargando).toBe(false);
+    });
+
+    expect(result.current.error).toBe("Servicio temporalmente fuera");
+    expect(result.current.catalogos).toBeNull();
+
+    act(() => {
+      result.current.reintentar();
+    });
+
+    await waitFor(() => {
+      expect(result.current.cargando).toBe(false);
+      expect(result.current.catalogos).toEqual(catalogos);
+    });
+
+    expect(result.current.error).toBeNull();
+    expect(port.obtenerCatalogosCalls).toHaveLength(2);
   });
 });

@@ -4,6 +4,10 @@ import { GarantiasContext, type ValorGarantiasContext } from "./contextos";
 export type CatalogosGarantiasContextValue = Pick<
   ValorGarantiasContext,
   | "catalogos"
+  | "cargandoCatalogos"
+  | "errorCatalogos"
+  | "catalogosListos"
+  | "reintentarCatalogos"
   | "etiqueta"
   | "rutas"
   | "dictamenes"
@@ -20,6 +24,10 @@ export function useCatalogosGarantiasContext(): CatalogosGarantiasContextValue {
   }
   return {
     catalogos: ctx.catalogos,
+    cargandoCatalogos: ctx.cargandoCatalogos,
+    errorCatalogos: ctx.errorCatalogos,
+    catalogosListos: ctx.catalogosListos,
+    reintentarCatalogos: ctx.reintentarCatalogos,
     etiqueta: ctx.etiqueta,
     rutas: ctx.rutas,
     dictamenes: ctx.dictamenes,

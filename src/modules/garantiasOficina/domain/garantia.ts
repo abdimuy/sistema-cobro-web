@@ -1,3 +1,48 @@
+export type VistaPendientesGarantia =
+  | "todas"
+  | "por_recibir"
+  | "en_revision"
+  | "proveedor_y_taller"
+  | "por_entregar"
+  | "por_cerrar";
+
+export interface ContadoresVistasGarantias {
+  readonly todas: number;
+  readonly por_recibir: number;
+  readonly en_revision: number;
+  readonly proveedor_y_taller: number;
+  readonly por_entregar: number;
+  readonly por_cerrar: number;
+}
+
+export type EstadoHitoBitacora =
+  | "completado"
+  | "actual"
+  | "pendiente"
+  | "cancelado";
+
+export interface HitoBitacoraGarantia {
+  readonly codigo: string;
+  readonly etiqueta: string;
+  readonly fecha: string | null;
+  readonly estado: EstadoHitoBitacora;
+  readonly dias_en_paso?: number;
+  readonly detenido?: boolean;
+}
+
+export type EstadoPasoRutaArticulo =
+  | "completado"
+  | "actual"
+  | "por_definir"
+  | "pendiente";
+
+export interface PasoRutaArticulo {
+  readonly codigo: string;
+  readonly etiqueta: string;
+  readonly fecha: string | null;
+  readonly estado: EstadoPasoRutaArticulo;
+}
+
 export interface ArticuloGarantia {
   readonly id: string;
   readonly garantia_id: string;
@@ -14,6 +59,7 @@ export interface ArticuloGarantia {
   readonly cerrado_en?: string;
   readonly created_at: string;
   readonly updated_at: string;
+  readonly ruta_pasos?: readonly PasoRutaArticulo[];
 }
 
 export interface Garantia {
@@ -21,6 +67,8 @@ export interface Garantia {
   readonly folio: string;
   readonly origen: string;
   readonly cliente_id?: number;
+  readonly cliente_nombre?: string;
+  readonly cliente_telefono?: string;
   readonly venta_id?: number;
   readonly estado_cuenta?: string;
   readonly estado: string;
@@ -38,6 +86,12 @@ export interface Garantia {
   readonly cerrado_en?: string;
   readonly created_at: string;
   readonly updated_at: string;
+  readonly fase_desde?: string;
+  readonly fase_alcanzada?: number;
+  readonly dias_en_fase?: number;
+  readonly detenido?: boolean;
+  readonly siguiente_paso?: string;
+  readonly bitacora?: readonly HitoBitacoraGarantia[];
   readonly articulos: readonly ArticuloGarantia[];
 }
 
@@ -74,6 +128,7 @@ export interface PaginaGarantias {
   readonly items: readonly Garantia[];
   readonly next_cursor: string;
   readonly has_more: boolean;
+  readonly contadores_vistas?: ContadoresVistasGarantias;
 }
 
 export interface DetalleGarantia {
@@ -82,6 +137,8 @@ export interface DetalleGarantia {
 }
 
 export interface FiltrosGarantias {
+  readonly vista?: VistaPendientesGarantia;
+  readonly q?: string;
   readonly estado?: string;
   readonly origen?: string;
   readonly cliente_id?: number;

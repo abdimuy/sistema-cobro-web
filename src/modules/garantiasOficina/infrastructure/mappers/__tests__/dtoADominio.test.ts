@@ -230,6 +230,86 @@ describe("dtoADominio (garantiasOficina)", () => {
     expect(garantia.articulos).toHaveLength(1);
   });
 
+  it("mapea los campos nuevos de bandeja, bitácora, contadores_vistas y ruta_pasos", () => {
+    const pagina = mapPaginaGarantias({
+      items: [
+        garantiaDtoBase({
+          cliente_nombre: "Martha Elena Cisneros",
+          cliente_telefono: "3515120099",
+          fase_desde: "2026-11-27T12:00:00Z",
+          fase_alcanzada: 2,
+          dias_en_fase: 12,
+          detenido: true,
+          siguiente_paso: "Registrar dictamen",
+          bitacora: [
+            {
+              codigo: "folio_abierto",
+              etiqueta: "Folio abierto",
+              fecha: "2026-11-25T18:10:00Z",
+              estado: "completado",
+            },
+            {
+              codigo: "enviado_proveedor",
+              etiqueta: "Enviado a proveedor",
+              fecha: "2026-11-29T16:00:00Z",
+              estado: "actual",
+              dias_en_paso: 10,
+              detenido: true,
+            },
+          ],
+          articulos: [
+            articuloDtoBase({
+              ruta_pasos: [
+                {
+                  codigo: "registrado",
+                  etiqueta: "Registrado",
+                  fecha: "2026-11-25T18:10:00Z",
+                  estado: "completado",
+                },
+                {
+                  codigo: "enviado_proveedor",
+                  etiqueta: "Enviado a proveedor",
+                  fecha: "2026-11-29T16:00:00Z",
+                  estado: "actual",
+                },
+              ],
+            }),
+          ],
+        }),
+      ],
+      next_cursor: "",
+      has_more: false,
+      contadores_vistas: {
+        todas: 21,
+        por_recibir: 3,
+        en_revision: 5,
+        proveedor_y_taller: 7,
+        por_entregar: 2,
+        por_cerrar: 4,
+      },
+    });
+
+    expect(pagina.contadores_vistas).toEqual({
+      todas: 21,
+      por_recibir: 3,
+      en_revision: 5,
+      proveedor_y_taller: 7,
+      por_entregar: 2,
+      por_cerrar: 4,
+    });
+    expect(pagina.items[0]).toMatchObject({
+      cliente_nombre: "Martha Elena Cisneros",
+      cliente_telefono: "3515120099",
+      fase_desde: "2026-11-27T12:00:00Z",
+      fase_alcanzada: 2,
+      dias_en_fase: 12,
+      detenido: true,
+      siguiente_paso: "Registrar dictamen",
+    });
+    expect(pagina.items[0].bitacora).toHaveLength(2);
+    expect(pagina.items[0].articulos[0].ruta_pasos).toHaveLength(2);
+  });
+
   it("mapea página, detalle con etapa_desde/etapa_hasta e imágenes, y catálogos dinámicos", () => {
     const pagina = mapPaginaGarantias({
       items: [garantiaDtoBase()],
@@ -433,6 +513,55 @@ describe("dtoADominio (garantiasOficina)", () => {
           auditorias_gps: [],
           tipos_imagen: [],
         }),
+    ],
+    [
+      "contadores_vistas con tipo inválido",
+      () =>
+        mapPaginaGarantias({
+          items: [],
+          next_cursor: "",
+          has_more: false,
+          contadores_vistas: {
+            todas: "21",
+            por_recibir: 0,
+            en_revision: 0,
+            proveedor_y_taller: 0,
+            por_entregar: 0,
+            por_cerrar: 0,
+          },
+        }),
+    ],
+    [
+      "bitacora con estado inválido",
+      () =>
+        mapGarantia(
+          garantiaDtoBase({
+            bitacora: [
+              {
+                codigo: "x",
+                etiqueta: "X",
+                fecha: null,
+                estado: "inventado",
+              },
+            ],
+          }),
+        ),
+    ],
+    [
+      "ruta_pasos con estado inválido",
+      () =>
+        mapArticuloGarantia(
+          articuloDtoBase({
+            ruta_pasos: [
+              {
+                codigo: "registrado",
+                etiqueta: "Registrado",
+                fecha: null,
+                estado: "otro",
+              },
+            ],
+          }),
+        ),
     ],
   ])("lanza DomainError garantias_respuesta_invalida cuando %s", (_caso, fn) => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});

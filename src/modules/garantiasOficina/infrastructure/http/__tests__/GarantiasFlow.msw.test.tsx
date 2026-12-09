@@ -9,7 +9,10 @@ import { DomainError } from "../../../domain/errors";
 import { nuevaIdentidadComando } from "../../../domain/comandos";
 import { GarantiasProvider } from "../../../presentation/context/GarantiasProvider";
 import { useCatalogosGarantias } from "../../../presentation/hooks/useCatalogosGarantias";
-import { useDetalleGarantia } from "../../../presentation/hooks/useGarantias";
+import {
+  useBandejaGarantias,
+  useDetalleGarantia,
+} from "../../../presentation/hooks/useGarantias";
 import { HttpGarantiasAdapter } from "../HttpGarantiasAdapter";
 
 const TEST_BASE = "http://api.test/v2";
@@ -80,6 +83,155 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
 
     expect(result.current.error).toBeNull();
     expect(result.current.catalogos).toEqual(catalogoInventado);
+  });
+
+  it("consume el catálogo completo real del API (19 etapas, 8 ubicaciones, 6 estados, 17 eventos)", async () => {
+    server.use(...garantiasOficinaHandlers());
+
+    const { result } = renderHook(() => useCatalogosGarantias(), {
+      wrapper: wrapperConAdapter(),
+    });
+
+    await waitFor(() => {
+      expect(result.current.cargando).toBe(false);
+    });
+
+    expect(result.current.error).toBeNull();
+    expect(result.current.catalogos?.etapas_detalle).toHaveLength(19);
+    expect(result.current.catalogos?.ubicaciones_detalle).toHaveLength(8);
+    expect(result.current.catalogos?.estados_detalle).toHaveLength(6);
+    expect(result.current.catalogos?.tipos_evento_detalle).toHaveLength(17);
+    expect(result.current.catalogos?.origenes).toEqual([
+      { codigo: "cliente", etiqueta: "Cliente" },
+      { codigo: "piso", etiqueta: "Piso" },
+    ]);
+  });
+
+  it("consulta la bandeja con contadores de vistas, siguiente paso, detenido, bitácora y ruta del artículo", async () => {
+    let urlCapturada: URL | undefined;
+    server.use(
+      ...garantiasOficinaHandlers({
+        listar: {
+          assertParams: (url) => {
+            urlCapturada = url;
+          },
+          response: {
+            items: [
+              {
+                id: "gar-bandeja",
+                folio: "GA-002781",
+                origen: "cliente",
+                cliente_id: 40,
+                cliente_nombre: "Martha Elena Cisneros",
+                cliente_telefono: "3515120099",
+                ciudad: "Zamora",
+                estado: "en_proceso",
+                description: "Lavadora 19 kg",
+                abierto_por: "uid-oficina",
+                created_at: "2026-11-25T18:10:00Z",
+                updated_at: "2026-11-29T16:00:00Z",
+                fase_desde: "2026-11-27T12:00:00Z",
+                fase_alcanzada: 2,
+                dias_en_fase: 12,
+                detenido: true,
+                siguiente_paso: "Registrar dictamen",
+                bitacora: [
+                  {
+                    codigo: "folio_abierto",
+                    etiqueta: "Folio abierto",
+                    fecha: "2026-11-25T18:10:00Z",
+                    estado: "completado",
+                  },
+                  {
+                    codigo: "enviado_proveedor",
+                    etiqueta: "Enviado a proveedor",
+                    fecha: "2026-11-29T16:00:00Z",
+                    estado: "actual",
+                    dias_en_paso: 10,
+                    detenido: true,
+                  },
+                ],
+                articulos: [
+                  {
+                    id: "art-1",
+                    garantia_id: "gar-bandeja",
+                    rol: "original",
+                    clave: "LAV-19",
+                    description: "Lavadora 19 kg",
+                    ruta: "proveedor",
+                    etapa: "dictamen_recibido",
+                    ubicacion: "proveedor",
+                    created_at: "2026-11-25T18:10:00Z",
+                    updated_at: "2026-11-29T16:00:00Z",
+                    ruta_pasos: [
+                      {
+                        codigo: "registrado",
+                        etiqueta: "Registrado",
+                        fecha: "2026-11-25T18:10:00Z",
+                        estado: "completado",
+                      },
+                      {
+                        codigo: "dictamen_recibido",
+                        etiqueta: "Dictamen recibido",
+                        fecha: "2026-11-29T16:00:00Z",
+                        estado: "actual",
+                      },
+                    ],
+                  },
+                ],
+              },
+            ],
+            next_cursor: "",
+            has_more: false,
+            contadores_vistas: {
+              todas: 21,
+              por_recibir: 3,
+              en_revision: 5,
+              proveedor_y_taller: 7,
+              por_entregar: 2,
+              por_cerrar: 4,
+            },
+          },
+        },
+      }),
+    );
+
+    const { result } = renderHook(
+      () => ({
+        catalogos: useCatalogosGarantias(),
+        bandeja: useBandejaGarantias({
+          vista: "proveedor_y_taller",
+          q: "Martha",
+        }),
+      }),
+      { wrapper: wrapperConAdapter() },
+    );
+
+    await waitFor(() => {
+      expect(result.current.catalogos.cargando).toBe(false);
+      expect(result.current.bandeja.cargando).toBe(false);
+    });
+
+    expect(urlCapturada?.searchParams.get("vista")).toBe("proveedor_y_taller");
+    expect(urlCapturada?.searchParams.get("q")).toBe("Martha");
+    expect(result.current.bandeja.pagina?.contadores_vistas).toEqual({
+      todas: 21,
+      por_recibir: 3,
+      en_revision: 5,
+      proveedor_y_taller: 7,
+      por_entregar: 2,
+      por_cerrar: 4,
+    });
+    expect(result.current.bandeja.pagina?.items[0]).toMatchObject({
+      cliente_nombre: "Martha Elena Cisneros",
+      dias_en_fase: 12,
+      detenido: true,
+      siguiente_paso: "Registrar dictamen",
+    });
+    expect(result.current.bandeja.pagina?.items[0].bitacora).toHaveLength(2);
+    expect(
+      result.current.bandeja.pagina?.items[0].articulos[0].ruta_pasos,
+    ).toHaveLength(2);
   });
 
   it("consulta el detalle completo con firma de conformidad y auditoría GPS", async () => {

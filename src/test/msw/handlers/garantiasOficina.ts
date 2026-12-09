@@ -56,6 +56,126 @@ export type GarantiasOficinaHandlerOptions = {
   };
 };
 
+const ETAPAS_DETALLE_DEFAULT = [
+  { codigo: "registrado", etiqueta: "Registrado" },
+  { codigo: "pendiente_recoleccion", etiqueta: "Pendiente de recolección" },
+  { codigo: "recolectado", etiqueta: "Recolectado" },
+  { codigo: "en_revision", etiqueta: "En revisión" },
+  { codigo: "orden_generada", etiqueta: "Orden a proveedor generada" },
+  { codigo: "enviado_proveedor", etiqueta: "Enviado a proveedor" },
+  { codigo: "dictamen_recibido", etiqueta: "Dictamen recibido" },
+  { codigo: "reparado_proveedor", etiqueta: "Reparado por proveedor" },
+  {
+    codigo: "espera_respuesta_cliente",
+    etiqueta: "Esperando respuesta del cliente",
+  },
+  { codigo: "en_taller", etiqueta: "En taller" },
+  { codigo: "reparado_taller", etiqueta: "Reparado en taller" },
+  { codigo: "cambio_autorizado", etiqueta: "Cambio autorizado" },
+  { codigo: "listo_entrega", etiqueta: "Listo para entrega" },
+  { codigo: "entregado", etiqueta: "Entregado" },
+  { codigo: "reingresado_inventario", etiqueta: "Reingresado a inventario" },
+  { codigo: "standby", etiqueta: "En espera de destino" },
+  { codigo: "segunda_mano", etiqueta: "Segunda mano" },
+  { codigo: "desarmado", etiqueta: "Desarmado" },
+  { codigo: "merma", etiqueta: "Merma" },
+] as const;
+
+const UBICACIONES_DETALLE_DEFAULT = [
+  { codigo: "domicilio_cliente", etiqueta: "Domicilio del cliente" },
+  { codigo: "en_transito", etiqueta: "En tránsito" },
+  { codigo: "almacen_revision", etiqueta: "Almacén de revisión" },
+  { codigo: "taller", etiqueta: "Taller" },
+  { codigo: "proveedor", etiqueta: "Proveedor" },
+  { codigo: "almacen_segunda_mano", etiqueta: "Almacén de segunda mano" },
+  { codigo: "entregado", etiqueta: "Entregado al cliente" },
+  { codigo: "baja", etiqueta: "Dado de baja" },
+] as const;
+
+const ESTADOS_DETALLE_DEFAULT = [
+  { codigo: "abierto", etiqueta: "Abierto" },
+  { codigo: "en_proceso", etiqueta: "En proceso" },
+  { codigo: "listo_entrega", etiqueta: "Listo para entrega" },
+  { codigo: "entregado", etiqueta: "Entregado" },
+  { codigo: "cerrado", etiqueta: "Cerrado" },
+  { codigo: "cancelado", etiqueta: "Cancelado" },
+] as const;
+
+const TIPOS_EVENTO_DETALLE_DEFAULT = [
+  { codigo: "folio_abierto", etiqueta: "Folio abierto" },
+  { codigo: "folio_en_proceso", etiqueta: "Folio en proceso" },
+  { codigo: "folio_listo_entrega", etiqueta: "Folio listo para entrega" },
+  { codigo: "articulo_agregado", etiqueta: "Artículo agregado" },
+  { codigo: "articulo_movido", etiqueta: "Artículo movido" },
+  { codigo: "etapa_avanzada", etiqueta: "Etapa avanzada" },
+  { codigo: "diagnostico_registrado", etiqueta: "Diagnóstico registrado" },
+  { codigo: "dictamen_registrado", etiqueta: "Dictamen registrado" },
+  { codigo: "cambio_autorizado", etiqueta: "Cambio autorizado" },
+  { codigo: "desenlace_registrado", etiqueta: "Desenlace registrado" },
+  { codigo: "devolucion_fallida", etiqueta: "No se pudo devolver" },
+  { codigo: "folio_entregado", etiqueta: "Folio entregado" },
+  { codigo: "folio_cerrado", etiqueta: "Folio cerrado" },
+  { codigo: "folio_cancelado", etiqueta: "Folio cancelado" },
+  { codigo: "evidencia_adjuntada", etiqueta: "Evidencia adjuntada" },
+  { codigo: "correccion", etiqueta: "Corrección" },
+  { codigo: "nota", etiqueta: "Nota" },
+] as const;
+
+export const CATALOGOS_GARANTIAS_REAL_DTO: CatalogosGarantiasDTO = {
+  etapas: ETAPAS_DETALLE_DEFAULT.map((e) => e.codigo),
+  ubicaciones: UBICACIONES_DETALLE_DEFAULT.map((u) => u.codigo),
+  estados: ESTADOS_DETALLE_DEFAULT.map((e) => e.codigo),
+  tipos_evento: TIPOS_EVENTO_DETALLE_DEFAULT.map((t) => t.codigo),
+  transiciones: [],
+  rutas: [
+    { codigo: "proveedor", etiqueta: "Proveedor" },
+    { codigo: "taller", etiqueta: "Taller" },
+  ],
+  dictamenes: [
+    { codigo: "aceptada", etiqueta: "Aceptada" },
+    { codigo: "rechazada", etiqueta: "Rechazada" },
+    { codigo: "sin_falla", etiqueta: "Sin falla" },
+  ],
+  roles_decisor: [
+    { codigo: "oficina", etiqueta: "Oficina" },
+    { codigo: "tecnica", etiqueta: "Técnica" },
+    { codigo: "carpinteria", etiqueta: "Carpintería" },
+  ],
+  desenlaces: [
+    { codigo: "reparado", etiqueta: "Reparado", registrable: false },
+    { codigo: "reemplazado", etiqueta: "Reemplazado", registrable: false },
+    { codigo: "devuelto", etiqueta: "Devuelto", registrable: false },
+    { codigo: "segunda_mano", etiqueta: "Segunda mano", registrable: true },
+    { codigo: "desarmado", etiqueta: "Desarmado", registrable: true },
+    { codigo: "merma", etiqueta: "Merma", registrable: true },
+  ],
+  etapas_detalle: [...ETAPAS_DETALLE_DEFAULT],
+  ubicaciones_detalle: [...UBICACIONES_DETALLE_DEFAULT],
+  estados_detalle: [...ESTADOS_DETALLE_DEFAULT],
+  tipos_evento_detalle: [...TIPOS_EVENTO_DETALLE_DEFAULT],
+  origenes: [
+    { codigo: "cliente", etiqueta: "Cliente" },
+    { codigo: "piso", etiqueta: "Piso" },
+  ],
+  estados_cuenta: [
+    { codigo: "liquidada", etiqueta: "Liquidada" },
+    { codigo: "saldo_pendiente", etiqueta: "Saldo pendiente" },
+  ],
+  roles_articulo: [
+    { codigo: "original", etiqueta: "Original" },
+    { codigo: "reemplazo", etiqueta: "Reemplazo" },
+  ],
+  auditorias_gps: [
+    { codigo: "sin_desvio", etiqueta: "Sin desvío" },
+    { codigo: "con_desvio", etiqueta: "Con desvío" },
+    { codigo: "no_aplica", etiqueta: "No aplica" },
+  ],
+  tipos_imagen: [
+    { codigo: "evidencia", etiqueta: "Evidencia" },
+    { codigo: "firma", etiqueta: "Firma" },
+  ],
+};
+
 function responderError(err: ErrorConfig) {
   if (typeof err.body === "string") {
     return new HttpResponse(err.body, {
@@ -90,56 +210,7 @@ export function garantiasOficinaHandlers(
         return responderError(o.catalogos.error);
       }
       return HttpResponse.json(
-        o.catalogos?.response ?? {
-          etapas: ["registrado"],
-          ubicaciones: ["taller"],
-          estados: ["abierto"],
-          tipos_evento: ["folio_abierto"],
-          transiciones: [],
-          rutas: [
-            { codigo: "proveedor", etiqueta: "Proveedor" },
-            { codigo: "taller", etiqueta: "Taller" },
-          ],
-          dictamenes: [
-            { codigo: "aceptada", etiqueta: "Aceptada" },
-            { codigo: "rechazada", etiqueta: "Rechazada" },
-            { codigo: "sin_falla", etiqueta: "Sin falla" },
-          ],
-          roles_decisor: [
-            { codigo: "oficina", etiqueta: "Oficina" },
-            { codigo: "tecnica", etiqueta: "Área técnica" },
-            { codigo: "carpinteria", etiqueta: "Carpintería" },
-          ],
-          desenlaces: [
-            { codigo: "reparado", etiqueta: "Reparado", registrable: false },
-            { codigo: "reemplazado", etiqueta: "Reemplazado", registrable: false },
-            { codigo: "devuelto", etiqueta: "Devuelto", registrable: false },
-            { codigo: "segunda_mano", etiqueta: "Segunda mano", registrable: true },
-            { codigo: "desarmado", etiqueta: "Desarmado", registrable: true },
-            { codigo: "merma", etiqueta: "Merma", registrable: true },
-          ],
-          etapas_detalle: [{ codigo: "registrado", etiqueta: "Registrado" }],
-          ubicaciones_detalle: [{ codigo: "taller", etiqueta: "Taller" }],
-          estados_detalle: [{ codigo: "abierto", etiqueta: "Abierto" }],
-          tipos_evento_detalle: [
-            { codigo: "folio_abierto", etiqueta: "Folio abierto" },
-          ],
-          origenes: [
-            { codigo: "cliente", etiqueta: "Cliente" },
-            { codigo: "piso", etiqueta: "Piso de tienda" },
-          ],
-          estados_cuenta: [{ codigo: "liquidada", etiqueta: "Liquidada" }],
-          roles_articulo: [{ codigo: "original", etiqueta: "Original" }],
-          auditorias_gps: [
-            { codigo: "sin_desvio", etiqueta: "Sin desvío" },
-            { codigo: "con_desvio", etiqueta: "Con desvío" },
-            { codigo: "no_aplica", etiqueta: "No aplica" },
-          ],
-          tipos_imagen: [
-            { codigo: "evidencia", etiqueta: "Evidencia" },
-            { codigo: "firma", etiqueta: "Firma de conformidad" },
-          ],
-        },
+        o.catalogos?.response ?? CATALOGOS_GARANTIAS_REAL_DTO,
       );
     }),
 

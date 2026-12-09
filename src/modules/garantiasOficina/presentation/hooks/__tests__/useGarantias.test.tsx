@@ -4,11 +4,13 @@ import { describe, expect, it } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import {
   FakeGarantiasPort,
+  makeFakeCatalogosGarantias,
   makeFakeDetalleGarantia,
   makeFakePaginaGarantias,
 } from "../../../application/__tests__/fakeGarantiasPort";
 import { GarantiasProvider } from "../../context/GarantiasProvider";
 import { DomainError } from "../../../domain/errors";
+import { useCatalogosGarantias } from "../useCatalogosGarantias";
 import {
   useBandejaGarantias,
   useDetalleGarantia,
@@ -164,6 +166,95 @@ describe("useBandejaGarantias", () => {
       expect(port.listarCalls).toHaveLength(2);
     });
     expect(port.listarCalls[1].filtros).toEqual({ etapa: "reparado_taller" });
+  });
+
+  it("envía vista y búsqueda q en los filtros de la bandeja", async () => {
+    const port = new FakeGarantiasPort();
+    port.listarResponse = pagina;
+
+    renderHook(
+      () =>
+        useBandejaGarantias({ vista: "proveedor_y_taller", q: "GA-002781" }),
+      { wrapper: wrapperDe(port) },
+    );
+
+    await waitFor(() => {
+      expect(port.listarCalls).toHaveLength(1);
+    });
+
+    expect(port.listarCalls[0].filtros).toMatchObject({
+      vista: "proveedor_y_taller",
+      q: "GA-002781",
+    });
+  });
+
+  it("oculta la página mientras el catálogo carga y recupera al reintentar tras fallo de catálogo", async () => {
+    let resolverCatalogos: ((c: ReturnType<typeof makeFakeCatalogosGarantias>) => void) | undefined;
+    const port = new FakeGarantiasPort();
+    port.obtenerCatalogosResponse = () =>
+      new Promise((resolve) => {
+        resolverCatalogos = resolve;
+      });
+    port.listarResponse = makeFakePaginaGarantias();
+
+    const { result } = renderHook(
+      () => ({
+        catalogos: useCatalogosGarantias(),
+        bandeja: useBandejaGarantias({}),
+      }),
+      { wrapper: wrapperDe(port) },
+    );
+
+    await waitFor(() => {
+      expect(port.listarCalls).toHaveLength(1);
+    });
+
+    // Aunque listar ya respondió, la bandeja sigue en carga sin entregar filas sin catálogo.
+    expect(result.current.bandeja.cargando).toBe(true);
+    expect(result.current.bandeja.pagina).toBeNull();
+
+    resolverCatalogos?.(makeFakeCatalogosGarantias());
+
+    await waitFor(() => {
+      expect(result.current.bandeja.cargando).toBe(false);
+    });
+    expect(result.current.bandeja.pagina?.items).toHaveLength(1);
+  });
+
+  it("expone error si falla el catálogo sin pintar filas y reintenta catálogo cuando cambia la revisión", async () => {
+    const port = new FakeGarantiasPort();
+    port.queueError(
+      "obtenerCatalogos",
+      new DomainError("http_503", "Catálogo no disponible"),
+    );
+
+    const { result, rerender } = renderHook(
+      ({ revision }) => ({
+        catalogos: useCatalogosGarantias(),
+        bandeja: useBandejaGarantias({}, undefined, revision),
+      }),
+      {
+        initialProps: { revision: 0 },
+        wrapper: wrapperDe(port),
+      },
+    );
+
+    await waitFor(() => {
+      expect(result.current.catalogos.cargando).toBe(false);
+    });
+
+    expect(result.current.bandeja.cargando).toBe(false);
+    expect(result.current.bandeja.error).toBe("Catálogo no disponible");
+    expect(result.current.bandeja.pagina).toBeNull();
+
+    rerender({ revision: 1 });
+
+    await waitFor(() => {
+      expect(result.current.bandeja.cargando).toBe(false);
+      expect(result.current.bandeja.pagina?.items).toHaveLength(1);
+    });
+    expect(result.current.bandeja.error).toBeNull();
+    expect(port.obtenerCatalogosCalls).toHaveLength(2);
   });
 });
 

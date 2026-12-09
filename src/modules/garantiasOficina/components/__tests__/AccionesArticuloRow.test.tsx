@@ -279,7 +279,7 @@ describe("AccionesArticuloRow", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Cambio físico" }));
-    seleccionarOpcion("Rol decisor", "Área técnica");
+    seleccionarOpcion("Rol decisor", "Técnica");
 
     const botonEnviar = screen.getByRole("button", {
       name: "Autorizar cambio físico",
