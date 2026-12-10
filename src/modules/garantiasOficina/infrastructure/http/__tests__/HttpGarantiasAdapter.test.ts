@@ -89,22 +89,23 @@ describe("HttpGarantiasAdapter", () => {
     );
   });
 
-  it("envía vista y búsqueda q limpia y omite vista 'todas' o q vacío", async () => {
+  it("envía vista, búsqueda q limpia y mios, y consulta GET /garantias/contadores", async () => {
     const { adapter, get } = crearAdapter();
     get.mockResolvedValue({
       data: { items: [], next_cursor: "", has_more: false },
     });
 
     await adapter.listar(
-      { vista: "por_entregar", q: "  GA-002796  " },
+      { vista: "proveedor_taller", q: "  GA-002796  ", mios: true },
       { limit: 20 },
     );
     expect(get).toHaveBeenLastCalledWith(
       "/garantias",
       expect.objectContaining({
         params: {
-          vista: "por_entregar",
+          vista: "proveedor_taller",
           q: "GA-002796",
+          mios: true,
           limit: 20,
         },
       }),
@@ -116,6 +117,37 @@ describe("HttpGarantiasAdapter", () => {
       expect.objectContaining({
         params: {
           limit: 20,
+        },
+      }),
+    );
+
+    const contadoresDto = {
+      todas: 21,
+      vistas: [
+        { codigo: "por_recibir", etiqueta: "Por recibir", total: 3 },
+        { codigo: "en_revision", etiqueta: "En revisión", total: 5 },
+        { codigo: "proveedor_taller", etiqueta: "Proveedor y taller", total: 7 },
+        { codigo: "por_entregar", etiqueta: "Por entregar", total: 2 },
+        { codigo: "por_cerrar", etiqueta: "Por cerrar", total: 4 },
+      ],
+    };
+    get.mockResolvedValueOnce({ data: contadoresDto });
+
+    const contadores = await adapter.obtenerContadores({
+      q: "  Martha  ",
+      origen: "cliente",
+      cliente_id: 24037,
+      mios: true,
+    });
+    expect(contadores).toEqual(contadoresDto);
+    expect(get).toHaveBeenLastCalledWith(
+      "/garantias/contadores",
+      expect.objectContaining({
+        params: {
+          q: "Martha",
+          origen: "cliente",
+          cliente_id: 24037,
+          mios: true,
         },
       }),
     );

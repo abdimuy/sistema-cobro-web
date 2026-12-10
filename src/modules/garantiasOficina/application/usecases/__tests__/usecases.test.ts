@@ -4,6 +4,7 @@ import { DomainError } from "../../../domain/errors";
 import {
   FakeGarantiasPort,
   makeFakeCatalogosGarantias,
+  makeFakeContadoresGarantias,
   makeFakeDetalleGarantia,
   makeFakePaginaGarantias,
 } from "../../__tests__/fakeGarantiasPort";
@@ -11,6 +12,7 @@ import {
   descargarImagenGarantia,
   listarGarantias,
   obtenerCatalogosGarantias,
+  obtenerContadoresGarantias,
   obtenerDetalleGarantia,
   obtenerPermisosGarantias,
 } from "../consultas";
@@ -27,8 +29,10 @@ describe("Casos de uso de Garantías de oficina", () => {
     const pagina = makeFakePaginaGarantias({ next_cursor: "c2", has_more: true });
     const detalle = makeFakeDetalleGarantia();
     const catalogos = makeFakeCatalogosGarantias();
+    const contadores = makeFakeContadoresGarantias({ todas: 21 });
     const blob = new Blob(["ok"], { type: "image/png" });
     port.listarResponse = pagina;
+    port.obtenerContadoresResponse = contadores;
     port.obtenerResponse = detalle;
     port.obtenerCatalogosResponse = catalogos;
     port.obtenerPermisosResponse = ["garantias:leer", "garantias:cerrar"];
@@ -44,6 +48,13 @@ describe("Casos de uso de Garantías de oficina", () => {
         controller.signal,
       ),
     ).toBe(pagina);
+    expect(
+      await obtenerContadoresGarantias(
+        port,
+        { q: "Martha", origen: "cliente", mios: true },
+        controller.signal,
+      ),
+    ).toBe(contadores);
     expect(
       await obtenerDetalleGarantia(port, "gar-1", controller.signal),
     ).toBe(detalle);
@@ -67,6 +78,10 @@ describe("Casos de uso de Garantías de oficina", () => {
     expect(port.listarCalls[0]).toEqual({
       filtros: { estado: "abierto" },
       pagina: { limit: 20, cursor: "c1" },
+      signal: controller.signal,
+    });
+    expect(port.obtenerContadoresCalls[0]).toEqual({
+      filtros: { q: "Martha", origen: "cliente", mios: true },
       signal: controller.signal,
     });
     expect(port.obtenerCalls[0]).toEqual({

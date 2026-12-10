@@ -8,14 +8,14 @@ import {
 } from "../catalogos";
 
 describe("domain/catalogos", () => {
-  it("resuelve etiquetas desde el catálogo para las 13 categorías sin exponer códigos", () => {
+  it("resuelve etiquetas desde el catálogo para las 14 categorías sin exponer códigos", () => {
     const catalogos = makeFakeCatalogosGarantias();
 
     const casos: Array<[ClaveCatalogoEtiquetas, string, string]> = [
       ["etapa", "registrado", "Registrado"],
       ["ubicacion", "taller", "Taller"],
       ["estado", "cancelado", "Cancelado"],
-      ["tipo_evento", "folio_cerrado", "Folio cerrado"],
+      ["tipo_evento", "entrega_fallida", "No se pudo entregar"],
       ["ruta", "taller", "Taller"],
       ["dictamen", "aceptada", "Aceptada"],
       ["rol_decisor", "tecnica", "Técnica"],
@@ -23,11 +23,12 @@ describe("domain/catalogos", () => {
       ["origen", "piso", "Piso"],
       ["estado_cuenta", "saldo_pendiente", "Saldo pendiente"],
       ["rol_articulo", "reemplazo", "Reemplazo"],
-      ["auditoria_gps", "con_desvio", "Con desvío"],
+      ["auditoria_gps", "sin_ubicacion", "Sin ubicación"],
       ["tipo_imagen", "firma", "Firma"],
+      ["motivo_no_entrega", "no_habia_nadie", "No había nadie"],
     ];
 
-    expect(casos).toHaveLength(13);
+    expect(casos).toHaveLength(14);
     for (const [categoria, codigo, esperada] of casos) {
       expect(obtenerEtiquetaCatalogo(catalogos, categoria, codigo)).toBe(
         esperada,
@@ -41,7 +42,7 @@ describe("domain/catalogos", () => {
       ETIQUETA_DESCONOCIDA,
     ) as ClaveCatalogoEtiquetas[];
 
-    expect(categorias).toHaveLength(13);
+    expect(categorias).toHaveLength(14);
     for (const categoria of categorias) {
       const codigoDesconocido = `codigo_desconocido_${categoria}`;
       expect(

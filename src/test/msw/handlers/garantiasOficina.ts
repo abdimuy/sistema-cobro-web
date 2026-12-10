@@ -1,6 +1,7 @@
 import { http, HttpResponse, type DefaultBodyType } from "msw";
 import type {
   CatalogosGarantiasDTO,
+  ContadoresGarantiasResponseDTO,
   ListarGarantiasResponseDTO,
   ObtenerGarantiaResponseDTO,
 } from "../../../modules/garantiasOficina/infrastructure/http/dtos";
@@ -25,6 +26,11 @@ export type GarantiasOficinaHandlerOptions = {
   };
   listar?: {
     response?: ListarGarantiasResponseDTO;
+    assertParams?: (url: URL) => void;
+    error?: ErrorConfig;
+  };
+  contadores?: {
+    response?: ContadoresGarantiasResponseDTO;
     assertParams?: (url: URL) => void;
     error?: ErrorConfig;
   };
@@ -113,6 +119,7 @@ const TIPOS_EVENTO_DETALLE_DEFAULT = [
   { codigo: "cambio_autorizado", etiqueta: "Cambio autorizado" },
   { codigo: "desenlace_registrado", etiqueta: "Desenlace registrado" },
   { codigo: "devolucion_fallida", etiqueta: "No se pudo devolver" },
+  { codigo: "entrega_fallida", etiqueta: "No se pudo entregar" },
   { codigo: "folio_entregado", etiqueta: "Folio entregado" },
   { codigo: "folio_cerrado", etiqueta: "Folio cerrado" },
   { codigo: "folio_cancelado", etiqueta: "Folio cancelado" },
@@ -169,10 +176,28 @@ export const CATALOGOS_GARANTIAS_REAL_DTO: CatalogosGarantiasDTO = {
     { codigo: "sin_desvio", etiqueta: "Sin desvío" },
     { codigo: "con_desvio", etiqueta: "Con desvío" },
     { codigo: "no_aplica", etiqueta: "No aplica" },
+    { codigo: "sin_ubicacion", etiqueta: "Sin ubicación" },
   ],
   tipos_imagen: [
     { codigo: "evidencia", etiqueta: "Evidencia" },
     { codigo: "firma", etiqueta: "Firma" },
+  ],
+  motivos_no_entrega: [
+    { codigo: "no_habia_nadie", etiqueta: "No había nadie" },
+    { codigo: "no_lo_quiso_recibir", etiqueta: "No lo quiso recibir" },
+    { codigo: "direccion_no_encontrada", etiqueta: "No encontré la dirección" },
+    { codigo: "otro", etiqueta: "Otro motivo" },
+  ],
+};
+
+export const CONTADORES_GARANTIAS_DEFAULT: ContadoresGarantiasResponseDTO = {
+  todas: 0,
+  vistas: [
+    { codigo: "por_recibir", etiqueta: "Por recibir", total: 0 },
+    { codigo: "en_revision", etiqueta: "En revisión", total: 0 },
+    { codigo: "proveedor_taller", etiqueta: "Proveedor y taller", total: 0 },
+    { codigo: "por_entregar", etiqueta: "Por entregar", total: 0 },
+    { codigo: "por_cerrar", etiqueta: "Por cerrar", total: 0 },
   ],
 };
 
@@ -204,13 +229,24 @@ export function garantiasOficinaHandlers(
       });
     }),
 
-    // Debe ir antes de /garantias/:id para no interpretarse como id="catalogos".
+    // Debe ir antes de /garantias/:id para no interpretarse como id="catalogos" o id="contadores".
     http.get(`${GARANTIAS_BASE}/catalogos`, () => {
       if (o.catalogos?.error) {
         return responderError(o.catalogos.error);
       }
       return HttpResponse.json(
         o.catalogos?.response ?? CATALOGOS_GARANTIAS_REAL_DTO,
+      );
+    }),
+
+    http.get(`${GARANTIAS_BASE}/contadores`, ({ request }) => {
+      const url = new URL(request.url);
+      o.contadores?.assertParams?.(url);
+      if (o.contadores?.error) {
+        return responderError(o.contadores.error);
+      }
+      return HttpResponse.json(
+        o.contadores?.response ?? CONTADORES_GARANTIAS_DEFAULT,
       );
     }),
 

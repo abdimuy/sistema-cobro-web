@@ -48,7 +48,7 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
           todas: 21,
           por_recibir: 3,
           en_revision: 5,
-          proveedor_y_taller: 7,
+          proveedor_taller: 7,
           por_entregar: 2,
           por_cerrar: 4,
         }}
@@ -97,7 +97,7 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
     await user.click(
       screen.getByRole("menuitem", { name: /Proveedor y taller.*7/ }),
     );
-    expect(onVistaChange).toHaveBeenCalledWith("proveedor_y_taller");
+    expect(onVistaChange).toHaveBeenCalledWith("proveedor_taller");
 
     await user.click(screen.getByRole("button", { name: "Compacta" }));
     expect(onDensidadChange).toHaveBeenCalledWith("compact");
@@ -140,7 +140,7 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
           todas: 0,
           por_recibir: 0,
           en_revision: 0,
-          proveedor_y_taller: 0,
+          proveedor_taller: 0,
           por_entregar: 0,
           por_cerrar: 0,
         }}

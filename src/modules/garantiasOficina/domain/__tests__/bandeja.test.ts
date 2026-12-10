@@ -3,112 +3,87 @@ import {
   makeFakeArticulo,
   makeFakeCatalogosGarantias,
   makeFakeGarantia,
+  makeFakeSeguimiento,
 } from "../../application/__tests__/fakeGarantiasPort";
 import {
   VISTAS_PENDIENTES_GARANTIA,
   calcularContadoresVistas,
-  clasificarVistaPendientes,
   construirResumenFilaBandeja,
   filtrarGarantiasPorBusqueda,
-  obtenerSiguientePasoGarantia,
   perteneceAVistaPendientes,
 } from "../bandeja";
 
 describe("domain/bandeja", () => {
   const catalogos = makeFakeCatalogosGarantias();
 
-  it("clasifica correctamente las 5 vistas de pendientes", () => {
-    expect(VISTAS_PENDIENTES_GARANTIA.map((v) => v.etiqueta)).toEqual([
-      "Todas",
-      "Por recibir",
-      "En revisión",
-      "Proveedor y taller",
-      "Por entregar",
-      "Por cerrar",
+  it("expone código real proveedor_taller y lee vista únicamente desde seguimiento.vista.codigo", () => {
+    expect(VISTAS_PENDIENTES_GARANTIA.map((v) => v.codigo)).toEqual([
+      "todas",
+      "por_recibir",
+      "en_revision",
+      "proveedor_taller",
+      "por_entregar",
+      "por_cerrar",
     ]);
 
-    const gPorRecibir = makeFakeGarantia({ estado: "abierto" });
-    const gRecolectado = makeFakeGarantia({
+    const conVistaApi = makeFakeGarantia({
       estado: "en_proceso",
-      articulos: [makeFakeArticulo({ etapa: "recolectado" })],
+      seguimiento: makeFakeSeguimiento({
+        fase: 2,
+        fase_etiqueta: "En proceso",
+        vista: { codigo: "proveedor_taller", etiqueta: "Proveedor y taller" },
+      }),
     });
-    const gRevision = makeFakeGarantia({
-      estado: "en_proceso",
-      articulos: [makeFakeArticulo({ etapa: "en_revision" })],
-    });
-    const gProveedor = makeFakeGarantia({
-      estado: "en_proceso",
-      articulos: [makeFakeArticulo({ etapa: "dictamen_recibido" })],
-    });
-    const gTaller = makeFakeGarantia({
-      estado: "en_proceso",
-      articulos: [makeFakeArticulo({ etapa: "en_taller" })],
-    });
-    const gEntregar = makeFakeGarantia({ estado: "listo_entrega" });
-    const gCerrar = makeFakeGarantia({ estado: "entregado" });
-    const gCerrado = makeFakeGarantia({ estado: "cerrado" });
-    const gCancelado = makeFakeGarantia({ estado: "cancelado" });
+    const sinVista = makeFakeGarantia({ estado: "cerrado" });
 
-    expect(clasificarVistaPendientes(gPorRecibir)).toBe("por_recibir");
-    expect(clasificarVistaPendientes(gRecolectado)).toBe("por_recibir");
-    expect(clasificarVistaPendientes(gRevision)).toBe("en_revision");
-    expect(clasificarVistaPendientes(gProveedor)).toBe("proveedor_y_taller");
-    expect(clasificarVistaPendientes(gTaller)).toBe("proveedor_y_taller");
-    expect(clasificarVistaPendientes(gEntregar)).toBe("por_entregar");
-    expect(clasificarVistaPendientes(gCerrar)).toBe("por_cerrar");
-    expect(clasificarVistaPendientes(gCerrado)).toBeNull();
-    expect(clasificarVistaPendientes(gCancelado)).toBeNull();
-
-    expect(perteneceAVistaPendientes(gCerrado, "todas")).toBe(true);
-    expect(perteneceAVistaPendientes(gTaller, "proveedor_y_taller")).toBe(true);
-    expect(perteneceAVistaPendientes(gTaller, "por_recibir")).toBe(false);
+    expect(perteneceAVistaPendientes(sinVista, "todas")).toBe(true);
+    expect(perteneceAVistaPendientes(conVistaApi, "proveedor_taller")).toBe(true);
+    expect(perteneceAVistaPendientes(conVistaApi, "por_recibir")).toBe(false);
+    expect(perteneceAVistaPendientes(sinVista, "por_recibir")).toBe(false);
   });
 
-  it("usa los contadores del API cuando existen y si no calcula desde la bandeja", () => {
+  it("usa los contadores del API cuando existen o cuenta solo por seguimiento.vista", () => {
     const items = [
-      makeFakeGarantia({ id: "1", estado: "abierto" }),
+      makeFakeGarantia({
+        id: "1",
+        seguimiento: makeFakeSeguimiento({
+          vista: { codigo: "por_recibir", etiqueta: "Por recibir" },
+        }),
+      }),
       makeFakeGarantia({
         id: "2",
-        estado: "en_proceso",
-        articulos: [makeFakeArticulo({ etapa: "en_revision" })],
+        seguimiento: makeFakeSeguimiento({
+          vista: { codigo: "proveedor_taller", etiqueta: "Proveedor y taller" },
+        }),
       }),
-      makeFakeGarantia({
-        id: "3",
-        estado: "en_proceso",
-        articulos: [makeFakeArticulo({ etapa: "en_taller" })],
-      }),
-      makeFakeGarantia({ id: "4", estado: "listo_entrega" }),
-      makeFakeGarantia({ id: "5", estado: "entregado" }),
-      makeFakeGarantia({ id: "6", estado: "cerrado" }),
     ];
 
     expect(calcularContadoresVistas(items)).toEqual({
-      todas: 6,
+      todas: 2,
       por_recibir: 1,
-      en_revision: 1,
-      proveedor_y_taller: 1,
-      por_entregar: 1,
-      por_cerrar: 1,
+      en_revision: 0,
+      proveedor_taller: 1,
+      por_entregar: 0,
+      por_cerrar: 0,
     });
 
     const delApi = {
       todas: 21,
       por_recibir: 3,
       en_revision: 5,
-      proveedor_y_taller: 7,
+      proveedor_taller: 7,
       por_entregar: 2,
       por_cerrar: 4,
     };
     expect(calcularContadoresVistas(items, delApi)).toEqual(delApi);
   });
 
-  it("filtra por folio, cliente, teléfono, ciudad y artículo sin importar acentos", () => {
+  it("filtra compatibilidad por folio, cliente_nombre y artículos sin usar cliente_telefono", () => {
     const items = [
       makeFakeGarantia({
         id: "1",
         folio: "GA-002799",
         cliente_nombre: "José Luis Ramírez Ochoa",
-        cliente_telefono: "4521002233",
         ciudad: "Uruapan",
         articulos: [
           makeFakeArticulo({
@@ -132,73 +107,38 @@ describe("domain/bandeja", () => {
     ];
 
     expect(filtrarGarantiasPorBusqueda(items, "jose luis").map((g) => g.id)).toEqual(["1"]);
-    expect(filtrarGarantiasPorBusqueda(items, "452100").map((g) => g.id)).toEqual(["1"]);
     expect(filtrarGarantiasPorBusqueda(items, "lavadora").map((g) => g.id)).toEqual(["2"]);
     expect(filtrarGarantiasPorBusqueda(items, "GA-002781").map((g) => g.id)).toEqual(["2"]);
-    expect(filtrarGarantiasPorBusqueda(items, "zamora").map((g) => g.id)).toEqual(["2"]);
     expect(filtrarGarantiasPorBusqueda(items, "   ")).toHaveLength(2);
   });
 
-  it("resuelve siguiente paso desde el API o según etapa/estado y construye resumen de fila", () => {
-    expect(
-      obtenerSiguientePasoGarantia(
-        makeFakeGarantia({ siguiente_paso: "Paso personalizado del servidor" }),
-        catalogos,
-      ),
-    ).toBe("Paso personalizado del servidor");
-
-    expect(
-      obtenerSiguientePasoGarantia(
-        makeFakeGarantia({ origen: "cliente", estado: "abierto" }),
-        catalogos,
-      ),
-    ).toBe("Espera recolección");
-
-    expect(
-      obtenerSiguientePasoGarantia(
-        makeFakeGarantia({
-          estado: "en_proceso",
-          articulos: [makeFakeArticulo({ etapa: "en_revision" })],
-        }),
-        catalogos,
-      ),
-    ).toBe("Registrar diagnóstico");
-
-    expect(
-      obtenerSiguientePasoGarantia(
-        makeFakeGarantia({
-          estado: "en_proceso",
-          articulos: [makeFakeArticulo({ etapa: "dictamen_recibido" })],
-        }),
-        catalogos,
-      ),
-    ).toBe("Registrar dictamen");
-
-    expect(
-      obtenerSiguientePasoGarantia(
-        makeFakeGarantia({ estado: "listo_entrega", origen: "cliente" }),
-        catalogos,
-      ),
-    ).toBe("Entrega el cobrador");
-
-    expect(
-      obtenerSiguientePasoGarantia(
-        makeFakeGarantia({ estado: "cerrado" }),
-        catalogos,
-      ),
-    ).toBeNull();
-
+  it("construye resumen de fila proyectando seguimiento.siguiente_paso, cliente_nombre y seguimiento.articulo_principal", () => {
     const resumen = construirResumenFilaBandeja(
       makeFakeGarantia({
-        folio: "GA-002790",
-        origen: "piso",
-        localidad: "Sucursal Uruapan",
-        ciudad: "Uruapan",
+        folio: "GA-002781",
+        origen: "cliente",
+        cliente_id: 24037,
+        cliente_nombre: "Martha Elena Cisneros",
+        ciudad: "Zamora",
         estado: "en_proceso",
         created_at: "2026-12-05T10:12:00Z",
-        fase_desde: "2026-12-05T10:12:00Z",
+        seguimiento: makeFakeSeguimiento({
+          fase: 2,
+          fase_etiqueta: "En proceso",
+          en_fase_desde: "2026-12-05T10:12:00Z",
+          dias_en_fase: 4,
+          detenido: false,
+          siguiente_paso: {
+            accion: "avanzar_articulo",
+            etiqueta: "Recibir dictamen",
+            articulo_id: "art-1",
+            etapa_destino: "dictamen_recibido",
+          },
+          vista: { codigo: "proveedor_taller", etiqueta: "Proveedor y taller" },
+          articulo_principal: "Lavadora 19 kg",
+        }),
         articulos: [
-          makeFakeArticulo({ description: "Refrigerador 11 pies", etapa: "en_revision" }),
+          makeFakeArticulo({ description: "Otro texto", etapa: "enviado_proveedor" }),
           makeFakeArticulo({ id: "art-2", description: "Puerta extra", etapa: "en_revision" }),
         ],
       }),
@@ -207,14 +147,25 @@ describe("domain/bandeja", () => {
     );
 
     expect(resumen).toMatchObject({
-      clienteEtiqueta: "Sucursal Uruapan",
-      articuloPrincipal: "Refrigerador 11 pies",
+      clienteEtiqueta: "Martha Elena Cisneros",
+      articuloPrincipal: "Lavadora 19 kg",
       articulosExtra: 1,
-      ciudad: "Uruapan",
-      siguientePaso: "Registrar diagnóstico",
-      vista: "en_revision",
+      ciudad: "Zamora",
+      siguientePaso: "Recibir dictamen",
+      vista: "proveedor_taller",
       diasAbierto: 4,
     });
     expect(resumen.fase.nombre).toBe("En proceso");
+
+    const sinNombreCliente = construirResumenFilaBandeja(
+      makeFakeGarantia({
+        origen: "cliente",
+        cliente_id: 24001,
+        ciudad: "Uruapan",
+      }),
+      catalogos,
+    );
+    expect(sinNombreCliente.clienteEtiqueta).toBe("Cliente #24001");
+    expect(sinNombreCliente.siguientePaso).toBeNull();
   });
 });

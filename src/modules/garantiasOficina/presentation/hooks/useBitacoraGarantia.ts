@@ -1,33 +1,22 @@
-import { useEffect, useState } from "react";
-import type { GarantiasPort } from "../../application/ports/GarantiasPort";
-import { obtenerDetalleGarantia } from "../../application/usecases/consultas";
-import { construirBitacoraFolio } from "../../domain/bitacora";
 import type {
-  EventoGarantia,
   Garantia,
   HitoBitacoraGarantia,
+  PasoGarantia,
 } from "../../domain/garantia";
-import { mensajeErrorGarantias } from "../../infrastructure/mappers/errorMapper";
-import { useCatalogosGarantiasContext } from "../context/useCatalogosGarantiasContext";
-import { useGarantiasPort } from "../context/useGarantiasPort";
 
-// Caché por instancia del puerto para evitar fugas entre pruebas y refetches al abrir el popover.
-const CACHE_EVENTOS_POR_PUERTO = new WeakMap<
-  GarantiasPort,
-  Map<string, readonly EventoGarantia[]>
->();
-
-function cacheDePuerto(
-  port: GarantiasPort,
-): Map<string, readonly EventoGarantia[]> {
-  let mapa = CACHE_EVENTOS_POR_PUERTO.get(port);
-  if (!mapa) {
-    mapa = new Map<string, readonly EventoGarantia[]>();
-    CACHE_EVENTOS_POR_PUERTO.set(port, mapa);
-  }
-  return mapa;
+function mapEstadoHito(paso: PasoGarantia): HitoBitacoraGarantia["estado"] {
+  if (paso.codigo === "folio_cancelado") return "cancelado";
+  if (paso.estado === "hecho") return "completado";
+  if (paso.estado === "actual") return "actual";
+  return "pendiente";
 }
 
+/**
+ * Proyecta los hitos de bitácora directamente desde `garantia.seguimiento.hitos`
+ * sin realizar peticiones adicionales ni cálculos de secuencia en el cliente.
+ *
+ * @deprecated Se eliminará cuando `FaseGarantiaCell` lea `garantia.seguimiento.hitos` directo.
+ */
 export function useBitacoraGarantia(
   garantia: Garantia | null,
   activo: boolean,
@@ -36,71 +25,27 @@ export function useBitacoraGarantia(
   readonly cargando: boolean;
   readonly error: string | null;
 } {
-  const port = useGarantiasPort();
-  const { catalogos } = useCatalogosGarantiasContext();
-  const [eventos, setEventos] = useState<readonly EventoGarantia[] | null>(
-    null,
-  );
-  const [cargando, setCargando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const garantiaId = garantia?.id ?? null;
-  const yaTraeBitacora = Boolean(
-    garantia?.bitacora && garantia.bitacora.length > 0,
-  );
-  const llave = garantia ? `${garantia.id}:${garantia.updated_at}` : null;
-
-  useEffect(() => {
-    if (!garantiaId || !llave || yaTraeBitacora) {
-      setEventos(null);
-      setCargando(false);
-      setError(null);
-      return;
-    }
-
-    const cache = cacheDePuerto(port);
-    const enCache = cache.get(llave);
-    if (enCache) {
-      setEventos(enCache);
-      setCargando(false);
-      setError(null);
-      return;
-    }
-
-    if (!activo) {
-      return;
-    }
-
-    const controller = new AbortController();
-    setCargando(true);
-    setError(null);
-
-    void obtenerDetalleGarantia(port, garantiaId, controller.signal)
-      .then((detalle) => {
-        if (!controller.signal.aborted) {
-          cache.set(llave, detalle.eventos);
-          setEventos(detalle.eventos);
-        }
-      })
-      .catch((e: unknown) => {
-        if (!controller.signal.aborted) {
-          setError(mensajeErrorGarantias(e));
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setCargando(false);
-        }
-      });
-
-    return () => controller.abort();
-  }, [port, garantiaId, llave, activo, yaTraeBitacora]);
-
-  if (!garantia) {
+  void activo;
+  const seguimiento = garantia?.seguimiento;
+  if (!garantia || !seguimiento) {
     return { hitos: [], cargando: false, error: null };
   }
 
-  const hitos = construirBitacoraFolio(garantia, eventos ?? [], catalogos);
+  const hitos: HitoBitacoraGarantia[] = seguimiento.hitos.map((paso) => {
+    const estado = mapEstadoHito(paso);
+    return {
+      codigo: paso.codigo,
+      etiqueta: paso.etiqueta,
+      fecha: paso.fecha ?? null,
+      estado,
+      ...(estado === "actual"
+        ? {
+            dias_en_paso: seguimiento.dias_sin_movimiento,
+            detenido: seguimiento.detenido,
+          }
+        : {}),
+    };
+  });
 
-  return { hitos, cargando, error };
+  return { hitos, cargando: false, error: null };
 }

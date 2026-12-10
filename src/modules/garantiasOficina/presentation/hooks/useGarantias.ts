@@ -34,6 +34,7 @@ export function useBandejaGarantias(
     ubicacion,
     desde,
     hasta,
+    mios,
   } = filtros;
 
   const errorCatalogos = ctx?.errorCatalogos ?? null;
@@ -56,7 +57,18 @@ export function useBandejaGarantias(
 
     void listarGarantias(
       port,
-      { vista, q, estado, origen, cliente_id, etapa, ubicacion, desde, hasta },
+      {
+        vista,
+        q,
+        estado,
+        origen,
+        cliente_id,
+        etapa,
+        ubicacion,
+        desde,
+        hasta,
+        mios,
+      },
       { limit: 20, cursor },
       controller.signal,
     ).then((resultado) => {
@@ -79,6 +91,7 @@ export function useBandejaGarantias(
     ubicacion,
     desde,
     hasta,
+    mios,
     cursor,
     revision,
   ]);

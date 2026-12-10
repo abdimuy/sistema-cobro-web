@@ -2,14 +2,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import {
   FakeGarantiasPort,
-  makeFakeArticulo,
   makeFakeCatalogosGarantias,
-  makeFakeDetalleGarantia,
-  makeFakeEvento,
   makeFakeGarantia,
+  makeFakeSeguimiento,
 } from "../../application/__tests__/fakeGarantiasPort";
 import { derivarFaseGarantia } from "../../domain/fase";
-import { DomainError } from "../../domain/errors";
 import { renderConGarantias } from "../../test/renderConGarantias";
 import { FaseGarantiaAnillo } from "../FaseGarantiaAnillo";
 import { FaseGarantiaCell } from "../FaseGarantiaCell";
@@ -23,12 +20,18 @@ describe("FaseGarantiaAnillo y FaseGarantiaCell", () => {
     vi.useRealTimers();
   });
 
-  it("dibuja el anillo según fase, pista punteada al estar detenido, palomita en cerrado y X en cancelado", () => {
+  it("dibuja el anillo según fase con proporción exacta sobre 5 pasos, pista punteada al estar detenido, palomita en cerrado y X en cancelado", () => {
+    const circunferencia = 2 * Math.PI * 11;
+
     const enProcesoDetenido = makeFakeGarantia({
       estado: "en_proceso",
-      fase_desde: "2026-11-27T12:00:00Z",
-      dias_en_fase: 12,
-      detenido: true,
+      seguimiento: makeFakeSeguimiento({
+        fase: 2,
+        fase_etiqueta: "En proceso",
+        en_fase_desde: "2026-11-27T12:00:00Z",
+        dias_en_fase: 12,
+        detenido: true,
+      }),
     });
     const faseDetenida = derivarFaseGarantia(
       enProcesoDetenido,
@@ -48,13 +51,28 @@ describe("FaseGarantiaAnillo y FaseGarantiaCell", () => {
       svgDetenido.querySelector("[data-pista]")?.getAttribute("data-pista"),
     ).toBe("punteada");
 
+    // Detecta mutación si el anillo se divide entre 4 en vez de 5 (arcos = 2 => 2/5 de circunferencia).
+    const arcoProgreso2 = svgDetenido.querySelector(
+      'g[transform="rotate(-90 14 14)"] circle',
+    );
+    const dash2 = arcoProgreso2?.getAttribute("stroke-dasharray")?.split(" ");
+    expect(dash2).toHaveLength(2);
+    expect(Number(dash2?.[0])).toBeCloseTo((circunferencia * 2) / 5, 4);
+    expect(Number(dash2?.[1])).toBeCloseTo(circunferencia, 4);
+
     const normal = makeFakeGarantia({
       estado: "listo_entrega",
-      fase_desde: "2026-12-09T13:00:00Z",
-      dias_en_fase: 0,
-      detenido: false,
+      seguimiento: makeFakeSeguimiento({
+        fase: 3,
+        fase_etiqueta: "Listo para entrega",
+        en_fase_desde: "2026-12-09T13:00:00Z",
+        dias_en_fase: 0,
+        detenido: false,
+      }),
     });
-    rerender(<FaseGarantiaAnillo fase={derivarFaseGarantia(normal, catalogos, ahora)} />);
+    rerender(
+      <FaseGarantiaAnillo fase={derivarFaseGarantia(normal, catalogos, ahora)} />,
+    );
     expect(screen.getByTestId("fase-anillo").getAttribute("data-tono")).toBe(
       "listo_entrega",
     );
@@ -64,10 +82,22 @@ describe("FaseGarantiaAnillo y FaseGarantiaCell", () => {
         .querySelector("[data-pista]")
         ?.getAttribute("data-pista"),
     ).toBe("continua");
+    const arcoProgreso3 = screen
+      .getByTestId("fase-anillo")
+      .querySelector('g[transform="rotate(-90 14 14)"] circle');
+    const dash3 = arcoProgreso3?.getAttribute("stroke-dasharray")?.split(" ");
+    expect(Number(dash3?.[0])).toBeCloseTo((circunferencia * 3) / 5, 4);
 
     const cerrada = makeFakeGarantia({
       estado: "cerrado",
       cerrado_en: "2026-12-03T18:00:00Z",
+      seguimiento: makeFakeSeguimiento({
+        fase: 5,
+        fase_etiqueta: "Cerrado",
+        en_fase_desde: "2026-12-03T18:00:00Z",
+        dias_en_fase: 0,
+        detenido: false,
+      }),
     });
     rerender(
       <FaseGarantiaCell
@@ -80,7 +110,14 @@ describe("FaseGarantiaAnillo y FaseGarantiaCell", () => {
 
     const cancelada = makeFakeGarantia({
       estado: "cancelado",
-      fase_alcanzada: 2,
+      cerrado_en: "2026-12-04T18:00:00Z",
+      seguimiento: makeFakeSeguimiento({
+        fase: undefined,
+        fase_etiqueta: "Cancelado",
+        en_fase_desde: "2026-12-04T18:00:00Z",
+        dias_en_fase: 0,
+        detenido: false,
+      }),
     });
     rerender(
       <FaseGarantiaCell
@@ -89,17 +126,19 @@ describe("FaseGarantiaAnillo y FaseGarantiaCell", () => {
       />,
     );
     expect(screen.getByTestId("fase-cifra")).toHaveTextContent("—");
-    expect(screen.getByTestId("fase-meta")).toHaveTextContent(
-      "llegó a en proceso",
-    );
+    expect(screen.getByText("Cancelado")).toBeInTheDocument();
   });
 
   it("muestra meta compacta cuando detenido en modo compact=true", () => {
     const garantia = makeFakeGarantia({
       estado: "en_proceso",
-      fase_desde: "2026-11-27T12:00:00Z",
-      dias_en_fase: 12,
-      detenido: true,
+      seguimiento: makeFakeSeguimiento({
+        fase: 2,
+        fase_etiqueta: "En proceso",
+        en_fase_desde: "2026-11-27T12:00:00Z",
+        dias_en_fase: 12,
+        detenido: true,
+      }),
     });
     const fase = derivarFaseGarantia(garantia, catalogos, ahora);
 
@@ -112,40 +151,40 @@ describe("FaseGarantiaAnillo y FaseGarantiaCell", () => {
     expect(screen.queryByTestId("fase-meta")).toBeNull();
   });
 
-  it("espera 180 ms de hover antes de abrir la bitácora y no dispara petición si el cursor sale antes", async () => {
+  it("espera 180 ms de hover antes de abrir la bitácora y la pinta desde seguimiento.hitos sin llamar a obtener", async () => {
     vi.useFakeTimers();
     const port = new FakeGarantiasPort();
     const garantia = makeFakeGarantia({
       id: "gar-hover",
       folio: "GA-002781",
       estado: "en_proceso",
-      fase_desde: "2026-11-27T12:00:00Z",
-      dias_en_fase: 12,
-      detenido: true,
-      articulos: [
-        makeFakeArticulo({
-          ruta: "proveedor",
-          etapa: "enviado_proveedor",
-        }),
-      ],
-    });
-    port.obtenerResponse = makeFakeDetalleGarantia({
-      garantia,
-      eventos: [
-        makeFakeEvento({
-          id: "e-1",
-          garantia_id: "gar-hover",
-          tipo: "folio_abierto",
-          created_at: "2026-11-25T18:10:00Z",
-        }),
-        makeFakeEvento({
-          id: "e-2",
-          garantia_id: "gar-hover",
-          tipo: "etapa_avanzada",
-          etapa_hasta: "enviado_proveedor",
-          created_at: "2026-11-29T16:00:00Z",
-        }),
-      ],
+      seguimiento: makeFakeSeguimiento({
+        fase: 2,
+        fase_etiqueta: "En proceso",
+        en_fase_desde: "2026-11-27T12:00:00Z",
+        dias_en_fase: 12,
+        dias_sin_movimiento: 10,
+        detenido: true,
+        hitos: [
+          {
+            codigo: "folio_abierto",
+            etiqueta: "Folio abierto",
+            fecha: "2026-11-25T18:10:00Z",
+            estado: "hecho",
+          },
+          {
+            codigo: "enviado_proveedor",
+            etiqueta: "Enviado a proveedor",
+            fecha: "2026-11-29T16:00:00Z",
+            estado: "actual",
+          },
+          {
+            codigo: "dictamen_recibido",
+            etiqueta: "Dictamen recibido",
+            estado: "pendiente",
+          },
+        ],
+      }),
     });
 
     const fase = derivarFaseGarantia(garantia, catalogos, ahora);
@@ -158,7 +197,7 @@ describe("FaseGarantiaAnillo y FaseGarantiaCell", () => {
       name: /Fase: En proceso, hace 12 d, detenido/,
     });
 
-    // Entrar y salir antes de 180 ms no abre ni llama al servidor.
+    // Entrar y salir antes de 180 ms no abre el popover.
     fireEvent.mouseEnter(disparador);
     act(() => {
       vi.advanceTimersByTime(100);
@@ -169,13 +208,11 @@ describe("FaseGarantiaAnillo y FaseGarantiaCell", () => {
     });
 
     expect(screen.queryByRole("tooltip")).toBeNull();
-    expect(port.obtenerCalls).toHaveLength(0);
 
-    // Permanecer >= 180 ms abre el popover y consulta el detalle.
+    // Permanecer >= 180 ms abre el popover con los hitos del seguimiento sin consultar /garantias/{id}.
     fireEvent.mouseEnter(disparador);
     await act(async () => {
       vi.advanceTimersByTime(180);
-      await Promise.resolve();
       await Promise.resolve();
     });
 
@@ -186,20 +223,23 @@ describe("FaseGarantiaAnillo y FaseGarantiaCell", () => {
       within(tooltip).getByRole("list", { name: "Bitácora de la garantía" }),
     ).toBeInTheDocument();
     expect(tooltip).toHaveTextContent("Enviado a proveedor");
-    expect(port.obtenerCalls).toHaveLength(1);
+    expect(tooltip).toHaveTextContent("Dictamen recibido");
+    expect(port.obtenerCalls).toHaveLength(0);
   });
 
-  it("permite abrir y cerrar la bitácora con teclado (Enter y Escape) y muestra error si falla", async () => {
+  it("permite abrir y cerrar la bitácora con teclado (Enter y Escape)", () => {
     const port = new FakeGarantiasPort();
-    port.queueError(
-      "obtener",
-      new DomainError("http_500", "Sin conexión con el servidor."),
-    );
-
     const garantia = makeFakeGarantia({
       id: "gar-kbd",
       folio: "GA-002799",
       estado: "abierto",
+      seguimiento: makeFakeSeguimiento({
+        fase: 1,
+        fase_etiqueta: "Abierto",
+        en_fase_desde: "2026-12-08T18:00:00Z",
+        dias_en_fase: 1,
+        detenido: false,
+      }),
     });
     const fase = derivarFaseGarantia(garantia, catalogos, ahora);
 
@@ -211,11 +251,10 @@ describe("FaseGarantiaAnillo y FaseGarantiaCell", () => {
     const disparador = screen.getByRole("button", { name: /Fase: Abierto/ });
     fireEvent.keyDown(disparador, { key: "Enter" });
 
-    expect(
-      await screen.findByText("No se pudo leer la bitácora"),
-    ).toBeInTheDocument();
     const tooltip = screen.getByRole("tooltip");
-    expect(tooltip).toHaveTextContent("Sin conexión con el servidor.");
+    expect(tooltip).toHaveTextContent("Bitácora · GA-002799");
+    expect(tooltip).toHaveTextContent("Folio abierto");
+    expect(port.obtenerCalls).toHaveLength(0);
 
     fireEvent.keyDown(disparador, { key: "Escape" });
     expect(screen.queryByRole("tooltip")).toBeNull();

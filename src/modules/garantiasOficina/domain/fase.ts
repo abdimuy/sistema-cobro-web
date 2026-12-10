@@ -3,7 +3,7 @@ import {
   obtenerEtiquetaCatalogo,
   type CatalogosGarantias,
 } from "./catalogos";
-import type { ArticuloGarantia, Garantia } from "./garantia";
+import type { Garantia } from "./garantia";
 
 export type FaseGarantiaKind =
   | "abierto"
@@ -14,21 +14,6 @@ export type FaseGarantiaKind =
   | "cancelado";
 
 export type FaseGarantiaNumero = 1 | 2 | 3 | 4 | 5;
-
-/**
- * Propuesta de días máximos por fase antes de señalar un folio como detenido.
- * El API es dueño del cálculo final; si ya envía `detenido`, ese valor manda.
- */
-export const DIAS_PARA_DETENIDO_GARANTIA: Record<
-  FaseGarantiaNumero,
-  number | null
-> = {
-  1: 2,
-  2: 10,
-  3: 3,
-  4: null,
-  5: null,
-};
 
 const MS_POR_DIA = 86_400_000;
 
@@ -43,23 +28,6 @@ export interface FaseGarantia {
   readonly meta: string | null;
   readonly metaCompacta: string | null;
 }
-
-const NOMBRES_RESPALDO: Record<FaseGarantiaKind, string> = {
-  abierto: "Abierto",
-  en_proceso: "En proceso",
-  listo_entrega: "Listo para entrega",
-  entregado: "Entregado",
-  cerrado: "Cerrado",
-  cancelado: "Cancelado",
-};
-
-const HASTA_DONDE: Record<FaseGarantiaNumero, string> = {
-  1: "llegó a abierto",
-  2: "llegó a en proceso",
-  3: "llegó a listo para entrega",
-  4: "llegó a entregado",
-  5: "llegó a cerrado",
-};
 
 const NUMERO_POR_FASE: Record<
   Exclude<FaseGarantiaKind, "cancelado">,
@@ -122,9 +90,7 @@ export function textoRelativoGarantia(transcurridoMs: number): string {
   return `hace ${Math.floor(ms / MS_POR_DIA)} d`;
 }
 
-function faseAlcanzadaValida(
-  valor: number | undefined,
-): FaseGarantiaNumero | null {
+function faseValida(valor: number | undefined): FaseGarantiaNumero | null {
   if (
     valor === 1 ||
     valor === 2 ||
@@ -135,42 +101,6 @@ function faseAlcanzadaValida(
     return valor;
   }
   return null;
-}
-
-function articuloAvanzoDeApertura(articulo: ArticuloGarantia): boolean {
-  return (
-    articulo.etapa !== "registrado" ||
-    Boolean(articulo.ruta) ||
-    Boolean(articulo.dictamen) ||
-    Boolean(articulo.desenlace)
-  );
-}
-
-/**
- * Arcos alcanzados (1..5) por un folio. Si el API envía `fase_alcanzada`, ese
- * dato manda; de lo contrario se infiere del estado y del avance de sus artículos.
- */
-export function arcosAlcanzadosGarantia(
-  garantia: Garantia,
-): FaseGarantiaNumero {
-  const declarada = faseAlcanzadaValida(garantia.fase_alcanzada);
-  if (declarada !== null) return declarada;
-
-  switch (garantia.estado) {
-    case "cerrado":
-      return 5;
-    case "entregado":
-      return 4;
-    case "listo_entrega":
-      return 3;
-    case "en_proceso":
-      return 2;
-    case "cancelado":
-      return garantia.articulos.some(articuloAvanzoDeApertura) ? 2 : 1;
-    case "abierto":
-    default:
-      return 1;
-  }
 }
 
 /** Días completos que el folio lleva abierto (o estuvo abierto hasta cerrarse/cancelarse). */
@@ -192,17 +122,6 @@ export function diasAbiertoGarantia(
   return Math.max(0, Math.floor((finMs - inicioMs) / MS_POR_DIA));
 }
 
-function resolverNombreFase(
-  kind: FaseGarantiaKind,
-  estadoOriginal: string,
-  catalogos: CatalogosGarantias | null,
-): string {
-  if (catalogos) {
-    return obtenerEtiquetaCatalogo(catalogos, "estado", estadoOriginal);
-  }
-  return NOMBRES_RESPALDO[kind];
-}
-
 function normalizarKind(estado: string): FaseGarantiaKind {
   switch (estado) {
     case "abierto":
@@ -218,8 +137,8 @@ function normalizarKind(estado: string): FaseGarantiaKind {
 }
 
 /**
- * Deriva la fase de 5 pasos, tiempo en fase y bandera `detenido` de una garantía.
- * Respeta siempre los valores calculados por el API cuando estén presentes.
+ * Proyecta la fase de 5 pasos, tiempo en fase y bandera `detenido` desde
+ * `garantia.seguimiento` enviado por el API. No calcula umbrales ni reglas en el cliente.
  */
 export function derivarFaseGarantia(
   garantia: Garantia,
@@ -227,10 +146,19 @@ export function derivarFaseGarantia(
   ahora: Date = new Date(),
 ): FaseGarantia {
   const kind = normalizarKind(garantia.estado);
-  const nombre = resolverNombreFase(kind, garantia.estado, catalogos);
-  const arcos = arcosAlcanzadosGarantia(garantia);
+  const seg = garantia.seguimiento;
+  const nombre =
+    seg?.fase_etiqueta.trim() ||
+    obtenerEtiquetaCatalogo(catalogos, "estado", garantia.estado);
 
   if (kind === "cancelado") {
+    const arcos = faseValida(seg?.fase) ?? 1;
+    const fecha = garantia.cerrado_en ?? seg?.en_fase_desde;
+    const meta =
+      fecha && !Number.isNaN(Date.parse(fecha))
+        ? formatearFechaCortaGarantia(fecha)
+        : null;
+
     return {
       kind,
       numero: null,
@@ -239,13 +167,13 @@ export function derivarFaseGarantia(
       enCarril: false,
       detenido: false,
       diasEnFase: null,
-      meta: HASTA_DONDE[arcos],
+      meta,
       metaCompacta: null,
     };
   }
 
   if (kind === "cerrado") {
-    const fecha = garantia.cerrado_en ?? garantia.fase_desde;
+    const fecha = garantia.cerrado_en ?? seg?.en_fase_desde;
     const meta =
       fecha && !Number.isNaN(Date.parse(fecha))
         ? formatearFechaCortaGarantia(fecha)
@@ -264,7 +192,7 @@ export function derivarFaseGarantia(
   }
 
   if (kind === "entregado") {
-    const fecha = garantia.fase_desde;
+    const fecha = seg?.en_fase_desde;
     const meta =
       fecha && !Number.isNaN(Date.parse(fecha))
         ? formatearFechaCortaGarantia(fecha)
@@ -282,54 +210,27 @@ export function derivarFaseGarantia(
     };
   }
 
-  const numero = NUMERO_POR_FASE[kind];
-  const umbral = DIAS_PARA_DETENIDO_GARANTIA[numero];
-  const faseDesde =
-    garantia.fase_desde ??
-    (kind === "abierto" ? garantia.created_at : undefined);
-  const desdeMs = faseDesde ? Date.parse(faseDesde) : NaN;
-
-  if (!Number.isNaN(desdeMs)) {
-    const transcurridoMs = Math.max(0, ahora.getTime() - desdeMs);
-    const diasCalculados = Math.floor(transcurridoMs / MS_POR_DIA);
-    const diasEnFase =
-      garantia.dias_en_fase !== undefined
-        ? Math.max(0, garantia.dias_en_fase)
-        : diasCalculados;
-    const detenido =
-      garantia.detenido ??
-      (umbral !== null && transcurridoMs > umbral * MS_POR_DIA);
-
+  const numero = faseValida(seg?.fase) ?? NUMERO_POR_FASE[kind];
+  if (!seg) {
     return {
       kind,
       numero,
       nombre,
       arcos: numero,
       enCarril: true,
-      detenido,
-      diasEnFase,
-      meta: textoRelativoGarantia(transcurridoMs),
-      metaCompacta: detenido ? `${diasEnFase} d` : null,
+      detenido: false,
+      diasEnFase: null,
+      meta: null,
+      metaCompacta: null,
     };
   }
 
-  if (garantia.dias_en_fase !== undefined) {
-    const diasEnFase = Math.max(0, garantia.dias_en_fase);
-    const detenido =
-      garantia.detenido ?? (umbral !== null && diasEnFase > umbral);
-
-    return {
-      kind,
-      numero,
-      nombre,
-      arcos: numero,
-      enCarril: true,
-      detenido,
-      diasEnFase,
-      meta: `hace ${diasEnFase} d`,
-      metaCompacta: detenido ? `${diasEnFase} d` : null,
-    };
-  }
+  const diasEnFase = Math.max(0, seg.dias_en_fase);
+  const detenido = seg.detenido;
+  const desdeMs = Date.parse(seg.en_fase_desde);
+  const meta = !Number.isNaN(desdeMs)
+    ? textoRelativoGarantia(ahora.getTime() - desdeMs)
+    : `hace ${diasEnFase} d`;
 
   return {
     kind,
@@ -337,9 +238,9 @@ export function derivarFaseGarantia(
     nombre,
     arcos: numero,
     enCarril: true,
-    detenido: garantia.detenido ?? false,
-    diasEnFase: null,
-    meta: null,
-    metaCompacta: null,
+    detenido,
+    diasEnFase,
+    meta,
+    metaCompacta: detenido ? `${diasEnFase} d` : null,
   };
 }

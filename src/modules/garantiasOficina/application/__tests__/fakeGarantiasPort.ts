@@ -8,12 +8,17 @@ import type {
 } from "../../domain/comandos";
 import type {
   ArticuloGarantia,
+  AuditoriaEntregaGarantia,
+  ContadoresGarantias,
   DetalleGarantia,
   EventoGarantia,
+  FiltrosContadoresGarantias,
   FiltrosGarantias,
   Garantia,
   ImagenGarantia,
   PaginaGarantias,
+  RutaArticuloGarantia,
+  SeguimientoGarantia,
 } from "../../domain/garantia";
 import type {
   GarantiasPort,
@@ -107,6 +112,89 @@ export function makeFakeDetalleGarantia(
   };
 }
 
+export function makeFakeSeguimiento(
+  overrides: Partial<SeguimientoGarantia> = {},
+): SeguimientoGarantia {
+  return {
+    fase: 1,
+    fase_etiqueta: "Abierto",
+    en_fase_desde: "2026-11-15T09:00:00Z",
+    dias_en_fase: 0,
+    detenido: false,
+    umbral_dias: 2,
+    ultimo_movimiento: "2026-11-15T09:00:00Z",
+    dias_sin_movimiento: 0,
+    vista: { codigo: "por_recibir", etiqueta: "Por recibir" },
+    grupo_app: { codigo: "por_recolectar", etiqueta: "Por recolectar" },
+    paso_app: { numero: 1, etiqueta: "Abierto" },
+    hitos: [
+      {
+        codigo: "folio_abierto",
+        etiqueta: "Folio abierto",
+        fecha: "2026-11-15T09:00:00Z",
+        estado: "actual",
+      },
+    ],
+    ...overrides,
+  };
+}
+
+export function makeFakeRutaArticulo(
+  overrides: Partial<RutaArticuloGarantia> = {},
+): RutaArticuloGarantia {
+  return {
+    tipo: "antes_del_diagnostico",
+    tipo_etiqueta: "Según el diagnóstico",
+    pasos: [
+      {
+        codigo: "registrado",
+        etiqueta: "Registrado",
+        fecha: "2026-11-15T09:00:00Z",
+        estado: "hecho",
+      },
+      {
+        codigo: "en_revision",
+        etiqueta: "En revisión",
+        estado: "actual",
+      },
+      {
+        codigo: "segun_diagnostico",
+        etiqueta: "Según el diagnóstico",
+        estado: "pendiente",
+      },
+    ],
+    ...overrides,
+  };
+}
+
+export function makeFakeAuditoriaEntrega(
+  overrides: Partial<AuditoriaEntregaGarantia> = {},
+): AuditoriaEntregaGarantia {
+  return {
+    resultado: "sin_ubicacion",
+    resultado_etiqueta: "Sin ubicación",
+    entregado_en: "2026-12-08T00:10:00Z",
+    requiere_justificacion: false,
+    ...overrides,
+  };
+}
+
+export function makeFakeContadoresGarantias(
+  overrides: Partial<ContadoresGarantias> = {},
+): ContadoresGarantias {
+  return {
+    todas: 1,
+    vistas: [
+      { codigo: "por_recibir", etiqueta: "Por recibir", total: 1 },
+      { codigo: "en_revision", etiqueta: "En revisión", total: 0 },
+      { codigo: "proveedor_taller", etiqueta: "Proveedor y taller", total: 0 },
+      { codigo: "por_entregar", etiqueta: "Por entregar", total: 0 },
+      { codigo: "por_cerrar", etiqueta: "Por cerrar", total: 0 },
+    ],
+    ...overrides,
+  };
+}
+
 export function makeFakeCatalogosGarantias(
   overrides: Partial<CatalogosGarantias> = {},
 ): CatalogosGarantias {
@@ -164,6 +252,7 @@ export function makeFakeCatalogosGarantias(
     { codigo: "cambio_autorizado", etiqueta: "Cambio autorizado" },
     { codigo: "desenlace_registrado", etiqueta: "Desenlace registrado" },
     { codigo: "devolucion_fallida", etiqueta: "No se pudo devolver" },
+    { codigo: "entrega_fallida", etiqueta: "No se pudo entregar" },
     { codigo: "folio_entregado", etiqueta: "Folio entregado" },
     { codigo: "folio_cerrado", etiqueta: "Folio cerrado" },
     { codigo: "folio_cancelado", etiqueta: "Folio cancelado" },
@@ -220,10 +309,20 @@ export function makeFakeCatalogosGarantias(
       { codigo: "sin_desvio", etiqueta: "Sin desvío" },
       { codigo: "con_desvio", etiqueta: "Con desvío" },
       { codigo: "no_aplica", etiqueta: "No aplica" },
+      { codigo: "sin_ubicacion", etiqueta: "Sin ubicación" },
     ],
     tipos_imagen: [
       { codigo: "evidencia", etiqueta: "Evidencia" },
       { codigo: "firma", etiqueta: "Firma" },
+    ],
+    motivos_no_entrega: [
+      { codigo: "no_habia_nadie", etiqueta: "No había nadie" },
+      { codigo: "no_lo_quiso_recibir", etiqueta: "No lo quiso recibir" },
+      {
+        codigo: "direccion_no_encontrada",
+        etiqueta: "No encontré la dirección",
+      },
+      { codigo: "otro", etiqueta: "Otro motivo" },
     ],
     ...overrides,
   };
@@ -239,6 +338,8 @@ async function resolver<T>(fuente: Respuesta<T>): Promise<T> {
 
 export class FakeGarantiasPort implements GarantiasPort {
   listarResponse: Respuesta<PaginaGarantias> = makeFakePaginaGarantias();
+  obtenerContadoresResponse: Respuesta<ContadoresGarantias> =
+    makeFakeContadoresGarantias();
   obtenerResponse: Respuesta<DetalleGarantia> = makeFakeDetalleGarantia();
   obtenerCatalogosResponse: Respuesta<CatalogosGarantias> =
     makeFakeCatalogosGarantias();
@@ -267,6 +368,10 @@ export class FakeGarantiasPort implements GarantiasPort {
   listarCalls: Array<{
     filtros: FiltrosGarantias;
     pagina: PaginaSolicitada;
+    signal?: AbortSignal;
+  }> = [];
+  obtenerContadoresCalls: Array<{
+    filtros: FiltrosContadoresGarantias;
     signal?: AbortSignal;
   }> = [];
   obtenerCalls: Array<{ id: string; signal?: AbortSignal }> = [];
@@ -325,6 +430,15 @@ export class FakeGarantiasPort implements GarantiasPort {
     this.listarCalls.push({ filtros, pagina, signal });
     this.consumirError("listar");
     return resolver(this.listarResponse);
+  }
+
+  async obtenerContadores(
+    filtros: FiltrosContadoresGarantias = {},
+    signal?: AbortSignal,
+  ): Promise<ContadoresGarantias> {
+    this.obtenerContadoresCalls.push({ filtros, signal });
+    this.consumirError("obtenerContadores");
+    return resolver(this.obtenerContadoresResponse);
   }
 
   async obtener(id: string, signal?: AbortSignal): Promise<DetalleGarantia> {

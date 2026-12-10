@@ -8,186 +8,10 @@ import {
   type FaseGarantiaNumero,
 } from "./fase";
 import type {
-  ArticuloGarantia,
   EstadoHitoBitacora,
   EventoGarantia,
   Garantia,
-  HitoBitacoraGarantia,
 } from "./garantia";
-
-function ordenarCronologicamente(
-  eventos: readonly EventoGarantia[],
-): readonly EventoGarantia[] {
-  return [...eventos].sort(
-    (a, b) => Date.parse(a.created_at) - Date.parse(b.created_at),
-  );
-}
-
-function secuenciaPendienteEsperada(
-  origen: string,
-  articulo: ArticuloGarantia | undefined,
-): readonly string[] {
-  const baseCliente = [
-    "pendiente_recoleccion",
-    "recolectado",
-    "en_revision",
-  ];
-  const basePiso = ["en_revision"];
-  const tronco = origen === "piso" ? basePiso : baseCliente;
-  const terminal = origen === "piso" ? "reingresado_inventario" : "entregado";
-
-  if (!articulo) {
-    return [...tronco, "listo_entrega", terminal];
-  }
-
-  if (articulo.ruta === "proveedor" || articulo.etapa.includes("proveedor")) {
-    return [
-      ...tronco,
-      "orden_generada",
-      "enviado_proveedor",
-      "dictamen_recibido",
-      "reparado_proveedor",
-      "listo_entrega",
-      terminal,
-    ];
-  }
-
-  if (articulo.ruta === "taller" || articulo.etapa.includes("taller")) {
-    return [...tronco, "en_taller", "reparado_taller", "listo_entrega", terminal];
-  }
-
-  if (
-    articulo.etapa === "cambio_autorizado" ||
-    articulo.etapa === "standby"
-  ) {
-    return [...tronco, "cambio_autorizado", "standby"];
-  }
-
-  return [...tronco, "listo_entrega", terminal];
-}
-
-function etiquetaDeEventoBitacora(
-  evento: EventoGarantia,
-  catalogos: CatalogosGarantias | null,
-): { codigo: string; etiqueta: string } {
-  if (evento.etapa_hasta) {
-    return {
-      codigo: evento.etapa_hasta,
-      etiqueta: obtenerEtiquetaCatalogo(catalogos, "etapa", evento.etapa_hasta),
-    };
-  }
-  return {
-    codigo: evento.tipo,
-    etiqueta: obtenerEtiquetaCatalogo(catalogos, "tipo_evento", evento.tipo),
-  };
-}
-
-/**
- * Construye la bitácora del folio para el popover al pasar el cursor sobre la
- * columna Fase. Usa `garantia.bitacora` cuando el API la incluye; de lo
- * contrario la arma con las fechas reales de `eventos` y los pasos pendientes.
- */
-export function construirBitacoraFolio(
-  garantia: Garantia,
-  eventos: readonly EventoGarantia[] = [],
-  catalogos: CatalogosGarantias | null = null,
-  ahora: Date = new Date(),
-): readonly HitoBitacoraGarantia[] {
-  if (garantia.bitacora && garantia.bitacora.length > 0) {
-    return garantia.bitacora;
-  }
-
-  const fase = derivarFaseGarantia(garantia, catalogos, ahora);
-  const ordenados = ordenarCronologicamente(eventos);
-  const hitosRealizados: HitoBitacoraGarantia[] = [];
-  const codigosVistos = new Set<string>();
-
-  for (const evento of ordenados) {
-    const { codigo, etiqueta } = etiquetaDeEventoBitacora(evento, catalogos);
-    if (codigosVistos.has(codigo) && codigo !== "folio_cancelado") {
-      continue;
-    }
-    codigosVistos.add(codigo);
-
-    const esCancelacion =
-      evento.tipo === "folio_cancelado" || garantia.estado === "cancelado";
-    hitosRealizados.push({
-      codigo,
-      etiqueta,
-      fecha: evento.created_at,
-      estado:
-        evento.tipo === "folio_cancelado" && esCancelacion
-          ? "cancelado"
-          : "completado",
-    });
-  }
-
-  if (hitosRealizados.length === 0) {
-    hitosRealizados.push({
-      codigo: "folio_abierto",
-      etiqueta: obtenerEtiquetaCatalogo(
-        catalogos,
-        "tipo_evento",
-        "folio_abierto",
-      ),
-      fecha: garantia.created_at,
-      estado: "completado",
-    });
-    codigosVistos.add("folio_abierto");
-  }
-
-  if (garantia.estado === "cancelado") {
-    if (!codigosVistos.has("folio_cancelado")) {
-      hitosRealizados.push({
-        codigo: "folio_cancelado",
-        etiqueta: obtenerEtiquetaCatalogo(
-          catalogos,
-          "tipo_evento",
-          "folio_cancelado",
-        ),
-        fecha: garantia.cerrado_en ?? garantia.updated_at,
-        estado: "cancelado",
-      });
-    }
-    return hitosRealizados;
-  }
-
-  const ultimoIndex = hitosRealizados.length - 1;
-  if (garantia.estado !== "cerrado" && ultimoIndex >= 0) {
-    const ultimo = hitosRealizados[ultimoIndex];
-    hitosRealizados[ultimoIndex] = {
-      ...ultimo,
-      estado: "actual",
-      ...(fase.diasEnFase !== null ? { dias_en_paso: fase.diasEnFase } : {}),
-      ...(fase.detenido ? { detenido: true } : {}),
-    };
-  }
-
-  if (garantia.estado === "cerrado") {
-    return hitosRealizados;
-  }
-
-  const principal =
-    garantia.articulos.find((a) => a.rol === "original") ??
-    garantia.articulos[0];
-  const secuencia = secuenciaPendienteEsperada(garantia.origen, principal);
-  const etapaActual = principal?.etapa;
-  const indiceActual = etapaActual ? secuencia.indexOf(etapaActual) : -1;
-
-  const pendientes: HitoBitacoraGarantia[] = [];
-  for (let i = 0; i < secuencia.length; i += 1) {
-    const codigo = secuencia[i];
-    if (i <= indiceActual || codigosVistos.has(codigo)) continue;
-    pendientes.push({
-      codigo,
-      etiqueta: obtenerEtiquetaCatalogo(catalogos, "etapa", codigo),
-      fecha: null,
-      estado: "pendiente",
-    });
-  }
-
-  return [...hitosRealizados, ...pendientes];
-}
 
 export interface PasoFolioDetalle {
   readonly numero: FaseGarantiaNumero;
@@ -201,40 +25,24 @@ export interface PasoFolioDetalle {
 const CARRILES_FOLIO: ReadonlyArray<{
   numero: FaseGarantiaNumero;
   codigo: string;
-  evento: string;
+  hitoCodigo: string;
 }> = [
-  { numero: 1, codigo: "abierto", evento: "folio_abierto" },
-  { numero: 2, codigo: "en_proceso", evento: "folio_en_proceso" },
-  { numero: 3, codigo: "listo_entrega", evento: "folio_listo_entrega" },
-  { numero: 4, codigo: "entregado", evento: "folio_entregado" },
-  { numero: 5, codigo: "cerrado", evento: "folio_cerrado" },
+  { numero: 1, codigo: "abierto", hitoCodigo: "folio_abierto" },
+  { numero: 2, codigo: "en_proceso", hitoCodigo: "folio_en_proceso" },
+  { numero: 3, codigo: "listo_entrega", hitoCodigo: "listo_entrega" },
+  { numero: 4, codigo: "entregado", hitoCodigo: "entregado" },
+  { numero: 5, codigo: "cerrado", hitoCodigo: "folio_cerrado" },
 ];
 
-function ultimaFechaEventoPorTipo(
-  eventos: readonly EventoGarantia[],
-  tipo: string,
-): string | null {
-  let ultima: string | null = null;
-  let maxMs = Number.NEGATIVE_INFINITY;
-  for (const e of eventos) {
-    if (e.tipo !== tipo) continue;
-    const ms = Date.parse(e.created_at);
-    if (Number.isNaN(ms) || ms >= maxMs) {
-      maxMs = Number.isNaN(ms) ? maxMs : ms;
-      ultima = e.created_at;
-    }
-  }
-  return ultima;
-}
-
 /**
- * Construye la línea de 5 pasos del folio para el encabezado del detalle
- * (Abierto → En proceso → Listo para entrega → Entregado → Cerrado) y un texto
- * descriptivo del paso actual.
+ * Proyecta los 5 pasos de progreso del folio en el detalle usando `garantia.seguimiento`
+ * enviado por el API.
+ *
+ * @deprecated Se eliminará cuando `GarantiaWorkflowTimeline` consuma `seguimiento` directo.
  */
 export function construirPasosFolioDetalle(
   garantia: Garantia,
-  eventos: readonly EventoGarantia[],
+  _eventos: readonly EventoGarantia[],
   catalogos: CatalogosGarantias | null = null,
   ahora: Date = new Date(),
 ): {
@@ -242,33 +50,37 @@ export function construirPasosFolioDetalle(
   readonly pasoActualResumen: string;
 } {
   const fase = derivarFaseGarantia(garantia, catalogos, ahora);
+  const hitos = garantia.seguimiento?.hitos ?? [];
 
-  const pasos: PasoFolioDetalle[] = CARRILES_FOLIO.map((hito) => {
-    const fechaEvento =
-      ultimaFechaEventoPorTipo(eventos, hito.evento) ??
-      (hito.numero === 1 ? garantia.created_at : null) ??
-      (hito.numero === 5 && garantia.estado === "cerrado"
+  const pasos: PasoFolioDetalle[] = CARRILES_FOLIO.map((carril) => {
+    const hitoApi = hitos.find(
+      (h) => h.codigo === carril.hitoCodigo || h.codigo === carril.codigo,
+    );
+    const fechaPaso =
+      hitoApi?.fecha ??
+      (carril.numero === 1 ? garantia.created_at : null) ??
+      (carril.numero === 5 && garantia.estado === "cerrado"
         ? (garantia.cerrado_en ?? null)
         : null);
 
     let estado: EstadoHitoBitacora = "pendiente";
     if (!fase.enCarril) {
       estado =
-        hito.numero <= fase.arcos
-          ? hito.numero === fase.arcos
+        carril.numero <= fase.arcos
+          ? carril.numero === fase.arcos
             ? "cancelado"
             : "completado"
           : "pendiente";
     } else if (fase.numero === 5) {
       estado = "completado";
     } else if (fase.numero !== null) {
-      if (hito.numero < fase.numero) estado = "completado";
-      else if (hito.numero === fase.numero) estado = "actual";
+      if (carril.numero < fase.numero) estado = "completado";
+      else if (carril.numero === fase.numero) estado = "actual";
     }
 
     let meta: string | null = null;
-    if (fechaEvento) {
-      const ms = Date.parse(fechaEvento);
+    if (fechaPaso) {
+      const ms = Date.parse(fechaPaso);
       meta = Number.isNaN(ms)
         ? null
         : textoRelativoGarantia(ahora.getTime() - ms);
@@ -277,10 +89,10 @@ export function construirPasosFolioDetalle(
     }
 
     return {
-      numero: hito.numero,
-      codigo: hito.codigo,
-      etiqueta: obtenerEtiquetaCatalogo(catalogos, "estado", hito.codigo),
-      fecha: fechaEvento,
+      numero: carril.numero,
+      codigo: carril.codigo,
+      etiqueta: obtenerEtiquetaCatalogo(catalogos, "estado", carril.codigo),
+      fecha: fechaPaso,
       estado,
       meta,
     };

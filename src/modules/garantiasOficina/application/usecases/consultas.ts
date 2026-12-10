@@ -1,7 +1,9 @@
 import type { CatalogosGarantias } from "../../domain/catalogos";
 import { DomainError } from "../../domain/errors";
 import type {
+  ContadoresGarantias,
   DetalleGarantia,
+  FiltrosContadoresGarantias,
   FiltrosGarantias,
   PaginaGarantias,
 } from "../../domain/garantia";
@@ -20,6 +22,14 @@ export function listarGarantias(
   signal?: AbortSignal,
 ): Promise<PaginaGarantias> {
   return port.listar(filtros, pagina, signal);
+}
+
+export function obtenerContadoresGarantias(
+  port: GarantiasPort,
+  filtros: FiltrosContadoresGarantias = {},
+  signal?: AbortSignal,
+): Promise<ContadoresGarantias> {
+  return port.obtenerContadores(filtros, signal);
 }
 
 export function obtenerDetalleGarantia(

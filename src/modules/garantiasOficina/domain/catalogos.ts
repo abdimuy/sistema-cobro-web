@@ -32,6 +32,7 @@ export interface CatalogosGarantias {
   readonly roles_articulo: readonly OpcionCatalogo[];
   readonly auditorias_gps: readonly OpcionCatalogo[];
   readonly tipos_imagen: readonly OpcionCatalogo[];
+  readonly motivos_no_entrega: readonly OpcionCatalogo[];
 }
 
 export type ClaveCatalogoEtiquetas =
@@ -47,7 +48,8 @@ export type ClaveCatalogoEtiquetas =
   | "estado_cuenta"
   | "rol_articulo"
   | "auditoria_gps"
-  | "tipo_imagen";
+  | "tipo_imagen"
+  | "motivo_no_entrega";
 
 export const ETIQUETA_DESCONOCIDA: Record<ClaveCatalogoEtiquetas, string> = {
   etapa: "Otra etapa",
@@ -63,6 +65,7 @@ export const ETIQUETA_DESCONOCIDA: Record<ClaveCatalogoEtiquetas, string> = {
   rol_articulo: "Otro rol de artículo",
   auditoria_gps: "Sin información de auditoría",
   tipo_imagen: "Otra imagen",
+  motivo_no_entrega: "Otro motivo",
 };
 
 function listaOpcionesDeCategoria(
@@ -96,6 +99,8 @@ function listaOpcionesDeCategoria(
       return catalogos.auditorias_gps;
     case "tipo_imagen":
       return catalogos.tipos_imagen;
+    case "motivo_no_entrega":
+      return catalogos.motivos_no_entrega;
   }
 }
 

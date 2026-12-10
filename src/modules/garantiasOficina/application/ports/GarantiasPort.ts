@@ -1,7 +1,9 @@
 import type { IdentidadComando, SolicitudComandoArticulo, SolicitudComandoFolio, SolicitudAgregarArticulo, SolicitudAvanzarArticulo } from "../../domain/comandos";
 import type { CatalogosGarantias } from "../../domain/catalogos";
 import type {
+  ContadoresGarantias,
   DetalleGarantia,
+  FiltrosContadoresGarantias,
   FiltrosGarantias,
   PaginaGarantias,
 } from "../../domain/garantia";
@@ -51,6 +53,11 @@ export interface GarantiasPort {
     pagina: PaginaSolicitada,
     signal?: AbortSignal,
   ): Promise<PaginaGarantias>;
+
+  obtenerContadores(
+    filtros?: FiltrosContadoresGarantias,
+    signal?: AbortSignal,
+  ): Promise<ContadoresGarantias>;
 
   obtener(
     id: string,

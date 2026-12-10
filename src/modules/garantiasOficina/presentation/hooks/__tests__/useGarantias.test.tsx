@@ -174,7 +174,11 @@ describe("useBandejaGarantias", () => {
 
     renderHook(
       () =>
-        useBandejaGarantias({ vista: "proveedor_y_taller", q: "GA-002781" }),
+        useBandejaGarantias({
+          vista: "proveedor_taller",
+          q: "GA-002781",
+          mios: true,
+        }),
       { wrapper: wrapperDe(port) },
     );
 
@@ -183,8 +187,9 @@ describe("useBandejaGarantias", () => {
     });
 
     expect(port.listarCalls[0].filtros).toMatchObject({
-      vista: "proveedor_y_taller",
+      vista: "proveedor_taller",
       q: "GA-002781",
+      mios: true,
     });
   });
 

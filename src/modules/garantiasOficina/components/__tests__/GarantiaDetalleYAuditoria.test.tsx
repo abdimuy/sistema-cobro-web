@@ -9,6 +9,8 @@ import {
   makeFakeEvento,
   makeFakeGarantia,
   makeFakeImagen,
+  makeFakeRutaArticulo,
+  makeFakeSeguimiento,
 } from "../../application/__tests__/fakeGarantiasPort";
 import { DomainError } from "../../domain/errors";
 import { GarantiasProvider } from "../../presentation/context/GarantiasProvider";
@@ -86,7 +88,14 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
 
     rerender(
       <GarantiaWorkflowTimeline
-        garantia={makeFakeGarantia({ estado: "cancelado", fase_alcanzada: 2 })}
+        garantia={makeFakeGarantia({
+          estado: "cancelado",
+          seguimiento: makeFakeSeguimiento({
+            fase: undefined,
+            fase_etiqueta: "Cancelado",
+            en_fase_desde: "2026-12-03T18:00:00Z",
+          }),
+        })}
         eventos={[]}
         catalogos={catalogos}
       />,
@@ -94,9 +103,35 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
     expect(screen.getByText("Cancelada")).toBeInTheDocument();
   });
 
-  it("RutaArticuloTimeline muestra 'Según el diagnóstico' antes de diagnosticar y la ruta elegida después", () => {
+  it("RutaArticuloTimeline pinta 'Según el diagnóstico' antes de diagnosticar y la ruta elegida después desde ruta_articulo", () => {
     const garantia = makeFakeGarantia({ origen: "piso" });
-    const sinDiag = makeFakeArticulo({ clave: "REF-11", etapa: "en_revision" });
+    const sinDiag = makeFakeArticulo({
+      clave: "REF-11",
+      etapa: "en_revision",
+      ruta_articulo: makeFakeRutaArticulo({
+        tipo: "antes_del_diagnostico",
+        tipo_etiqueta: "Según el diagnóstico",
+        pasos: [
+          {
+            codigo: "registrado",
+            etiqueta: "Registrado",
+            fecha: "2026-12-07T16:00:00Z",
+            estado: "hecho",
+          },
+          {
+            codigo: "en_revision",
+            etiqueta: "En revisión",
+            fecha: "2026-12-08T16:00:00Z",
+            estado: "actual",
+          },
+          {
+            codigo: "segun_diagnostico",
+            etiqueta: "Según el diagnóstico",
+            estado: "pendiente",
+          },
+        ],
+      }),
+    });
 
     const { rerender } = renderConGarantias(
       <RutaArticuloTimeline
@@ -110,34 +145,44 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
 
     const lista = screen.getByRole("list", { name: "Ruta del artículo REF-11" });
     expect(lista).toHaveTextContent("Según el diagnóstico");
-    expect(
-      screen.getByText("Se completa al registrar el diagnóstico"),
-    ).toBeInTheDocument();
+    expect(screen.getAllByText("Según el diagnóstico").length).toBeGreaterThanOrEqual(
+      2,
+    );
 
     const enProveedor = makeFakeArticulo({
       id: "art-prov",
       clave: "LAV-19",
       ruta: "proveedor",
       etapa: "enviado_proveedor",
+      ruta_articulo: makeFakeRutaArticulo({
+        tipo: "proveedor",
+        tipo_etiqueta: "Proveedor",
+        pasos: [
+          {
+            codigo: "registrado",
+            etiqueta: "Registrado",
+            fecha: "2026-12-07T16:00:00Z",
+            estado: "hecho",
+          },
+          {
+            codigo: "enviado_proveedor",
+            etiqueta: "Enviado a proveedor",
+            fecha: "2026-12-08T16:00:00Z",
+            estado: "actual",
+          },
+        ],
+      }),
     });
     rerender(
       <RutaArticuloTimeline
         garantia={garantia}
         articulo={enProveedor}
-        eventos={[
-          makeFakeEvento({
-            articulo_ref: "art-prov",
-            tipo: "diagnostico_registrado",
-            etapa_hasta: "orden_generada",
-            rol_decisor: "oficina",
-            created_at: "2026-12-08T16:00:00Z",
-          }),
-        ]}
+        eventos={[]}
         catalogos={catalogos}
       />,
     );
 
-    expect(screen.getByText("Proveedor · Oficina decidió")).toBeInTheDocument();
+    expect(screen.getByText("Proveedor")).toBeInTheDocument();
     expect(
       screen.getByRole("list", { name: "Ruta del artículo LAV-19" }),
     ).toHaveTextContent("Enviado a proveedor");
@@ -370,6 +415,66 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
     expect(port.ejecutarComandoFolioCalls[1].comando).toEqual({
       tipo: "cerrar",
       justificacion_desvio: "Cliente pidió entrega en domicilio alterno.",
+    });
+  });
+
+  it("GarantiaAuditoriaTab bloquea el cierre si hubo desvío y la justificación está vacía", async () => {
+    const user = userEvent.setup();
+    const port = new FakeGarantiasPort();
+    const onSuccess = vi.fn();
+
+    render(
+      <GarantiasProvider port={port} catalogosIniciales={catalogos}>
+        <GarantiaAuditoriaTab
+          garantia={makeFakeGarantia({ id: "gar-desvio", estado: "entregado" })}
+          eventos={[
+            makeFakeEvento({
+              tipo: "folio_entregado",
+              distancia_entrega_m: 620,
+              auditoria_gps: "con_desvio",
+              gps_lat: 19.4,
+              gps_lon: -102.05,
+            }),
+          ]}
+          permisos={["garantias:cerrar"]}
+          etiqueta={(cat, cod) =>
+            cat === "auditoria_gps" ? "Con desvío" : cod
+          }
+          domicilio="Av. Madero 420"
+          onSuccess={onSuccess}
+        />
+      </GarantiasProvider>,
+    );
+
+    expect(
+      screen.getByText("Justificación de desvío (requerida)"),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Confirmar cierre" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "La justificación de desvío es obligatoria para cerrar la garantía.",
+    );
+    expect(port.ejecutarComandoFolioCalls).toHaveLength(0);
+
+    const textarea = screen.getByRole("textbox", {
+      name: "Justificación de desvío",
+    });
+    fireEvent.change(textarea, { target: { value: "   " } });
+    await user.click(screen.getByRole("button", { name: "Confirmar cierre" }));
+    expect(port.ejecutarComandoFolioCalls).toHaveLength(0);
+
+    fireEvent.change(textarea, {
+      target: { value: "Entrega autorizada en tienda." },
+    });
+    await user.click(screen.getByRole("button", { name: "Confirmar cierre" }));
+
+    await waitFor(() => {
+      expect(port.ejecutarComandoFolioCalls).toHaveLength(1);
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+    });
+    expect(port.ejecutarComandoFolioCalls[0].comando).toEqual({
+      tipo: "cerrar",
+      justificacion_desvio: "Entrega autorizada en tienda.",
     });
   });
 

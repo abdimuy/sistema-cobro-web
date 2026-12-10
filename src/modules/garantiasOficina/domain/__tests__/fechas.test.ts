@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   esRangoFechasValido,
+  formatearFechaConAnioGarantia,
   formatearFechaDiaGarantia,
   formatearFechaHoraGarantia,
   rangoFiltroGarantias,
@@ -92,6 +93,19 @@ describe("fechas de Garantías de oficina (tiempoDeNegocio)", () => {
 
     it("conserva el texto original si el día es inválido", () => {
       expect(formatearFechaDiaGarantia("sin-fecha")).toBe("sin-fecha");
+    });
+  });
+
+  describe("formatearFechaConAnioGarantia", () => {
+    it("formatea en DD/MM/AAAA anclado a ZONA_DE_NEGOCIO", () => {
+      // 2026-12-09T00:10:00Z = 08/12/2026 18:10 en America/Mexico_City.
+      expect(formatearFechaConAnioGarantia("2026-12-09T00:10:00Z")).toBe(
+        "08/12/2026",
+      );
+    });
+
+    it("conserva el texto original si es inválido", () => {
+      expect(formatearFechaConAnioGarantia("invalido")).toBe("invalido");
     });
   });
 });

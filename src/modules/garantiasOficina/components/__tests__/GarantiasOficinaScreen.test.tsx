@@ -275,6 +275,18 @@ describe("GarantiasOficinaScreen", () => {
       id: "gar-taller",
       folio: "G-900",
       estado: "en_proceso",
+      seguimiento: {
+        fase: 2,
+        fase_etiqueta: "En proceso",
+        en_fase_desde: "2026-11-13T14:00:00Z",
+        dias_en_fase: 2,
+        detenido: false,
+        ultimo_movimiento: "2026-11-13T14:00:00Z",
+        dias_sin_movimiento: 2,
+        vista: { codigo: "proveedor_taller", etiqueta: "Proveedor y taller" },
+        grupo_app: { codigo: "en_oficina", etiqueta: "En la oficina" },
+        hitos: [],
+      },
       articulos: [
         {
           id: "art-taller",
@@ -295,7 +307,7 @@ describe("GarantiasOficinaScreen", () => {
       todas: 10,
       por_recibir: 2,
       en_revision: 1,
-      proveedor_y_taller: 4,
+      proveedor_taller: 4,
       por_entregar: 2,
       por_cerrar: 1,
     };
@@ -321,7 +333,7 @@ describe("GarantiasOficinaScreen", () => {
     };
 
     mocks.bandeja.mockImplementation((filtros: Record<string, unknown>) =>
-      filtros.vista === "proveedor_y_taller" ? respTaller : respTodas,
+      filtros.vista === "proveedor_taller" ? respTaller : respTodas,
     );
 
     montarPantalla();
@@ -334,7 +346,7 @@ describe("GarantiasOficinaScreen", () => {
     );
 
     expect(mocks.bandeja).toHaveBeenLastCalledWith(
-      expect.objectContaining({ vista: "proveedor_y_taller" }),
+      expect.objectContaining({ vista: "proveedor_taller" }),
       undefined,
       0,
     );
@@ -345,7 +357,7 @@ describe("GarantiasOficinaScreen", () => {
       target: { value: "LAV-19" },
     });
     expect(mocks.bandeja).toHaveBeenLastCalledWith(
-      expect.objectContaining({ vista: "proveedor_y_taller", q: "LAV-19" }),
+      expect.objectContaining({ vista: "proveedor_taller", q: "LAV-19" }),
       undefined,
       0,
     );

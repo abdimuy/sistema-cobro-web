@@ -9,6 +9,7 @@ import { DomainError } from "../../../domain/errors";
 import { nuevaIdentidadComando } from "../../../domain/comandos";
 import { GarantiasProvider } from "../../../presentation/context/GarantiasProvider";
 import { useCatalogosGarantias } from "../../../presentation/hooks/useCatalogosGarantias";
+import { useContadoresGarantias } from "../../../presentation/hooks/useContadoresGarantias";
 import {
   useBandejaGarantias,
   useDetalleGarantia,
@@ -65,6 +66,7 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
       roles_articulo: [{ codigo: "rol_art_inv", etiqueta: "Artículo inventado" }],
       auditorias_gps: [{ codigo: "aud_inv", etiqueta: "Auditoría inventada" }],
       tipos_imagen: [{ codigo: "img_inv", etiqueta: "Imagen inventada" }],
+      motivos_no_entrega: [{ codigo: "mot_inv", etiqueta: "Motivo inventado" }],
     };
 
     server.use(
@@ -85,7 +87,7 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
     expect(result.current.catalogos).toEqual(catalogoInventado);
   });
 
-  it("consume el catálogo completo real del API (19 etapas, 8 ubicaciones, 6 estados, 17 eventos)", async () => {
+  it("consume el catálogo completo real del API (19 etapas, 8 ubicaciones, 6 estados, 18 eventos, 4 motivos)", async () => {
     server.use(...garantiasOficinaHandlers());
 
     const { result } = renderHook(() => useCatalogosGarantias(), {
@@ -100,20 +102,42 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
     expect(result.current.catalogos?.etapas_detalle).toHaveLength(19);
     expect(result.current.catalogos?.ubicaciones_detalle).toHaveLength(8);
     expect(result.current.catalogos?.estados_detalle).toHaveLength(6);
-    expect(result.current.catalogos?.tipos_evento_detalle).toHaveLength(17);
+    expect(result.current.catalogos?.tipos_evento_detalle).toHaveLength(18);
+    expect(result.current.catalogos?.auditorias_gps).toHaveLength(4);
+    expect(result.current.catalogos?.motivos_no_entrega).toHaveLength(4);
     expect(result.current.catalogos?.origenes).toEqual([
       { codigo: "cliente", etiqueta: "Cliente" },
       { codigo: "piso", etiqueta: "Piso" },
     ]);
   });
 
-  it("consulta la bandeja con contadores de vistas, siguiente paso, detenido, bitácora y ruta del artículo", async () => {
-    let urlCapturada: URL | undefined;
+  it("consulta GET /garantias/contadores y bandeja con seguimiento, siguiente_paso y hitos reales", async () => {
+    let urlListar: URL | undefined;
+    let urlContadores: URL | undefined;
     server.use(
       ...garantiasOficinaHandlers({
+        contadores: {
+          assertParams: (url) => {
+            urlContadores = url;
+          },
+          response: {
+            todas: 21,
+            vistas: [
+              { codigo: "por_recibir", etiqueta: "Por recibir", total: 3 },
+              { codigo: "en_revision", etiqueta: "En revisión", total: 5 },
+              {
+                codigo: "proveedor_taller",
+                etiqueta: "Proveedor y taller",
+                total: 7,
+              },
+              { codigo: "por_entregar", etiqueta: "Por entregar", total: 2 },
+              { codigo: "por_cerrar", etiqueta: "Por cerrar", total: 4 },
+            ],
+          },
+        },
         listar: {
           assertParams: (url) => {
-            urlCapturada = url;
+            urlListar = url;
           },
           response: {
             items: [
@@ -121,36 +145,59 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
                 id: "gar-bandeja",
                 folio: "GA-002781",
                 origen: "cliente",
-                cliente_id: 40,
+                cliente_id: 24037,
                 cliente_nombre: "Martha Elena Cisneros",
-                cliente_telefono: "3515120099",
                 ciudad: "Zamora",
                 estado: "en_proceso",
                 description: "Lavadora 19 kg",
                 abierto_por: "uid-oficina",
                 created_at: "2026-11-25T18:10:00Z",
                 updated_at: "2026-11-29T16:00:00Z",
-                fase_desde: "2026-11-27T12:00:00Z",
-                fase_alcanzada: 2,
-                dias_en_fase: 12,
-                detenido: true,
-                siguiente_paso: "Registrar dictamen",
-                bitacora: [
-                  {
-                    codigo: "folio_abierto",
-                    etiqueta: "Folio abierto",
-                    fecha: "2026-11-25T18:10:00Z",
-                    estado: "completado",
+                seguimiento: {
+                  fase: 2,
+                  fase_etiqueta: "En proceso",
+                  en_fase_desde: "2026-11-26T09:00:00Z",
+                  dias_en_fase: 12,
+                  detenido: true,
+                  umbral_dias: 10,
+                  ultimo_movimiento: "2026-11-29T10:00:00Z",
+                  dias_sin_movimiento: 10,
+                  siguiente_paso: {
+                    accion: "avanzar_articulo",
+                    etiqueta: "Recibir dictamen",
+                    articulo_id: "art-1",
+                    etapa_destino: "dictamen_recibido",
                   },
-                  {
-                    codigo: "enviado_proveedor",
-                    etiqueta: "Enviado a proveedor",
-                    fecha: "2026-11-29T16:00:00Z",
-                    estado: "actual",
-                    dias_en_paso: 10,
-                    detenido: true,
+                  vista: {
+                    codigo: "proveedor_taller",
+                    etiqueta: "Proveedor y taller",
                   },
-                ],
+                  grupo_app: {
+                    codigo: "en_oficina",
+                    etiqueta: "En la oficina",
+                  },
+                  paso_app: { numero: 3, etiqueta: "En la oficina" },
+                  articulo_principal: "Lavadora 19 kg",
+                  hitos: [
+                    {
+                      codigo: "folio_abierto",
+                      etiqueta: "Folio abierto",
+                      fecha: "2026-11-25T18:10:00Z",
+                      estado: "hecho",
+                    },
+                    {
+                      codigo: "enviado_proveedor",
+                      etiqueta: "Enviado a proveedor",
+                      fecha: "2026-11-29T16:00:00Z",
+                      estado: "actual",
+                    },
+                    {
+                      codigo: "dictamen_recibido",
+                      etiqueta: "Dictamen recibido",
+                      estado: "pendiente",
+                    },
+                  ],
+                },
                 articulos: [
                   {
                     id: "art-1",
@@ -159,38 +206,16 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
                     clave: "LAV-19",
                     description: "Lavadora 19 kg",
                     ruta: "proveedor",
-                    etapa: "dictamen_recibido",
+                    etapa: "enviado_proveedor",
                     ubicacion: "proveedor",
                     created_at: "2026-11-25T18:10:00Z",
                     updated_at: "2026-11-29T16:00:00Z",
-                    ruta_pasos: [
-                      {
-                        codigo: "registrado",
-                        etiqueta: "Registrado",
-                        fecha: "2026-11-25T18:10:00Z",
-                        estado: "completado",
-                      },
-                      {
-                        codigo: "dictamen_recibido",
-                        etiqueta: "Dictamen recibido",
-                        fecha: "2026-11-29T16:00:00Z",
-                        estado: "actual",
-                      },
-                    ],
                   },
                 ],
               },
             ],
             next_cursor: "",
             has_more: false,
-            contadores_vistas: {
-              todas: 21,
-              por_recibir: 3,
-              en_revision: 5,
-              proveedor_y_taller: 7,
-              por_entregar: 2,
-              por_cerrar: 4,
-            },
           },
         },
       }),
@@ -199,8 +224,9 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
     const { result } = renderHook(
       () => ({
         catalogos: useCatalogosGarantias(),
+        contadores: useContadoresGarantias({ q: "Martha" }),
         bandeja: useBandejaGarantias({
-          vista: "proveedor_y_taller",
+          vista: "proveedor_taller",
           q: "Martha",
         }),
       }),
@@ -209,29 +235,36 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
 
     await waitFor(() => {
       expect(result.current.catalogos.cargando).toBe(false);
+      expect(result.current.contadores.cargando).toBe(false);
       expect(result.current.bandeja.cargando).toBe(false);
     });
 
-    expect(urlCapturada?.searchParams.get("vista")).toBe("proveedor_y_taller");
-    expect(urlCapturada?.searchParams.get("q")).toBe("Martha");
-    expect(result.current.bandeja.pagina?.contadores_vistas).toEqual({
+    expect(urlContadores?.searchParams.get("q")).toBe("Martha");
+    expect(urlListar?.searchParams.get("vista")).toBe("proveedor_taller");
+    expect(urlListar?.searchParams.get("q")).toBe("Martha");
+    expect(result.current.contadores.contadores).toMatchObject({
       todas: 21,
-      por_recibir: 3,
-      en_revision: 5,
-      proveedor_y_taller: 7,
-      por_entregar: 2,
-      por_cerrar: 4,
     });
-    expect(result.current.bandeja.pagina?.items[0]).toMatchObject({
-      cliente_nombre: "Martha Elena Cisneros",
+    expect(result.current.contadores.contadores?.vistas[2]).toEqual({
+      codigo: "proveedor_taller",
+      etiqueta: "Proveedor y taller",
+      total: 7,
+    });
+    expect(result.current.bandeja.pagina?.items[0].cliente_nombre).toBe(
+      "Martha Elena Cisneros",
+    );
+    expect(result.current.bandeja.pagina?.items[0].seguimiento).toMatchObject({
       dias_en_fase: 12,
       detenido: true,
-      siguiente_paso: "Registrar dictamen",
+      articulo_principal: "Lavadora 19 kg",
+      siguiente_paso: {
+        accion: "avanzar_articulo",
+        etiqueta: "Recibir dictamen",
+      },
     });
-    expect(result.current.bandeja.pagina?.items[0].bitacora).toHaveLength(2);
-    expect(
-      result.current.bandeja.pagina?.items[0].articulos[0].ruta_pasos,
-    ).toHaveLength(2);
+    expect(result.current.bandeja.pagina?.items[0].seguimiento?.hitos).toHaveLength(
+      3,
+    );
   });
 
   it("consulta el detalle completo con firma de conformidad y auditoría GPS", async () => {

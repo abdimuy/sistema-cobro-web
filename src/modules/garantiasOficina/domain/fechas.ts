@@ -55,6 +55,25 @@ const FORMATO_FECHA_DIA = new Intl.DateTimeFormat("es-MX", {
   timeZone: ZONA_DE_NEGOCIO,
 });
 
+const PARTES_FECHA_ANIO = new Intl.DateTimeFormat("en-GB", {
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  timeZone: ZONA_DE_NEGOCIO,
+});
+
+/** Formatea una fecha ISO/RFC3339 en zona fija de negocio como `DD/MM/AAAA`. */
+export function formatearFechaConAnioGarantia(valor: string): string {
+  const d = new Date(valor);
+  if (Number.isNaN(d.getTime())) return valor;
+  const mapa: Record<string, string> = {};
+  for (const parte of PARTES_FECHA_ANIO.formatToParts(d)) {
+    mapa[parte.type] = parte.value;
+  }
+  if (!mapa.day || !mapa.month || !mapa.year) return valor;
+  return `${mapa.day}/${mapa.month}/${mapa.year}`;
+}
+
 /**
  * Formatea un instante ISO/RFC3339 en la zona fija del negocio (`ZONA_DE_NEGOCIO`).
  * Lista para usarse en `GarantiasOficinaScreen.tsx` en lugar del helper local.

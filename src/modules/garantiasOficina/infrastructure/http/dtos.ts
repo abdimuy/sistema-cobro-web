@@ -1,6 +1,6 @@
 // DTOs HTTP del módulo de garantías (/v2/garantias*).
 // Reflejan exactamente los structs JSON de msp-api:
-// internal/garantias/infra/garhttp/dto.go, dto_imagenes.go y catálogos.
+// internal/garantias/infra/garhttp/dto.go, dto_catalogos.go y dto_imagenes.go.
 
 export interface ImagenDTO {
   readonly id: string;
@@ -11,29 +11,70 @@ export interface ImagenDTO {
   readonly url: string;
 }
 
-export interface ContadoresVistasGarantiasDTO {
+export interface CodigoEtiquetaDTO {
+  readonly codigo: string;
+  readonly etiqueta: string;
+}
+
+export interface PasoAppDTO {
+  readonly numero: number;
+  readonly etiqueta: string;
+}
+
+export interface SiguientePasoDTO {
+  readonly accion: string;
+  readonly etiqueta: string;
+  readonly articulo_id?: string | null;
+  readonly etapa_destino?: string | null;
+}
+
+export interface PasoDTO {
+  readonly codigo: string;
+  readonly etiqueta: string;
+  readonly fecha?: string | null;
+  readonly estado: string;
+}
+
+export interface RutaArticuloDTO {
+  readonly tipo: string;
+  readonly tipo_etiqueta: string;
+  readonly pasos: readonly PasoDTO[];
+}
+
+export interface SeguimientoDTO {
+  readonly fase?: number | null;
+  readonly fase_etiqueta: string;
+  readonly en_fase_desde: string;
+  readonly dias_en_fase: number;
+  readonly detenido: boolean;
+  readonly umbral_dias?: number | null;
+  readonly ultimo_movimiento: string;
+  readonly dias_sin_movimiento: number;
+  readonly siguiente_paso?: SiguientePasoDTO | null;
+  readonly vista?: CodigoEtiquetaDTO | null;
+  readonly grupo_app: CodigoEtiquetaDTO;
+  readonly paso_app?: PasoAppDTO | null;
+  readonly articulo_principal?: string | null;
+  readonly hitos: readonly PasoDTO[];
+}
+
+export interface AuditoriaEntregaDTO {
+  readonly resultado: string;
+  readonly resultado_etiqueta: string;
+  readonly distancia_m?: number | null;
+  readonly entregado_en?: string | null;
+  readonly requiere_justificacion: boolean;
+}
+
+export interface ContadorVistaDTO {
+  readonly codigo: string;
+  readonly etiqueta: string;
+  readonly total: number;
+}
+
+export interface ContadoresGarantiasResponseDTO {
   readonly todas: number;
-  readonly por_recibir: number;
-  readonly en_revision: number;
-  readonly proveedor_y_taller: number;
-  readonly por_entregar: number;
-  readonly por_cerrar: number;
-}
-
-export interface HitoBitacoraGarantiaDTO {
-  readonly codigo: string;
-  readonly etiqueta: string;
-  readonly fecha: string | null;
-  readonly estado: string;
-  readonly dias_en_paso?: number | null;
-  readonly detenido?: boolean | null;
-}
-
-export interface PasoRutaArticuloDTO {
-  readonly codigo: string;
-  readonly etiqueta: string;
-  readonly fecha: string | null;
-  readonly estado: string;
+  readonly vistas: readonly ContadorVistaDTO[];
 }
 
 export interface ArticuloDTO {
@@ -52,7 +93,8 @@ export interface ArticuloDTO {
   readonly cerrado_en?: string | null;
   readonly created_at: string;
   readonly updated_at: string;
-  readonly ruta_pasos?: readonly PasoRutaArticuloDTO[] | null;
+  readonly ruta_articulo?: RutaArticuloDTO | null;
+  readonly siguiente_paso?: SiguientePasoDTO | null;
 }
 
 export interface GarantiaDTO {
@@ -61,7 +103,6 @@ export interface GarantiaDTO {
   readonly origen: string;
   readonly cliente_id?: number | null;
   readonly cliente_nombre?: string | null;
-  readonly cliente_telefono?: string | null;
   readonly venta_id?: number | null;
   readonly estado_cuenta?: string | null;
   readonly estado: string;
@@ -79,12 +120,7 @@ export interface GarantiaDTO {
   readonly cerrado_en?: string | null;
   readonly created_at: string;
   readonly updated_at: string;
-  readonly fase_desde?: string | null;
-  readonly fase_alcanzada?: number | null;
-  readonly dias_en_fase?: number | null;
-  readonly detenido?: boolean | null;
-  readonly siguiente_paso?: string | null;
-  readonly bitacora?: readonly HitoBitacoraGarantiaDTO[] | null;
+  readonly seguimiento?: SeguimientoDTO | null;
   readonly articulos: readonly ArticuloDTO[];
 }
 
@@ -94,6 +130,7 @@ export interface EventoDTO {
   readonly articulo_ref?: string | null;
   readonly tipo: string;
   readonly description: string;
+  readonly motivo?: string | null;
   readonly etapa_desde?: string | null;
   readonly etapa_hasta?: string | null;
   readonly usuario: string;
@@ -112,12 +149,12 @@ export interface ListarGarantiasResponseDTO {
   readonly items: readonly GarantiaDTO[];
   readonly next_cursor: string;
   readonly has_more: boolean;
-  readonly contadores_vistas?: ContadoresVistasGarantiasDTO | null;
 }
 
 export interface ObtenerGarantiaResponseDTO {
   readonly garantia: GarantiaDTO;
   readonly eventos: readonly EventoDTO[];
+  readonly auditoria_entrega?: AuditoriaEntregaDTO | null;
 }
 
 export interface TransicionGarantiaDTO {
@@ -154,6 +191,7 @@ export interface CatalogosGarantiasDTO {
   readonly roles_articulo: readonly OpcionCatalogoDTO[];
   readonly auditorias_gps: readonly OpcionCatalogoDTO[];
   readonly tipos_imagen: readonly OpcionCatalogoDTO[];
+  readonly motivos_no_entrega: readonly OpcionCatalogoDTO[];
 }
 
 export interface UsuarioActualDTO {

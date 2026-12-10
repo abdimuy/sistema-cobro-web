@@ -12,18 +12,22 @@ import type {
   PaginaSolicitada,
 } from "../../application/ports/GarantiasPort";
 import type {
+  ContadoresGarantias,
   DetalleGarantia,
+  FiltrosContadoresGarantias,
   FiltrosGarantias,
   PaginaGarantias,
 } from "../../domain/garantia";
 import type {
   CatalogosGarantiasDTO,
+  ContadoresGarantiasResponseDTO,
   ListarGarantiasResponseDTO,
   ObtenerGarantiaResponseDTO,
   UsuarioActualDTO,
 } from "./dtos";
 import {
   mapCatalogosGarantias,
+  mapContadoresGarantias,
   mapDetalleGarantia,
   mapPaginaGarantias,
   mapPermisosUsuario,
@@ -186,7 +190,7 @@ export class HttpGarantiasAdapter implements GarantiasPort {
     signal?: AbortSignal,
   ): Promise<PaginaGarantias> {
     try {
-      const { vista, q, ...restoFiltros } = filtros;
+      const { vista, q, mios, ...restoFiltros } = filtros;
       const busquedaLimpia = q?.trim();
       const { data } = await this.client.get<ListarGarantiasResponseDTO>(
         "/garantias",
@@ -195,6 +199,7 @@ export class HttpGarantiasAdapter implements GarantiasPort {
             ...restoFiltros,
             ...(vista && vista !== "todas" ? { vista } : {}),
             ...(busquedaLimpia ? { q: busquedaLimpia } : {}),
+            ...(mios !== undefined ? { mios } : {}),
             limit: pagina.limit,
             ...(pagina.cursor ? { cursor: pagina.cursor } : {}),
           },
@@ -203,6 +208,33 @@ export class HttpGarantiasAdapter implements GarantiasPort {
       );
 
       return mapPaginaGarantias(data);
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
+  }
+
+  async obtenerContadores(
+    filtros: FiltrosContadoresGarantias = {},
+    signal?: AbortSignal,
+  ): Promise<ContadoresGarantias> {
+    try {
+      const busquedaLimpia = filtros.q?.trim();
+      const { data } = await this.client.get<ContadoresGarantiasResponseDTO>(
+        "/garantias/contadores",
+        {
+          params: {
+            ...(busquedaLimpia ? { q: busquedaLimpia } : {}),
+            ...(filtros.origen ? { origen: filtros.origen } : {}),
+            ...(filtros.cliente_id !== undefined
+              ? { cliente_id: filtros.cliente_id }
+              : {}),
+            ...(filtros.mios !== undefined ? { mios: filtros.mios } : {}),
+          },
+          signal,
+        },
+      );
+
+      return mapContadoresGarantias(data);
     } catch (e) {
       throw apperrorToDomainError(e);
     }

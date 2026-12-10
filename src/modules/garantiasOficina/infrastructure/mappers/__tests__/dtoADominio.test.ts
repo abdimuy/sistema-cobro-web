@@ -3,6 +3,7 @@ import { DomainError } from "../../../domain/errors";
 import {
   mapArticuloGarantia,
   mapCatalogosGarantias,
+  mapContadoresGarantias,
   mapDetalleGarantia,
   mapEventoGarantia,
   mapGarantia,
@@ -230,84 +231,251 @@ describe("dtoADominio (garantiasOficina)", () => {
     expect(garantia.articulos).toHaveLength(1);
   });
 
-  it("mapea los campos nuevos de bandeja, bitácora, contadores_vistas y ruta_pasos", () => {
+  it("mapea exactamente los ejemplos JSON del contrato (seguimiento, contadores, ruta_articulo, auditoria_entrega, entrega_fallida y motivos_no_entrega)", () => {
+    const seguimientoEjemplo = {
+      fase: 2,
+      fase_etiqueta: "En proceso",
+      en_fase_desde: "2026-11-26T09:00:00Z",
+      dias_en_fase: 12,
+      detenido: true,
+      umbral_dias: 10,
+      ultimo_movimiento: "2026-11-29T10:00:00Z",
+      dias_sin_movimiento: 10,
+      siguiente_paso: {
+        accion: "avanzar_articulo",
+        etiqueta: "Recibir dictamen",
+        articulo_id: "5b3f7d1e-2c44-4f0e-9f1d-0a2b3c4d5e6f",
+        etapa_destino: "dictamen_recibido",
+      },
+      vista: { codigo: "proveedor_taller", etiqueta: "Proveedor y taller" },
+      grupo_app: { codigo: "en_oficina", etiqueta: "En la oficina" },
+      paso_app: { numero: 3, etiqueta: "En la oficina" },
+      articulo_principal: "Lavadora 19 kg",
+      hitos: [
+        {
+          codigo: "folio_abierto",
+          etiqueta: "Folio abierto",
+          fecha: "2026-11-25T18:10:00Z",
+          estado: "hecho",
+        },
+        {
+          codigo: "recolectado",
+          etiqueta: "Recolectado",
+          fecha: "2026-11-27T15:40:00Z",
+          estado: "hecho",
+        },
+        {
+          codigo: "en_revision",
+          etiqueta: "En revisión",
+          fecha: "2026-11-28T17:00:00Z",
+          estado: "hecho",
+        },
+        {
+          codigo: "orden_generada",
+          etiqueta: "Orden a proveedor generada",
+          fecha: "2026-11-28T21:20:00Z",
+          estado: "hecho",
+        },
+        {
+          codigo: "enviado_proveedor",
+          etiqueta: "Enviado a proveedor",
+          fecha: "2026-11-29T16:00:00Z",
+          estado: "actual",
+        },
+        {
+          codigo: "dictamen_recibido",
+          etiqueta: "Dictamen recibido",
+          estado: "pendiente",
+        },
+        {
+          codigo: "reparado_proveedor",
+          etiqueta: "Reparado por proveedor",
+          estado: "pendiente",
+        },
+        {
+          codigo: "listo_entrega",
+          etiqueta: "Listo para entrega",
+          estado: "pendiente",
+        },
+        {
+          codigo: "entregado",
+          etiqueta: "Entregado",
+          estado: "pendiente",
+        },
+      ],
+    };
+
     const pagina = mapPaginaGarantias({
       items: [
         garantiaDtoBase({
+          id: "8d0c6f0e-3b0a-4a77-9a55-2a8f5c1d7e10",
+          folio: "GA-002781",
+          origen: "cliente",
+          cliente_id: 24037,
           cliente_nombre: "Martha Elena Cisneros",
-          cliente_telefono: "3515120099",
-          fase_desde: "2026-11-27T12:00:00Z",
-          fase_alcanzada: 2,
-          dias_en_fase: 12,
-          detenido: true,
-          siguiente_paso: "Registrar dictamen",
-          bitacora: [
-            {
-              codigo: "folio_abierto",
-              etiqueta: "Folio abierto",
-              fecha: "2026-11-25T18:10:00Z",
-              estado: "completado",
-            },
-            {
-              codigo: "enviado_proveedor",
-              etiqueta: "Enviado a proveedor",
-              fecha: "2026-11-29T16:00:00Z",
-              estado: "actual",
-              dias_en_paso: 10,
-              detenido: true,
-            },
-          ],
+          ciudad: "Zamora",
+          estado: "en_proceso",
+          seguimiento: seguimientoEjemplo,
           articulos: [
             articuloDtoBase({
-              ruta_pasos: [
-                {
-                  codigo: "registrado",
-                  etiqueta: "Registrado",
-                  fecha: "2026-11-25T18:10:00Z",
-                  estado: "completado",
-                },
-                {
-                  codigo: "enviado_proveedor",
-                  etiqueta: "Enviado a proveedor",
-                  fecha: "2026-11-29T16:00:00Z",
-                  estado: "actual",
-                },
-              ],
+              id: "5b3f7d1e-2c44-4f0e-9f1d-0a2b3c4d5e6f",
+              description: "Ropero 3 puertas",
+              ruta: "taller",
+              etapa: "en_taller",
             }),
           ],
         }),
       ],
       next_cursor: "",
       has_more: false,
-      contadores_vistas: {
-        todas: 21,
-        por_recibir: 3,
-        en_revision: 5,
-        proveedor_y_taller: 7,
-        por_entregar: 2,
-        por_cerrar: 4,
-      },
     });
 
-    expect(pagina.contadores_vistas).toEqual({
+    expect(pagina.items[0].cliente_nombre).toBe("Martha Elena Cisneros");
+    expect(pagina.items[0].seguimiento).toEqual(seguimientoEjemplo);
+    expect("contadores_vistas" in pagina).toBe(false);
+
+    const contadores = mapContadoresGarantias({
       todas: 21,
-      por_recibir: 3,
-      en_revision: 5,
-      proveedor_y_taller: 7,
-      por_entregar: 2,
-      por_cerrar: 4,
+      vistas: [
+        { codigo: "por_recibir", etiqueta: "Por recibir", total: 3 },
+        { codigo: "en_revision", etiqueta: "En revisión", total: 5 },
+        { codigo: "proveedor_taller", etiqueta: "Proveedor y taller", total: 7 },
+        { codigo: "por_entregar", etiqueta: "Por entregar", total: 2 },
+        { codigo: "por_cerrar", etiqueta: "Por cerrar", total: 4 },
+      ],
     });
-    expect(pagina.items[0]).toMatchObject({
-      cliente_nombre: "Martha Elena Cisneros",
-      cliente_telefono: "3515120099",
-      fase_desde: "2026-11-27T12:00:00Z",
-      fase_alcanzada: 2,
-      dias_en_fase: 12,
-      detenido: true,
-      siguiente_paso: "Registrar dictamen",
+    expect(contadores).toEqual({
+      todas: 21,
+      vistas: [
+        { codigo: "por_recibir", etiqueta: "Por recibir", total: 3 },
+        { codigo: "en_revision", etiqueta: "En revisión", total: 5 },
+        { codigo: "proveedor_taller", etiqueta: "Proveedor y taller", total: 7 },
+        { codigo: "por_entregar", etiqueta: "Por entregar", total: 2 },
+        { codigo: "por_cerrar", etiqueta: "Por cerrar", total: 4 },
+      ],
     });
-    expect(pagina.items[0].bitacora).toHaveLength(2);
-    expect(pagina.items[0].articulos[0].ruta_pasos).toHaveLength(2);
+
+    const detalleEjemplo = mapDetalleGarantia({
+      garantia: garantiaDtoBase({
+        id: "8d0c6f0e-3b0a-4a77-9a55-2a8f5c1d7e10",
+        folio: "GA-002777",
+        estado: "en_proceso",
+        articulos: [
+          articuloDtoBase({
+            id: "5b3f7d1e-2c44-4f0e-9f1d-0a2b3c4d5e6f",
+            description: "Ropero 3 puertas",
+            ruta: "taller",
+            etapa: "en_taller",
+            ruta_articulo: {
+              tipo: "taller",
+              tipo_etiqueta: "Taller",
+              pasos: [
+                {
+                  codigo: "registrado",
+                  etiqueta: "Registrado",
+                  fecha: "2026-11-28T15:15:00Z",
+                  estado: "hecho",
+                },
+                {
+                  codigo: "pendiente_recoleccion",
+                  etiqueta: "Pendiente de recolección",
+                  fecha: "2026-11-28T16:00:00Z",
+                  estado: "hecho",
+                },
+                {
+                  codigo: "recolectado",
+                  etiqueta: "Recolectado",
+                  fecha: "2026-11-30T19:15:00Z",
+                  estado: "hecho",
+                },
+                {
+                  codigo: "en_revision",
+                  etiqueta: "En revisión",
+                  fecha: "2026-12-01T16:40:00Z",
+                  estado: "hecho",
+                },
+                {
+                  codigo: "en_taller",
+                  etiqueta: "En taller",
+                  fecha: "2026-12-02T15:00:00Z",
+                  estado: "actual",
+                },
+                {
+                  codigo: "reparado_taller",
+                  etiqueta: "Reparado en taller",
+                  estado: "pendiente",
+                },
+                {
+                  codigo: "listo_entrega",
+                  etiqueta: "Listo para entrega",
+                  estado: "pendiente",
+                },
+                {
+                  codigo: "entregado",
+                  etiqueta: "Entregado",
+                  estado: "pendiente",
+                },
+              ],
+            },
+            siguiente_paso: {
+              accion: "avanzar_articulo",
+              etiqueta: "Marcar reparado",
+              articulo_id: "5b3f7d1e-2c44-4f0e-9f1d-0a2b3c4d5e6f",
+              etapa_destino: "reparado_taller",
+            },
+          }),
+        ],
+        seguimiento: seguimientoEjemplo,
+      }),
+      eventos: [
+        eventoDtoBase({
+          tipo: "entrega_fallida",
+          description: "la vecina dice que regresan el lunes",
+          motivo: "no_habia_nadie",
+          usuario: "Rubén Ortiz Medina",
+          device_created_at: "2026-12-09T17:40:00Z",
+        }),
+      ],
+      auditoria_entrega: null,
+    });
+
+    expect("auditoria_entrega" in detalleEjemplo).toBe(false);
+    expect(detalleEjemplo.eventos[0]).toMatchObject({
+      tipo: "entrega_fallida",
+      motivo: "no_habia_nadie",
+    });
+    expect(detalleEjemplo.garantia.articulos[0].ruta_articulo).toMatchObject({
+      tipo: "taller",
+      tipo_etiqueta: "Taller",
+    });
+    expect(
+      detalleEjemplo.garantia.articulos[0].ruta_articulo?.pasos,
+    ).toHaveLength(8);
+    expect(detalleEjemplo.garantia.articulos[0].siguiente_paso).toEqual({
+      accion: "avanzar_articulo",
+      etiqueta: "Marcar reparado",
+      articulo_id: "5b3f7d1e-2c44-4f0e-9f1d-0a2b3c4d5e6f",
+      etapa_destino: "reparado_taller",
+    });
+
+    const detalleConAuditoria = mapDetalleGarantia({
+      garantia: garantiaDtoBase(),
+      eventos: [],
+      auditoria_entrega: {
+        resultado: "con_desvio",
+        resultado_etiqueta: "Con desvío",
+        distancia_m: 620,
+        entregado_en: "2026-12-08T00:10:00Z",
+        requiere_justificacion: true,
+      },
+    });
+    expect(detalleConAuditoria.auditoria_entrega).toEqual({
+      resultado: "con_desvio",
+      resultado_etiqueta: "Con desvío",
+      distancia_m: 620,
+      entregado_en: "2026-12-08T00:10:00Z",
+      requiere_justificacion: true,
+    });
   });
 
   it("mapea página, detalle con etapa_desde/etapa_hasta e imágenes, y catálogos dinámicos", () => {
@@ -370,8 +538,11 @@ describe("dtoADominio (garantiasOficina)", () => {
       origenes: [{ codigo: "origen_custom", etiqueta: "Origen custom" }],
       estados_cuenta: [{ codigo: "cta_x", etiqueta: "Cuenta X" }],
       roles_articulo: [{ codigo: "art_x", etiqueta: "Artículo X" }],
-      auditorias_gps: [{ codigo: "sin_desvio", etiqueta: "Sin desvío" }],
+      auditorias_gps: [{ codigo: "sin_ubicacion", etiqueta: "Sin ubicación" }],
       tipos_imagen: [{ codigo: "firma", etiqueta: "Firma de conformidad" }],
+      motivos_no_entrega: [
+        { codigo: "no_habia_nadie", etiqueta: "No había nadie" },
+      ],
     });
     expect(catalogos.etapas).toEqual(["etapa_inventada"]);
     expect(catalogos.transiciones[0].siguientes).toEqual(["otra_etapa"]);
@@ -383,7 +554,10 @@ describe("dtoADominio (garantiasOficina)", () => {
       { codigo: "des_auto", etiqueta: "Desenlace automático", registrable: false },
     ]);
     expect(catalogos.auditorias_gps).toEqual([
-      { codigo: "sin_desvio", etiqueta: "Sin desvío" },
+      { codigo: "sin_ubicacion", etiqueta: "Sin ubicación" },
+    ]);
+    expect(catalogos.motivos_no_entrega).toEqual([
+      { codigo: "no_habia_nadie", etiqueta: "No había nadie" },
     ]);
   });
 
@@ -464,6 +638,7 @@ describe("dtoADominio (garantiasOficina)", () => {
           roles_articulo: [],
           auditorias_gps: [],
           tipos_imagen: [],
+          motivos_no_entrega: [],
         }),
     ],
     [
@@ -488,6 +663,7 @@ describe("dtoADominio (garantiasOficina)", () => {
           roles_articulo: [],
           auditorias_gps: [],
           tipos_imagen: [],
+          motivos_no_entrega: [],
         }),
     ],
     [
@@ -512,56 +688,73 @@ describe("dtoADominio (garantiasOficina)", () => {
           roles_articulo: [],
           auditorias_gps: [],
           tipos_imagen: [],
+          motivos_no_entrega: [],
         }),
     ],
     [
-      "contadores_vistas con tipo inválido",
+      "contadores con tipo inválido",
       () =>
-        mapPaginaGarantias({
-          items: [],
-          next_cursor: "",
-          has_more: false,
-          contadores_vistas: {
-            todas: "21",
-            por_recibir: 0,
-            en_revision: 0,
-            proveedor_y_taller: 0,
-            por_entregar: 0,
-            por_cerrar: 0,
-          },
+        mapContadoresGarantias({
+          todas: "21",
+          vistas: [],
         }),
     ],
     [
-      "bitacora con estado inválido",
+      "seguimiento.hitos con estado inválido",
       () =>
         mapGarantia(
           garantiaDtoBase({
-            bitacora: [
-              {
-                codigo: "x",
-                etiqueta: "X",
-                fecha: null,
-                estado: "inventado",
-              },
-            ],
+            seguimiento: {
+              fase: 1,
+              fase_etiqueta: "Abierto",
+              en_fase_desde: "2026-12-01T00:00:00Z",
+              dias_en_fase: 0,
+              detenido: false,
+              ultimo_movimiento: "2026-12-01T00:00:00Z",
+              dias_sin_movimiento: 0,
+              grupo_app: { codigo: "en_oficina", etiqueta: "En la oficina" },
+              hitos: [
+                {
+                  codigo: "x",
+                  etiqueta: "X",
+                  estado: "completado",
+                },
+              ],
+            },
           }),
         ),
     ],
     [
-      "ruta_pasos con estado inválido",
+      "ruta_articulo.pasos con estado inválido",
       () =>
         mapArticuloGarantia(
           articuloDtoBase({
-            ruta_pasos: [
-              {
-                codigo: "registrado",
-                etiqueta: "Registrado",
-                fecha: null,
-                estado: "otro",
-              },
-            ],
+            ruta_articulo: {
+              tipo: "taller",
+              tipo_etiqueta: "Taller",
+              pasos: [
+                {
+                  codigo: "registrado",
+                  etiqueta: "Registrado",
+                  estado: "por_definir",
+                },
+              ],
+            },
           }),
         ),
+    ],
+    [
+      "auditoria_entrega sin booleano requiere_justificacion",
+      () =>
+        mapDetalleGarantia({
+          garantia: garantiaDtoBase(),
+          eventos: [],
+          auditoria_entrega: {
+            resultado: "con_desvio",
+            resultado_etiqueta: "Con desvío",
+            requiere_justificacion: "si",
+          },
+        }),
     ],
   ])("lanza DomainError garantias_respuesta_invalida cuando %s", (_caso, fn) => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
