@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { makeFakeCatalogosGarantias } from "../../application/__tests__/fakeGarantiasPort";
+import {
+  makeFakeCatalogosGarantias,
+  makeFakeContadoresGarantias,
+  makeFakeRutaArticulo,
+} from "../../application/__tests__/fakeGarantiasPort";
 import { rangoFiltroGarantias } from "../../domain/fechas";
 import { renderConGarantias } from "../../test/renderConGarantias";
 import { GarantiasOficinaScreen } from "../GarantiasOficinaScreen";
@@ -9,6 +13,7 @@ import { GarantiasOficinaScreen } from "../GarantiasOficinaScreen";
 const mocks = vi.hoisted(() => ({
   permisos: vi.fn(),
   bandeja: vi.fn(),
+  contadores: vi.fn(),
   detalle: vi.fn(),
   catalogos: vi.fn(),
 }));
@@ -20,6 +25,10 @@ vi.mock("../../presentation/hooks/usePermisosGarantias", () => ({
 vi.mock("../../presentation/hooks/useGarantias", () => ({
   useBandejaGarantias: mocks.bandeja,
   useDetalleGarantia: mocks.detalle,
+}));
+
+vi.mock("../../presentation/hooks/useContadoresGarantias", () => ({
+  useContadoresGarantias: mocks.contadores,
 }));
 
 vi.mock("../../presentation/hooks/useCatalogosGarantias", () => ({
@@ -105,6 +114,12 @@ describe("GarantiasOficinaScreen", () => {
       error: null,
     });
 
+    mocks.contadores.mockReturnValue({
+      contadores: makeFakeContadoresGarantias(),
+      cargando: false,
+      error: null,
+    });
+
     mocks.detalle.mockImplementation((id: string | null) => ({
       detalle: id === "garantia-1" ? detalle : null,
       cargando: false,
@@ -183,7 +198,7 @@ describe("GarantiasOficinaScreen", () => {
 
     montarPantalla();
 
-    expect(screen.getByText("Garantías de oficina")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Garantías" })).toBeInTheDocument();
     expect(screen.getByText("G-001")).toBeInTheDocument();
     expect(mocks.bandeja).toHaveBeenCalledWith({}, undefined, 0);
 
@@ -216,6 +231,7 @@ describe("GarantiasOficinaScreen", () => {
               ubicacion: "domicilio_cliente",
               created_at: "2026-11-13T14:00:00Z",
               updated_at: "2026-11-13T14:00:00Z",
+              ruta_articulo: makeFakeRutaArticulo(),
             },
           ],
         },
@@ -305,18 +321,25 @@ describe("GarantiasOficinaScreen", () => {
 
     const contadores = {
       todas: 10,
-      por_recibir: 2,
-      en_revision: 1,
-      proveedor_taller: 4,
-      por_entregar: 2,
-      por_cerrar: 1,
+      vistas: [
+        { codigo: "por_recibir", etiqueta: "Por recibir", total: 2 },
+        { codigo: "en_revision", etiqueta: "En revisión", total: 1 },
+        { codigo: "proveedor_taller", etiqueta: "Proveedor y taller", total: 4 },
+        { codigo: "por_entregar", etiqueta: "Por entregar", total: 2 },
+        { codigo: "por_cerrar", etiqueta: "Por cerrar", total: 1 },
+      ],
     };
+    mocks.contadores.mockReturnValue({
+      contadores,
+      cargando: false,
+      error: null,
+    });
+
     const respTodas = {
       pagina: {
         items: [garantia, folioTaller],
         next_cursor: "",
         has_more: false,
-        contadores_vistas: contadores,
       },
       cargando: false,
       error: null,
@@ -326,7 +349,6 @@ describe("GarantiasOficinaScreen", () => {
         items: [folioTaller],
         next_cursor: "",
         has_more: false,
-        contadores_vistas: contadores,
       },
       cargando: false,
       error: null,
@@ -353,9 +375,18 @@ describe("GarantiasOficinaScreen", () => {
     expect(screen.getByText("G-900")).toBeInTheDocument();
     expect(screen.queryByText("G-001")).toBeNull();
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Buscar garantías" }), {
-      target: { value: "LAV-19" },
+    const inputBuscar = screen.getByRole("textbox", {
+      name: "Buscar garantías",
     });
+    fireEvent.change(inputBuscar, { target: { value: "LAV-19" } });
+    // No dispara búsqueda `q` en cada tecla; requiere confirmar (Enter / submit).
+    expect(mocks.bandeja).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ q: expect.anything() }),
+      undefined,
+      0,
+    );
+
+    fireEvent.submit(inputBuscar.closest("form") as HTMLFormElement);
     expect(mocks.bandeja).toHaveBeenLastCalledWith(
       expect.objectContaining({ vista: "proveedor_taller", q: "LAV-19" }),
       undefined,
@@ -633,8 +664,19 @@ describe("GarantiasOficinaScreen", () => {
             desenlace: "reemplazado",
             created_at: "2026-11-13T14:00:00Z",
             updated_at: "2026-11-14T10:00:00Z",
+            ruta_articulo: makeFakeRutaArticulo({
+              tipo: "taller",
+              tipo_etiqueta: "Taller",
+            }),
           },
         ],
+      },
+      auditoria_entrega: {
+        resultado: "con_desvio",
+        resultado_etiqueta: "Con desvío",
+        distancia_m: 42,
+        entregado_en: "2026-11-15T17:30:00Z",
+        requiere_justificacion: true,
       },
       eventos: [
         {
@@ -714,9 +756,13 @@ describe("GarantiasOficinaScreen", () => {
       within(dialog).getByText(/Auditoría GPS:.*ubicación aproximada/i),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByText(
-        /Coordenadas GPS \(ubicación aproximada\): 21\.1235, -101\.6788/i,
-      ),
+      within(dialog).getByText(/Distancia de entrega: 42 m/i),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("GPS de referencia (ubicación aproximada)"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("21.1234, -101.6789"),
     ).toBeInTheDocument();
     expect(
       screen.queryByText("Consulta de folios, artículos y seguimiento de eventos."),
@@ -742,8 +788,19 @@ describe("GarantiasOficinaScreen", () => {
             ubicacion: "almacen_revision",
             created_at: "2026-11-13T14:00:00Z",
             updated_at: "2026-11-14T10:00:00Z",
+            ruta_articulo: makeFakeRutaArticulo({
+              tipo: "taller",
+              tipo_etiqueta: "Taller",
+            }),
           },
         ],
+      },
+      auditoria_entrega: {
+        resultado: "con_desvio",
+        resultado_etiqueta: "Con desvío",
+        distancia_m: 42,
+        entregado_en: "2026-11-15T17:30:00Z",
+        requiere_justificacion: true,
       },
       eventos: [
         {
@@ -805,6 +862,12 @@ describe("GarantiasOficinaScreen", () => {
         id === "garantia-1"
           ? {
               garantia,
+              auditoria_entrega: {
+                resultado: "con_desvio",
+                resultado_etiqueta: "Con desvío",
+                entregado_en: "2026-11-15T17:30:00Z",
+                requiere_justificacion: true,
+              },
               eventos: [
                 {
                   id: "evt-1",
@@ -859,6 +922,12 @@ describe("GarantiasOficinaScreen", () => {
         id === "garantia-1"
           ? {
               garantia,
+              auditoria_entrega: {
+                resultado: "con_desvio",
+                resultado_etiqueta: "Con desvío",
+                entregado_en: "2026-11-15T17:30:00Z",
+                requiere_justificacion: true,
+              },
               eventos: [
                 {
                   id: "evt-aud",

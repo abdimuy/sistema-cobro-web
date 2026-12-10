@@ -64,14 +64,22 @@ describe("AccionesArticuloRow", () => {
     mocks.toastError.mockReset();
   });
 
-  it("ofrece avance desde listo_entrega usando únicamente transiciones inventadas del API sin filtrar códigos crudos", async () => {
+  it("toma la acción principal exclusivamente desde articulo.siguiente_paso y oculta acciones en artículos cerrados", async () => {
     const onSuccess = vi.fn();
 
-    const { port } = renderConGarantias(
+    const { port, unmount } = renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
         origen="piso"
-        articulo={articuloBase}
+        articulo={{
+          ...articuloBase,
+          siguiente_paso: {
+            accion: "avanzar_articulo",
+            etiqueta: "Avanzar a etapa inventada",
+            articulo_id: "art-1",
+            etapa_destino: "etapa_inventada_fin",
+          },
+        }}
         transiciones={[
           {
             origen: "piso",
@@ -88,7 +96,7 @@ describe("AccionesArticuloRow", () => {
     expect(screen.queryByText(/etapa_inventada_fin/)).toBeNull();
 
     fireEvent.click(
-      screen.getByRole("button", { name: "Avanzar a Otra etapa" }),
+      screen.getByRole("button", { name: "Avanzar a etapa inventada" }),
     );
 
     await waitFor(() => {
@@ -102,9 +110,30 @@ describe("AccionesArticuloRow", () => {
       solicitud: { etapa_destino: "etapa_inventada_fin" },
     });
     expect(mocks.toastSuccess).toHaveBeenCalledWith("Acción registrada.");
+
+    unmount();
+
+    // Un artículo cerrado nunca ofrece diagnóstico ni Más acciones (evita 422 por etapa terminal).
+    renderConGarantias(
+      <AccionesArticuloRow
+        garantiaId="gar-1"
+        origen="piso"
+        articulo={{
+          ...articuloBase,
+          cerrado_en: "2026-12-01T12:00:00Z",
+        }}
+        transiciones={[]}
+        permisos={["garantias:actualizar", "garantias:autorizar"]}
+        onSuccess={vi.fn()}
+      />,
+      { catalogos: makeFakeCatalogosGarantias() },
+    );
+
+    expect(screen.queryByRole("button")).toBeNull();
   });
 
-  it("abre selector con múltiples transiciones disponibles sin opciones escritas a mano", () => {
+  it("abre selector desde Más acciones cuando hay múltiples transiciones disponibles sin siguiente_paso", async () => {
+    const user = userEvent.setup();
     const catalogos = makeFakeCatalogosGarantias({
       etapas_detalle: [
         { codigo: "etapa_inv_b", etiqueta: "Etapa inventada B" },
@@ -130,7 +159,8 @@ describe("AccionesArticuloRow", () => {
       { catalogos },
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Avanzar etapa" }));
+    await user.click(screen.getByRole("button", { name: "Más acciones" }));
+    await user.click(screen.getByRole("menuitem", { name: "Mover a otra etapa" }));
     expect(
       screen.getByRole("button", { name: "Confirmar avance" }),
     ).toBeInTheDocument();
@@ -157,7 +187,15 @@ describe("AccionesArticuloRow", () => {
       <AccionesArticuloRow
         garantiaId="gar-1"
         origen="piso"
-        articulo={articuloBase}
+        articulo={{
+          ...articuloBase,
+          siguiente_paso: {
+            accion: "avanzar_articulo",
+            etiqueta: "Avanzar a Otra etapa",
+            articulo_id: "art-1",
+            etapa_destino: "etapa_inventada_fin",
+          },
+        }}
         transiciones={[
           {
             origen: "piso",
@@ -211,7 +249,15 @@ describe("AccionesArticuloRow", () => {
       <AccionesArticuloRow
         garantiaId="gar-1"
         origen="piso"
-        articulo={{ ...articuloBase, etapa: "en_revision" }}
+        articulo={{
+          ...articuloBase,
+          etapa: "en_revision",
+          siguiente_paso: {
+            accion: "registrar_diagnostico",
+            etiqueta: "Registrar diagnóstico",
+            articulo_id: "art-1",
+          },
+        }}
         transiciones={[]}
         permisos={["garantias:actualizar"]}
         onSuccess={onSuccess}
@@ -257,7 +303,15 @@ describe("AccionesArticuloRow", () => {
       <AccionesArticuloRow
         garantiaId="gar-1"
         origen="piso"
-        articulo={{ ...articuloBase, etapa: "standby" }}
+        articulo={{
+          ...articuloBase,
+          etapa: "standby",
+          siguiente_paso: {
+            accion: "registrar_desenlace",
+            etiqueta: "Registrar destino",
+            articulo_id: "art-1",
+          },
+        }}
         transiciones={[]}
         permisos={["garantias:autorizar"]}
         onSuccess={vi.fn()}
@@ -330,7 +384,15 @@ describe("AccionesArticuloRow", () => {
       <AccionesArticuloRow
         garantiaId="gar-1"
         origen="piso"
-        articulo={{ ...articuloBase, etapa: "standby" }}
+        articulo={{
+          ...articuloBase,
+          etapa: "standby",
+          siguiente_paso: {
+            accion: "registrar_desenlace",
+            etiqueta: "Registrar destino",
+            articulo_id: "art-1",
+          },
+        }}
         transiciones={[]}
         permisos={["garantias:autorizar"]}
         onSuccess={vi.fn()}
@@ -366,9 +428,12 @@ describe("AccionesArticuloRow", () => {
     );
 
     expect(
-      screen.getByRole("button", { name: "Autorizar cambio físico" }),
-    ).toBeInTheDocument();
+      screen.queryByRole("button", { name: "Autorizar cambio físico" }),
+    ).toBeNull();
     await user.click(screen.getByRole("button", { name: "Más acciones" }));
+    expect(
+      screen.getByRole("menuitem", { name: "Cambio físico" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("menuitem", { name: "Registrar destino" }),
     ).toBeInTheDocument();
@@ -393,10 +458,10 @@ describe("AccionesArticuloRow", () => {
       { catalogos },
     );
 
-    expect(
-      screen.getByRole("button", { name: "Registrar diagnóstico" }),
-    ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Más acciones" }));
+    expect(
+      screen.getByRole("menuitem", { name: "Registrar diagnóstico" }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole("menuitem", { name: "Registrar dictamen" }),
     ).toBeInTheDocument();
@@ -448,7 +513,15 @@ describe("AccionesArticuloRow", () => {
         <AccionesArticuloRow
           garantiaId="gar-1"
           origen="piso"
-          articulo={articuloBase}
+          articulo={{
+            ...articuloBase,
+            siguiente_paso: {
+              accion: "avanzar_articulo",
+              etiqueta: "Avanzar a Otra etapa",
+              articulo_id: "art-1",
+              etapa_destino: "etapa_inventada_fin",
+            },
+          }}
           transiciones={[
             {
               origen: "piso",
@@ -490,6 +563,7 @@ describe("AccionesArticuloRow", () => {
   });
 
   it("conserva Idempotency-Key y deviceCreatedAt al reintentar avance múltiple tras 422", async () => {
+    const user = userEvent.setup();
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
@@ -524,7 +598,8 @@ describe("AccionesArticuloRow", () => {
         { port, catalogos },
       );
 
-      fireEvent.click(screen.getByRole("button", { name: "Avanzar etapa" }));
+      await user.click(screen.getByRole("button", { name: "Más acciones" }));
+      await user.click(screen.getByRole("menuitem", { name: "Mover a otra etapa" }));
       seleccionarOpcion("Siguiente etapa", "Etapa inventada 2");
       fireEvent.click(screen.getByRole("button", { name: "Confirmar avance" }));
 

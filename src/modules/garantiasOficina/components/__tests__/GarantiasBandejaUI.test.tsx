@@ -3,10 +3,14 @@ import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   makeFakeCatalogosGarantias,
+  makeFakeContadoresGarantias,
   makeFakeGarantia,
 } from "../../application/__tests__/fakeGarantiasPort";
 import { renderConGarantias } from "../../test/renderConGarantias";
-import { COLUMNAS_BANDEJA, COLUMNAS_VISIBLES_POR_DEFECTO } from "../columnasBandeja";
+import {
+  COLUMNAS_BANDEJA,
+  COLUMNAS_VISIBLES_POR_DEFECTO,
+} from "../columnasBandeja";
 import {
   GarantiasEmptyState,
   GarantiasErrorState,
@@ -26,9 +30,11 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
     cleanup();
   });
 
-  it("GarantiasBandejaToolbar controla búsqueda, origen, vistas con contadores, densidad y columnas", async () => {
+  it("GarantiasBandejaToolbar muestra título Garantías, envía búsqueda con Enter y maneja vistas dinámicas, densidad y columnas", async () => {
     const user = userEvent.setup();
     const onBusquedaChange = vi.fn();
+    const onBuscarSubmit = vi.fn();
+    const onLimpiarBusqueda = vi.fn();
     const onOrigenChange = vi.fn();
     const onVistaChange = vi.fn();
     const onDensidadChange = vi.fn();
@@ -39,19 +45,27 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
       <GarantiasBandejaToolbar
         busqueda="GA-002"
         onBusquedaChange={onBusquedaChange}
+        onBuscarSubmit={onBuscarSubmit}
+        onLimpiarBusqueda={onLimpiarBusqueda}
         origen=""
         onOrigenChange={onOrigenChange}
         opcionesOrigen={catalogos.origenes}
-        vista="todas"
+        vista=""
         onVistaChange={onVistaChange}
-        contadoresVistas={{
+        contadores={makeFakeContadoresGarantias({
           todas: 21,
-          por_recibir: 3,
-          en_revision: 5,
-          proveedor_taller: 7,
-          por_entregar: 2,
-          por_cerrar: 4,
-        }}
+          vistas: [
+            { codigo: "por_recibir", etiqueta: "Por recibir", total: 3 },
+            { codigo: "en_revision", etiqueta: "En revisión", total: 5 },
+            {
+              codigo: "proveedor_taller",
+              etiqueta: "Proveedor y taller",
+              total: 7,
+            },
+            { codigo: "por_entregar", etiqueta: "Por entregar", total: 2 },
+            { codigo: "por_cerrar", etiqueta: "Por cerrar", total: 4 },
+          ],
+        })}
         estado=""
         onEstadoChange={vi.fn()}
         opcionesEstado={catalogos.estados_detalle}
@@ -82,8 +96,22 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
       { catalogos },
     );
 
+    expect(
+      screen.getByRole("heading", { name: "Garantías" }),
+    ).toBeInTheDocument();
+
+    const inputBuscar = screen.getByRole("textbox", {
+      name: "Buscar garantías",
+    });
+    fireEvent.change(inputBuscar, { target: { value: "GA-0028" } });
+    expect(onBusquedaChange).toHaveBeenCalledWith("GA-0028");
+    expect(onBuscarSubmit).not.toHaveBeenCalled();
+
+    fireEvent.submit(inputBuscar.closest("form") as HTMLFormElement);
+    expect(onBuscarSubmit).toHaveBeenCalledTimes(1);
+
     await user.click(screen.getByRole("button", { name: "Limpiar búsqueda" }));
-    expect(onBusquedaChange).toHaveBeenCalledWith("");
+    expect(onLimpiarBusqueda).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole("button", { name: "Cliente" }));
     expect(onOrigenChange).toHaveBeenCalledWith("cliente");
@@ -131,19 +159,14 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
       <GarantiasBandejaToolbar
         busqueda=""
         onBusquedaChange={vi.fn()}
+        onBuscarSubmit={vi.fn()}
+        onLimpiarBusqueda={vi.fn()}
         origen=""
         onOrigenChange={vi.fn()}
         opcionesOrigen={catalogos.origenes}
-        vista="todas"
+        vista=""
         onVistaChange={vi.fn()}
-        contadoresVistas={{
-          todas: 0,
-          por_recibir: 0,
-          en_revision: 0,
-          proveedor_taller: 0,
-          por_entregar: 0,
-          por_cerrar: 0,
-        }}
+        contadores={null}
         estado=""
         onEstadoChange={vi.fn()}
         opcionesEstado={catalogos.estados_detalle}
@@ -179,7 +202,7 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
     expect(onColumnasVisiblesChange).not.toHaveBeenCalled();
   });
 
-  it("GarantiasTabla abre detalle al hacer clic y condiciona Cancelar garantía en el menú ⋯ al permiso y estado", async () => {
+  it("GarantiasTabla pinta fecha DD/MM/AAAA, chip azul en Cliente y condiciona Cancelar garantía al permiso y estado", async () => {
     const user = userEvent.setup();
     const onAbrirDetalle = vi.fn();
     const onSolicitarCancelar = vi.fn();
@@ -191,12 +214,14 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
       origen: "cliente",
       cliente_nombre: "José Luis Ramírez",
       ciudad: "Uruapan",
+      created_at: "2026-11-15T18:00:00Z",
     });
     const gCerrada = makeFakeGarantia({
       id: "g-2",
       folio: "GA-002750",
       estado: "cerrado",
       origen: "piso",
+      created_at: "2026-11-10T18:00:00Z",
       cerrado_en: "2026-12-03T18:00:00Z",
     });
 
@@ -227,6 +252,11 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
       { catalogos },
     );
 
+    expect(screen.getByText("15/11/2026")).toBeInTheDocument();
+    const filaAbierta = screen.getAllByRole("row")[1];
+    const chipCliente = within(filaAbierta).getByText("Cliente");
+    expect(chipCliente.className).toContain("text-sky-700");
+
     await user.click(screen.getByText("GA-002799"));
     expect(onAbrirDetalle).toHaveBeenCalledWith("g-1");
 
@@ -243,7 +273,9 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
     await user.click(
       screen.getByRole("button", { name: "Acciones del folio GA-002750" }),
     );
-    expect(screen.getByRole("menuitem", { name: "Ver detalle" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Ver detalle" }),
+    ).toBeInTheDocument();
     expect(
       screen.queryByRole("menuitem", { name: "Cancelar garantía" }),
     ).toBeNull();

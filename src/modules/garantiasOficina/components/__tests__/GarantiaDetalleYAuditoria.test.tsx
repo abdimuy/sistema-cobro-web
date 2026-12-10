@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import {
   FakeGarantiasPort,
   makeFakeArticulo,
+  makeFakeAuditoriaEntrega,
   makeFakeCatalogosGarantias,
   makeFakeDetalleGarantia,
   makeFakeEvento,
@@ -104,7 +105,6 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
   });
 
   it("RutaArticuloTimeline pinta 'Según el diagnóstico' antes de diagnosticar y la ruta elegida después desde ruta_articulo", () => {
-    const garantia = makeFakeGarantia({ origen: "piso" });
     const sinDiag = makeFakeArticulo({
       clave: "REF-11",
       etapa: "en_revision",
@@ -134,20 +134,15 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
     });
 
     const { rerender } = renderConGarantias(
-      <RutaArticuloTimeline
-        garantia={garantia}
-        articulo={sinDiag}
-        eventos={[]}
-        catalogos={catalogos}
-      />,
+      <RutaArticuloTimeline articulo={sinDiag} />,
       { catalogos },
     );
 
     const lista = screen.getByRole("list", { name: "Ruta del artículo REF-11" });
     expect(lista).toHaveTextContent("Según el diagnóstico");
-    expect(screen.getAllByText("Según el diagnóstico").length).toBeGreaterThanOrEqual(
-      2,
-    );
+    expect(
+      screen.getAllByText("Según el diagnóstico").length,
+    ).toBeGreaterThanOrEqual(2);
 
     const enProveedor = makeFakeArticulo({
       id: "art-prov",
@@ -173,14 +168,7 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
         ],
       }),
     });
-    rerender(
-      <RutaArticuloTimeline
-        garantia={garantia}
-        articulo={enProveedor}
-        eventos={[]}
-        catalogos={catalogos}
-      />,
-    );
+    rerender(<RutaArticuloTimeline articulo={enProveedor} />);
 
     expect(screen.getByText("Proveedor")).toBeInTheDocument();
     expect(
@@ -210,6 +198,12 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
             makeFakeImagen({ id: "img-1", descripcion: "Foto frontal" }),
           ],
         }),
+        makeFakeEvento({
+          id: "evt-fallo",
+          tipo: "entrega_fallida",
+          description: "La vecina indicó que regresan el lunes",
+          motivo: "no_habia_nadie",
+        }),
       ],
     });
 
@@ -229,6 +223,12 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
       name: "Listo para entrega",
     });
     expect((botonListoDeshabilitado as HTMLButtonElement).disabled).toBe(true);
+
+    // Pestaña Historial muestra motivo etiquetado en eventos entrega_fallida.
+    await user.click(screen.getByRole("tab", { name: /Historial/ }));
+    expect(screen.getByText("No se pudo entregar")).toBeInTheDocument();
+    expect(screen.getByText("Motivo: No había nadie")).toBeInTheDocument();
+    expect(screen.queryByText("no_habia_nadie")).toBeNull();
 
     // Pestaña Imágenes muestra todas las imágenes del folio.
     await user.click(screen.getByRole("tab", { name: /Imágenes/ }));
@@ -313,7 +313,7 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
     );
   });
 
-  it("GarantiaAuditoriaTab muestra 'Sin ubicación', auditoría sin firma y reintenta 422 con misma clave", async () => {
+  it("GarantiaAuditoriaTab lee auditoria_entrega, muestra 'Sin ubicación' y reintenta 422 con misma clave", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-09T15:00:00.000Z"));
 
@@ -321,7 +321,8 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
     const port = new FakeGarantiasPort();
     const onSuccess = vi.fn();
 
-    // 1) Sin ubicación cuando folio_entregado no trae auditoría GPS ni coordenadas.
+    // 1) Sin ubicación cuando auditoria_entrega.resultado === "sin_ubicacion"
+    //    y un evento folio_abierto previo no debe pintarse como entrega.
     const garantiaSinUbic = makeFakeGarantia({
       id: "gar-sin-ubic",
       estado: "entregado",
@@ -330,7 +331,19 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
       <GarantiasProvider port={port} catalogosIniciales={catalogos}>
         <GarantiaAuditoriaTab
           garantia={garantiaSinUbic}
-          eventos={[makeFakeEvento({ tipo: "folio_entregado" })]}
+          eventos={[
+            makeFakeEvento({
+              tipo: "folio_abierto",
+              gps_lat: 19.4,
+              gps_lon: -102.05,
+            }),
+            makeFakeEvento({ id: "evt-ent", tipo: "folio_entregado" }),
+          ]}
+          auditoriaEntrega={makeFakeAuditoriaEntrega({
+            resultado: "sin_ubicacion",
+            resultado_etiqueta: "Sin ubicación",
+            requiere_justificacion: false,
+          })}
           permisos={["garantias:leer"]}
           etiqueta={(cat) =>
             cat === "tipo_evento" ? "Folio entregado" : "Entregado"
@@ -345,6 +358,7 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
       screen.getByText("Auditoría por hora y ubicación (sin firma)"),
     ).toBeInTheDocument();
     expect(screen.getByText("Sin ubicación")).toBeInTheDocument();
+    expect(screen.queryByText("Folio abierto")).toBeNull();
     expect(screen.queryByRole("button", { name: "Cerrar garantía" })).toBeNull();
     expect(
       screen.queryByRole("button", { name: "Confirmar cierre" }),
@@ -363,15 +377,13 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
       <GarantiasProvider port={port} catalogosIniciales={catalogos}>
         <GarantiaAuditoriaTab
           garantia={makeFakeGarantia({ id: "gar-cerrar", estado: "entregado" })}
-          eventos={[
-            makeFakeEvento({
-              tipo: "folio_entregado",
-              distancia_entrega_m: 420,
-              auditoria_gps: "sin_desvio",
-              gps_lat: 19.4,
-              gps_lon: -102.05,
-            }),
-          ]}
+          eventos={[]}
+          auditoriaEntrega={makeFakeAuditoriaEntrega({
+            resultado: "sin_desvio",
+            resultado_etiqueta: "Sin desvío",
+            distancia_m: 420,
+            requiere_justificacion: false,
+          })}
           permisos={["garantias:cerrar"]}
           etiqueta={(cat, cod) =>
             cat === "auditoria_gps" ? "Sin desvío" : cod
@@ -382,6 +394,9 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
       </GarantiasProvider>,
     );
 
+    expect(
+      screen.getByText(/Distancia de entrega: 420 m \(ubicación aproximada\)/),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Cerrar garantía" }));
 
     const textarea = screen.getByRole("textbox", {
@@ -418,7 +433,7 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
     });
   });
 
-  it("GarantiaAuditoriaTab bloquea el cierre si hubo desvío y la justificación está vacía", async () => {
+  it("GarantiaAuditoriaTab bloquea el cierre si auditoria_entrega exige justificación y está vacía", async () => {
     const user = userEvent.setup();
     const port = new FakeGarantiasPort();
     const onSuccess = vi.fn();
@@ -427,15 +442,13 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
       <GarantiasProvider port={port} catalogosIniciales={catalogos}>
         <GarantiaAuditoriaTab
           garantia={makeFakeGarantia({ id: "gar-desvio", estado: "entregado" })}
-          eventos={[
-            makeFakeEvento({
-              tipo: "folio_entregado",
-              distancia_entrega_m: 620,
-              auditoria_gps: "con_desvio",
-              gps_lat: 19.4,
-              gps_lon: -102.05,
-            }),
-          ]}
+          eventos={[]}
+          auditoriaEntrega={makeFakeAuditoriaEntrega({
+            resultado: "con_desvio",
+            resultado_etiqueta: "Con desvío",
+            distancia_m: 620,
+            requiere_justificacion: true,
+          })}
           permisos={["garantias:cerrar"]}
           etiqueta={(cat, cod) =>
             cat === "auditoria_gps" ? "Con desvío" : cod

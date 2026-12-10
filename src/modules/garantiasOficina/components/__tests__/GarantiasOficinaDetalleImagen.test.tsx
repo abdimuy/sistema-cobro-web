@@ -4,12 +4,14 @@ import userEvent from "@testing-library/user-event";
 import {
   FakeGarantiasPort,
   makeFakeArticulo,
+  makeFakeAuditoriaEntrega,
   makeFakeCatalogosGarantias,
   makeFakeDetalleGarantia,
   makeFakeEvento,
   makeFakeGarantia,
   makeFakeImagen,
   makeFakePaginaGarantias,
+  makeFakeRutaArticulo,
 } from "../../application/__tests__/fakeGarantiasPort";
 import { DomainError } from "../../domain/errors";
 import { renderConGarantias } from "../../test/renderConGarantias";
@@ -114,6 +116,10 @@ describe("GarantiasOficinaScreen — detalle modal e imágenes", () => {
           description: "Mesa principal",
           ruta: "taller",
           ubicacion: "entregado",
+          ruta_articulo: makeFakeRutaArticulo({
+            tipo: "taller",
+            tipo_etiqueta: "Taller",
+          }),
         }),
       ],
     });
@@ -123,6 +129,13 @@ describe("GarantiasOficinaScreen — detalle modal e imágenes", () => {
     port.listarResponse = makeFakePaginaGarantias({ items: [garantia] });
     port.obtenerResponse = makeFakeDetalleGarantia({
       garantia,
+      auditoria_entrega: makeFakeAuditoriaEntrega({
+        resultado: "sin_desvio",
+        resultado_etiqueta: "Sin desvío",
+        distancia_m: 18,
+        entregado_en: "2026-11-15T12:00:00Z",
+        requiere_justificacion: false,
+      }),
       eventos: [
         makeFakeEvento({
           id: "evt-entrega",

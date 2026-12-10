@@ -73,57 +73,6 @@ export interface FiltrosContadoresGarantias {
   readonly mios?: boolean;
 }
 
-/** @deprecated Usar códigos dinámicos de `ContadoresGarantias.vistas` en su lugar. */
-export type VistaPendientesGarantia =
-  | "todas"
-  | "por_recibir"
-  | "en_revision"
-  | "proveedor_taller"
-  | "por_entregar"
-  | "por_cerrar";
-
-/** @deprecated Usar `ContadoresGarantias` (`GET /v2/garantias/contadores`). */
-export interface ContadoresVistasGarantias {
-  readonly todas: number;
-  readonly por_recibir: number;
-  readonly en_revision: number;
-  readonly proveedor_taller: number;
-  readonly por_entregar: number;
-  readonly por_cerrar: number;
-}
-
-/** @deprecated Usar `EstadoPasoGarantia` (`"hecho" | "actual" | "pendiente"`). */
-export type EstadoHitoBitacora =
-  | "completado"
-  | "actual"
-  | "pendiente"
-  | "cancelado";
-
-/** @deprecated Usar `PasoGarantia` de `seguimiento.hitos`. */
-export interface HitoBitacoraGarantia {
-  readonly codigo: string;
-  readonly etiqueta: string;
-  readonly fecha: string | null;
-  readonly estado: EstadoHitoBitacora;
-  readonly dias_en_paso?: number;
-  readonly detenido?: boolean;
-}
-
-/** @deprecated Usar `EstadoPasoGarantia` de `articulo.ruta_articulo.pasos`. */
-export type EstadoPasoRutaArticulo =
-  | "completado"
-  | "actual"
-  | "por_definir"
-  | "pendiente";
-
-/** @deprecated Usar `PasoGarantia` de `articulo.ruta_articulo.pasos`. */
-export interface PasoRutaArticulo {
-  readonly codigo: string;
-  readonly etiqueta: string;
-  readonly fecha: string | null;
-  readonly estado: EstadoPasoRutaArticulo;
-}
-
 export interface ArticuloGarantia {
   readonly id: string;
   readonly garantia_id: string;
@@ -150,8 +99,6 @@ export interface Garantia {
   readonly origen: string;
   readonly cliente_id?: number;
   readonly cliente_nombre?: string;
-  /** @deprecated Eliminar cuando Ruben quite cliente_telefono de GarantiasTabla.tsx. */
-  readonly cliente_telefono?: string;
   readonly venta_id?: number;
   readonly estado_cuenta?: string;
   readonly estado: string;
@@ -207,8 +154,6 @@ export interface PaginaGarantias {
   readonly items: readonly Garantia[];
   readonly next_cursor: string;
   readonly has_more: boolean;
-  /** @deprecated Eliminar cuando Ruben migre a useContadoresGarantias. */
-  readonly contadores_vistas?: ContadoresVistasGarantias;
 }
 
 export interface DetalleGarantia {
