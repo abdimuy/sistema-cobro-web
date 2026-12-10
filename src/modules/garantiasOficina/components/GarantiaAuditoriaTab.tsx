@@ -12,7 +12,11 @@ import {
   type IdentidadComando,
 } from "../domain/comandos";
 import { formatearFechaHoraGarantia } from "../domain/fechas";
-import type { EventoGarantia, Garantia } from "../domain/garantia";
+import type {
+  AuditoriaEntregaGarantia,
+  EventoGarantia,
+  Garantia,
+} from "../domain/garantia";
 import { puedeCerrarGarantia } from "../domain/permisos";
 import { mensajeErrorGarantias } from "../infrastructure/mappers/errorMapper";
 import { useGarantiasPort } from "../presentation/context/useGarantiasPort";
@@ -21,6 +25,7 @@ import { esErrorJustificacionDesvio } from "./erroresGarantiaUi";
 interface Props {
   garantia: Garantia;
   eventos: readonly EventoGarantia[];
+  auditoriaEntrega?: AuditoriaEntregaGarantia;
   permisos: readonly string[];
   etiqueta: (categoria: ClaveCatalogoEtiquetas, codigo: string) => string;
   domicilio: string | null;
@@ -36,6 +41,7 @@ function minusculaInicial(texto: string): string {
 export function GarantiaAuditoriaTab({
   garantia,
   eventos,
+  auditoriaEntrega,
   permisos,
   etiqueta,
   domicilio,
@@ -49,19 +55,8 @@ export function GarantiaAuditoriaTab({
   const eventoCierre = eventos.find(
     (e) => e.tipo === "folio_cerrado" || e.tipo === "folio_cancelado",
   );
-  const eventosEntrega = eventos.filter(
-    (e) =>
-      e.tipo === "folio_entregado" ||
-      e.distancia_entrega_m !== undefined ||
-      Boolean(e.auditoria_gps) ||
-      (e.gps_lat !== undefined && e.gps_lon !== undefined),
-  );
   const articulosCerrados = garantia.articulos.filter((a) =>
     Boolean(a.cerrado_en),
-  );
-
-  const huboDesvio = eventosEntrega.some(
-    (e) => e.auditoria_gps === "con_desvio",
   );
 
   const [panelCerrarAbierto, setPanelCerrarAbierto] = useState(
@@ -77,7 +72,8 @@ export function GarantiaAuditoriaTab({
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const requiereJustificacion = huboDesvio || forzarJustificacion422;
+  const requiereJustificacion =
+    Boolean(auditoriaEntrega?.requiere_justificacion) || forzarJustificacion422;
 
   function cancelarCierre() {
     if (enviando) return;
@@ -142,6 +138,12 @@ export function GarantiaAuditoriaTab({
   }
 
   const justificacionId = `auditoria-cerrar-justificacion-${garantia.id}`;
+  const resultadoEtiqueta = auditoriaEntrega
+    ? auditoriaEntrega.resultado_etiqueta.trim() ||
+      etiqueta("auditoria_gps", auditoriaEntrega.resultado)
+    : null;
+  const sinUbicacion = auditoriaEntrega?.resultado === "sin_ubicacion";
+  const conDesvio = auditoriaEntrega?.resultado === "con_desvio";
 
   return (
     <div className="space-y-6">
@@ -181,61 +183,55 @@ export function GarantiaAuditoriaTab({
           </dl>
         )}
 
-        {eventosEntrega.length === 0 ? (
+        {!auditoriaEntrega ? (
           <p className="border-t pt-3 text-xs text-muted-foreground">
-            Aún no hay registros de entrega con auditoría GPS.
+            Aún no hay auditoría de entrega disponible.
           </p>
         ) : (
-          <div className="space-y-3 border-t pt-3 text-xs">
-            {eventosEntrega.map((ev) => {
-              const tieneCoordenadas =
-                ev.gps_lat !== undefined && ev.gps_lon !== undefined;
-              const sinUbicacion =
-                ev.tipo === "folio_entregado" &&
-                !ev.auditoria_gps &&
-                !tieneCoordenadas;
+          <div className="space-y-1.5 border-t pt-3 text-xs">
+            <div className="space-y-1 rounded border border-border/60 bg-muted/20 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium">Entrega registrada</span>
+                {auditoriaEntrega.entregado_en && (
+                  <span className="font-mono text-muted-foreground">
+                    Hora: {formatearFechaHoraGarantia(auditoriaEntrega.entregado_en)}
+                  </span>
+                )}
+              </div>
 
-              return (
-                <div
-                  key={`auditoria-entrega-${ev.id}`}
-                  className="space-y-1 rounded border border-border/60 bg-muted/20 p-3"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-medium">
-                      {etiqueta("tipo_evento", ev.tipo)}
-                    </span>
-                    <span className="font-mono text-muted-foreground">
-                      Hora: {formatearFechaHoraGarantia(ev.created_at)}
-                    </span>
-                  </div>
-                  {ev.distancia_entrega_m !== undefined && (
-                    <p>
-                      Distancia de entrega: {ev.distancia_entrega_m} m
-                      (ubicación aproximada)
-                    </p>
-                  )}
-                  {ev.auditoria_gps ? (
-                    <p>
-                      Auditoría GPS:{" "}
-                      <span className="font-medium">
-                        {etiqueta("auditoria_gps", ev.auditoria_gps)}
-                      </span>{" "}
-                      (ubicación aproximada)
-                    </p>
-                  ) : sinUbicacion ? (
-                    <p className="font-medium text-amber-700 dark:text-amber-300">
-                      Sin ubicación
-                    </p>
-                  ) : null}
-                  {tieneCoordenadas && (
-                    <p className="font-mono text-muted-foreground">
-                      Coordenadas GPS (ubicación aproximada): {ev.gps_lat},{" "}
-                      {ev.gps_lon}
-                    </p>
-                  )}
-                </div>
-              );
-            })}
+              {sinUbicacion ? (
+                <p className="font-medium text-amber-700 dark:text-amber-300">
+                  {resultadoEtiqueta}
+                </p>
+              ) : (
+                <p>
+                  Auditoría GPS:{" "}
+                  <span
+                    className={
+                      conDesvio
+                        ? "font-semibold text-destructive"
+                        : "font-medium"
+                    }
+                  >
+                    {resultadoEtiqueta}
+                  </span>{" "}
+                  (ubicación aproximada)
+                </p>
+              )}
+
+              {auditoriaEntrega.distancia_m !== undefined && (
+                <p>
+                  Distancia de entrega: {auditoriaEntrega.distancia_m} m
+                  (ubicación aproximada)
+                </p>
+              )}
+
+              {auditoriaEntrega.requiere_justificacion && (
+                <p className="text-amber-700 dark:text-amber-300">
+                  Requiere justificación de desvío para cerrar la garantía.
+                </p>
+              )}
+            </div>
           </div>
         )}
       </Card>

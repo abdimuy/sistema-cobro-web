@@ -5,12 +5,11 @@ import {
   formatearDiaCortoGarantia,
   type FaseGarantia,
 } from "../domain/fase";
-import type { Garantia, HitoBitacoraGarantia } from "../domain/garantia";
-import { useBitacoraGarantia } from "../presentation/hooks/useBitacoraGarantia";
+import type { Garantia, PasoGarantia } from "../domain/garantia";
 import { FaseGarantiaAnillo } from "./FaseGarantiaAnillo";
 import { trazoDeFaseGarantia } from "./faseGarantiaPaleta";
 
-/** El cursor tiene que detenerse: pasar por encima no dispara la petición. */
+/** El cursor tiene que detenerse: pasar por encima no dispara la apertura. */
 const RETARDO_HOVER_MS = 180;
 
 interface Props {
@@ -183,7 +182,8 @@ function FaseGarantiaPanel({
   garantia: Garantia;
   fase: FaseGarantia;
 }) {
-  const { hitos, cargando, error } = useBitacoraGarantia(garantia, true);
+  const hitos = garantia.seguimiento?.hitos ?? [];
+  const diasSinMovimiento = garantia.seguimiento?.dias_sin_movimiento ?? null;
 
   return (
     <div>
@@ -198,27 +198,16 @@ function FaseGarantiaPanel({
         )}
       </div>
 
-      {cargando ? (
-        <div className="space-y-2" aria-busy="true">
-          <p className="text-[11.5px] text-muted-foreground">
-            Cargando bitácora...
-          </p>
-          <div className="h-2 w-3/4 rounded bg-muted animate-pulse motion-reduce:animate-none" />
-          <div className="h-2 w-1/2 rounded bg-muted animate-pulse motion-reduce:animate-none" />
-        </div>
-      ) : error ? (
-        <div className="space-y-1">
-          <p className="text-[11.5px] text-foreground">
-            No se pudo leer la bitácora
-          </p>
-          <p className="text-[11px] text-muted-foreground">{error}</p>
-        </div>
-      ) : hitos.length === 0 ? (
+      {hitos.length === 0 ? (
         <p className="text-[11.5px] text-muted-foreground">
           Sin eventos registrados
         </p>
       ) : (
-        <FaseGarantiaHitosLista hitos={hitos} fase={fase} />
+        <FaseGarantiaHitosLista
+          hitos={hitos}
+          fase={fase}
+          diasSinMovimiento={diasSinMovimiento}
+        />
       )}
     </div>
   );
@@ -227,9 +216,11 @@ function FaseGarantiaPanel({
 function FaseGarantiaHitosLista({
   hitos,
   fase,
+  diasSinMovimiento,
 }: {
-  hitos: readonly HitoBitacoraGarantia[];
+  hitos: readonly PasoGarantia[];
   fase: FaseGarantia;
+  diasSinMovimiento: number | null;
 }) {
   return (
     <ol
@@ -238,14 +229,11 @@ function FaseGarantiaHitosLista({
     >
       {hitos.map((hito, i) => {
         const esUltimo = i === hitos.length - 1;
+        const esCancelado = hito.codigo === "folio_cancelado";
         const alcanzado =
-          hito.estado === "completado" ||
-          hito.estado === "actual" ||
-          hito.estado === "cancelado";
-        const detenidaAqui = Boolean(
-          hito.detenido || (hito.estado === "actual" && fase.detenido),
-        );
-        const diasPaso = hito.dias_en_paso ?? fase.diasEnFase;
+          hito.estado === "hecho" || hito.estado === "actual" || esCancelado;
+        const detenidaAqui = hito.estado === "actual" && fase.detenido;
+        const diasPaso = diasSinMovimiento ?? fase.diasEnFase;
 
         return (
           <li key={`${hito.codigo}-${i}`} className="contents">
@@ -253,7 +241,7 @@ function FaseGarantiaHitosLista({
               <span
                 className={cn(
                   "mt-[5px] h-[7px] w-[7px] flex-none rounded-full",
-                  hito.estado === "cancelado"
+                  esCancelado
                     ? "bg-destructive"
                     : alcanzado
                       ? "bg-foreground"

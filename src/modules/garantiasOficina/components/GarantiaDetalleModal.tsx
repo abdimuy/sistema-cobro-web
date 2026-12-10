@@ -701,12 +701,7 @@ export function GarantiaDetalleModal({
                             )}
                           </dl>
 
-                          <RutaArticuloTimeline
-                            garantia={garantia}
-                            articulo={art}
-                            eventos={detalle.eventos}
-                            catalogos={catalogos}
-                          />
+                          <RutaArticuloTimeline articulo={art} />
 
                           {sustitucion.tieneSustitucion && (
                             <div className="mt-2.5 rounded border bg-muted/30 p-2.5 text-xs">
@@ -784,6 +779,12 @@ export function GarantiaDetalleModal({
                           <p>{evento.description}</p>
 
                           <div className="space-y-0.5 text-xs text-muted-foreground">
+                            {evento.motivo && (
+                              <p className="text-foreground">
+                                Motivo:{" "}
+                                {etiqueta("motivo_no_entrega", evento.motivo)}
+                              </p>
+                            )}
                             <p>Usuario: {evento.usuario}</p>
                             {evento.rol_decisor && (
                               <p>
@@ -919,6 +920,7 @@ export function GarantiaDetalleModal({
                   <GarantiaAuditoriaTab
                     garantia={garantia}
                     eventos={detalle.eventos}
+                    auditoriaEntrega={detalle.auditoria_entrega}
                     permisos={permisos}
                     etiqueta={etiqueta}
                     domicilio={domicilio}

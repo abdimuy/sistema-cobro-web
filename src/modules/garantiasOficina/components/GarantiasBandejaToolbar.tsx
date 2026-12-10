@@ -41,12 +41,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
-import { VISTAS_PENDIENTES_GARANTIA } from "../domain/bandeja";
 import type { OpcionCatalogo } from "../domain/catalogos";
-import type {
-  ContadoresVistasGarantias,
-  VistaPendientesGarantia,
-} from "../domain/garantia";
+import type { ContadoresGarantias } from "../domain/garantia";
 import {
   COLUMNAS_BANDEJA,
   COLUMNAS_VISIBLES_POR_DEFECTO,
@@ -66,12 +62,14 @@ const ICONOS_DENSIDAD: Record<DensidadBandeja, React.ElementType> = {
 interface Props {
   busqueda: string;
   onBusquedaChange: (valor: string) => void;
+  onBuscarSubmit: () => void;
+  onLimpiarBusqueda: () => void;
   origen: string;
   onOrigenChange: (valor: string) => void;
   opcionesOrigen: readonly OpcionCatalogo[];
-  vista: VistaPendientesGarantia;
-  onVistaChange: (vista: VistaPendientesGarantia) => void;
-  contadoresVistas: ContadoresVistasGarantias;
+  vista: string;
+  onVistaChange: (vista: string) => void;
+  contadores: ContadoresGarantias | null;
   estado: string;
   onEstadoChange: (valor: string) => void;
   opcionesEstado: readonly OpcionCatalogo[];
@@ -103,12 +101,14 @@ interface Props {
 export function GarantiasBandejaToolbar({
   busqueda,
   onBusquedaChange,
+  onBuscarSubmit,
+  onLimpiarBusqueda,
   origen,
   onOrigenChange,
   opcionesOrigen,
   vista,
   onVistaChange,
-  contadoresVistas,
+  contadores,
   estado,
   onEstadoChange,
   opcionesEstado,
@@ -136,9 +136,15 @@ export function GarantiasBandejaToolbar({
   columnasVisibles,
   onColumnasVisiblesChange,
 }: Props) {
+  const opcionesVistas = contadores?.vistas ?? [];
   const vistaActual =
-    VISTAS_PENDIENTES_GARANTIA.find((v) => v.codigo === vista) ??
-    VISTAS_PENDIENTES_GARANTIA[0];
+    vista === ""
+      ? { codigo: "", etiqueta: "Todas", total: contadores?.todas ?? 0 }
+      : (opcionesVistas.find((v) => v.codigo === vista) ?? {
+          codigo: vista,
+          etiqueta: "Vista seleccionada",
+          total: 0,
+        });
   const deshabilitarCatalogo = cargandoCatalogos || !catalogosDisponibles;
 
   function alternarColumna(id: ColumnaGarantiaId, marcado: boolean) {
@@ -156,9 +162,7 @@ export function GarantiasBandejaToolbar({
     <header className="shrink-0 border-b border-border/50 bg-background">
       <div className="px-4 sm:px-6 lg:px-8">
         <div className="flex h-14 items-center justify-between gap-3">
-          <h1 className="text-lg font-semibold text-foreground">
-            Garantías de oficina
-          </h1>
+          <h1 className="text-lg font-semibold text-foreground">Garantías</h1>
           <Button
             type="button"
             variant="ghost"
@@ -178,15 +182,21 @@ export function GarantiasBandejaToolbar({
         </div>
 
         <div className="flex flex-col gap-3 pb-4 lg:flex-row lg:items-center">
-          {/* Buscador */}
-          <div className="relative min-w-0 flex-1">
+          {/* Buscador (envía al confirmar con Enter para no disparar peticiones por tecla) */}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              onBuscarSubmit();
+            }}
+            className="relative min-w-0 flex-1"
+          >
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
             />
             <Input
               aria-label="Buscar garantías"
-              placeholder="Buscar folio, cliente, artículo o teléfono..."
+              placeholder="Buscar folio, cliente o artículo..."
               value={busqueda}
               onChange={(e) => onBusquedaChange(e.target.value)}
               className="h-8 pl-8 pr-8 text-xs"
@@ -195,13 +205,13 @@ export function GarantiasBandejaToolbar({
               <button
                 type="button"
                 aria-label="Limpiar búsqueda"
-                onClick={() => onBusquedaChange("")}
+                onClick={onLimpiarBusqueda}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
             )}
-          </div>
+          </form>
 
           <div className="flex flex-wrap items-center gap-2">
             {/* Switch rápido de origen */}
@@ -234,7 +244,7 @@ export function GarantiasBandejaToolbar({
               ))}
             </div>
 
-            {/* Vistas de pendientes */}
+            {/* Vistas de pendientes desde /garantias/contadores */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -249,7 +259,7 @@ export function GarantiasBandejaToolbar({
                     variant="secondary"
                     className="h-4 rounded-full px-1.5 font-mono text-[10px]"
                   >
-                    {contadoresVistas[vistaActual.codigo]}
+                    {vistaActual.total}
                   </Badge>
                   <ChevronDown className="h-3 w-3 opacity-50" />
                 </Button>
@@ -258,7 +268,21 @@ export function GarantiasBandejaToolbar({
                 <DropdownMenuLabel className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
                   Vistas de pendientes
                 </DropdownMenuLabel>
-                {VISTAS_PENDIENTES_GARANTIA.map((def) => (
+                <DropdownMenuItem
+                  onClick={() => onVistaChange("")}
+                  className="flex items-center gap-2"
+                >
+                  {vista === "" ? (
+                    <Check className="h-3.5 w-3.5 shrink-0 text-primary" />
+                  ) : (
+                    <span className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span className="flex-1 text-xs">Todas</span>
+                  <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+                    {contadores?.todas ?? 0}
+                  </span>
+                </DropdownMenuItem>
+                {opcionesVistas.map((def) => (
                   <DropdownMenuItem
                     key={def.codigo}
                     onClick={() => onVistaChange(def.codigo)}
@@ -271,7 +295,7 @@ export function GarantiasBandejaToolbar({
                     )}
                     <span className="flex-1 text-xs">{def.etiqueta}</span>
                     <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-                      {contadoresVistas[def.codigo]}
+                      {def.total}
                     </span>
                   </DropdownMenuItem>
                 ))}

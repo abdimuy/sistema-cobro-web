@@ -1,33 +1,17 @@
 import { Check, CircleDot, HelpCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { CatalogosGarantias } from "../domain/catalogos";
 import { formatearDiaCortoGarantia } from "../domain/fase";
-import type {
-  ArticuloGarantia,
-  EventoGarantia,
-  Garantia,
-} from "../domain/garantia";
-import { construirRutaArticulo } from "../domain/rutaArticulo";
+import type { ArticuloGarantia } from "../domain/garantia";
 
 interface Props {
-  garantia: Garantia;
   articulo: ArticuloGarantia;
-  eventos: readonly EventoGarantia[];
-  catalogos: CatalogosGarantias | null;
 }
 
-export function RutaArticuloTimeline({
-  garantia,
-  articulo,
-  eventos,
-  catalogos,
-}: Props) {
-  const { pasos, resumen } = construirRutaArticulo(
-    garantia,
-    articulo,
-    eventos,
-    catalogos,
-  );
+export function RutaArticuloTimeline({ articulo }: Props) {
+  const ruta = articulo.ruta_articulo;
+  if (!ruta || ruta.pasos.length === 0) {
+    return null;
+  }
 
   return (
     <div className="mt-3 rounded-md border border-border/50 bg-muted/20 p-3">
@@ -36,7 +20,7 @@ export function RutaArticuloTimeline({
           Ruta del artículo
         </span>
         <span className="text-xs font-medium text-foreground/85">
-          {resumen}
+          {ruta.tipo_etiqueta}
         </span>
       </div>
 
@@ -44,30 +28,33 @@ export function RutaArticuloTimeline({
         aria-label={`Ruta del artículo ${articulo.clave}`}
         className="flex flex-wrap items-center gap-y-2"
       >
-        {pasos.map((paso, index) => {
-          const esCompletado = paso.estado === "completado";
+        {ruta.pasos.map((paso, index) => {
+          const esHecho = paso.estado === "hecho";
           const esActual = paso.estado === "actual";
-          const esPorDefinir = paso.estado === "por_definir";
+          const esPorDefinir =
+            paso.codigo === "segun_diagnostico" ||
+            paso.codigo === "segun_destino";
 
           return (
-            <li
-              key={`${paso.codigo}-${index}`}
-              className="flex items-center"
-            >
+            <li key={`${paso.codigo}-${index}`} className="flex items-center">
               <div
                 className={cn(
                   "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] leading-tight",
-                  esCompletado &&
+                  esHecho &&
                     "bg-emerald-500/10 font-medium text-emerald-700 dark:text-emerald-300",
                   esActual &&
                     "border border-amber-500/60 bg-amber-500/10 font-semibold text-amber-700 dark:text-amber-300",
-                  esPorDefinir &&
+                  !esHecho &&
+                    !esActual &&
+                    esPorDefinir &&
                     "border border-dashed border-muted-foreground/50 bg-background text-muted-foreground",
-                  paso.estado === "pendiente" &&
+                  !esHecho &&
+                    !esActual &&
+                    !esPorDefinir &&
                     "border border-border/60 bg-background text-muted-foreground",
                 )}
               >
-                {esCompletado ? (
+                {esHecho ? (
                   <Check className="h-3 w-3 shrink-0" />
                 ) : esActual ? (
                   <CircleDot className="h-3 w-3 shrink-0" />
@@ -81,7 +68,7 @@ export function RutaArticuloTimeline({
                   </span>
                 )}
               </div>
-              {index < pasos.length - 1 && (
+              {index < ruta.pasos.length - 1 && (
                 <span
                   aria-hidden="true"
                   className="mx-1.5 h-px w-3 bg-border"

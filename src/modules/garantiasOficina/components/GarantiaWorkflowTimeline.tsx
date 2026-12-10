@@ -1,11 +1,23 @@
-import { Check, CheckCircle2, FileText, PackageCheck, Truck, Wrench, X } from "lucide-react";
+import {
+  Check,
+  CheckCircle2,
+  FileText,
+  PackageCheck,
+  Truck,
+  Wrench,
+  X,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
-  construirPasosFolioDetalle,
-  type PasoFolioDetalle,
-} from "../domain/bitacora";
-import type { CatalogosGarantias } from "../domain/catalogos";
-import { formatearDiaCortoGarantia } from "../domain/fase";
+  obtenerEtiquetaCatalogo,
+  type CatalogosGarantias,
+} from "../domain/catalogos";
+import {
+  derivarFaseGarantia,
+  formatearDiaCortoGarantia,
+  textoRelativoGarantia,
+  type FaseGarantiaNumero,
+} from "../domain/fase";
 import type { EventoGarantia, Garantia } from "../domain/garantia";
 import {
   FASE_GARANTIA_PALETA,
@@ -18,6 +30,29 @@ interface Props {
   catalogos: CatalogosGarantias | null;
 }
 
+type EstadoPasoLinea = "hecho" | "actual" | "pendiente" | "cancelado";
+
+interface PasoLineaFolio {
+  readonly numero: FaseGarantiaNumero;
+  readonly codigo: FaseGarantiaPaletaKey;
+  readonly etiqueta: string;
+  readonly fecha: string | null;
+  readonly estado: EstadoPasoLinea;
+  readonly meta: string | null;
+}
+
+const CARRILES_FOLIO: ReadonlyArray<{
+  numero: FaseGarantiaNumero;
+  codigo: FaseGarantiaPaletaKey;
+  evento: string;
+}> = [
+  { numero: 1, codigo: "abierto", evento: "folio_abierto" },
+  { numero: 2, codigo: "en_proceso", evento: "folio_en_proceso" },
+  { numero: 3, codigo: "listo_entrega", evento: "folio_listo_entrega" },
+  { numero: 4, codigo: "entregado", evento: "folio_entregado" },
+  { numero: 5, codigo: "cerrado", evento: "folio_cerrado" },
+];
+
 const ICONOS_PASO: Record<FaseGarantiaPaletaKey, typeof FileText> = {
   abierto: FileText,
   en_proceso: Wrench,
@@ -26,11 +61,85 @@ const ICONOS_PASO: Record<FaseGarantiaPaletaKey, typeof FileText> = {
   cerrado: CheckCircle2,
 };
 
-function paletaDePaso(codigo: string) {
-  if (codigo in FASE_GARANTIA_PALETA) {
-    return FASE_GARANTIA_PALETA[codigo as FaseGarantiaPaletaKey];
+function ultimaFechaEventoPorTipo(
+  eventos: readonly EventoGarantia[],
+  tipo: string,
+): string | null {
+  let ultima: string | null = null;
+  let maxMs = Number.NEGATIVE_INFINITY;
+  for (const e of eventos) {
+    if (e.tipo !== tipo) continue;
+    const ms = Date.parse(e.created_at);
+    if (Number.isNaN(ms) || ms >= maxMs) {
+      maxMs = Number.isNaN(ms) ? maxMs : ms;
+      ultima = e.created_at;
+    }
   }
-  return FASE_GARANTIA_PALETA.abierto;
+  return ultima;
+}
+
+function construirPasosLineaFolio(
+  garantia: Garantia,
+  eventos: readonly EventoGarantia[],
+  catalogos: CatalogosGarantias | null,
+  ahora: Date = new Date(),
+): {
+  readonly pasos: readonly PasoLineaFolio[];
+  readonly pasoActualResumen: string;
+} {
+  const fase = derivarFaseGarantia(garantia, catalogos, ahora);
+
+  const pasos: PasoLineaFolio[] = CARRILES_FOLIO.map((hito) => {
+    const fechaEvento =
+      ultimaFechaEventoPorTipo(eventos, hito.evento) ??
+      (hito.numero === 1 ? garantia.created_at : null) ??
+      (hito.numero === 5 && garantia.estado === "cerrado"
+        ? (garantia.cerrado_en ?? null)
+        : null);
+
+    let estado: EstadoPasoLinea = "pendiente";
+    if (!fase.enCarril) {
+      estado =
+        hito.numero <= fase.arcos
+          ? hito.numero === fase.arcos
+            ? "cancelado"
+            : "hecho"
+          : "pendiente";
+    } else if (fase.numero === 5) {
+      estado = "hecho";
+    } else if (fase.numero !== null) {
+      if (hito.numero < fase.numero) estado = "hecho";
+      else if (hito.numero === fase.numero) estado = "actual";
+    }
+
+    let meta: string | null = null;
+    if (fechaEvento) {
+      const ms = Date.parse(fechaEvento);
+      meta = Number.isNaN(ms)
+        ? null
+        : textoRelativoGarantia(ahora.getTime() - ms);
+    } else if (estado === "actual" && fase.meta) {
+      meta = fase.meta;
+    }
+
+    return {
+      numero: hito.numero,
+      codigo: hito.codigo,
+      etiqueta: obtenerEtiquetaCatalogo(catalogos, "estado", hito.codigo),
+      fecha: fechaEvento,
+      estado,
+      meta,
+    };
+  });
+
+  const pasoActualResumen =
+    garantia.estado === "cancelado"
+      ? `${fase.nombre} · ${fase.meta ?? "Folio cancelado"}`
+      : garantia.estado === "cerrado"
+        ? `${fase.nombre} · Garantía concluida`
+        : `${fase.nombre}${fase.meta ? ` · ${fase.meta}` : ""}`;
+
+  return { pasos, pasoActualResumen };
 }
 
 export function GarantiaWorkflowTimeline({
@@ -38,7 +147,7 @@ export function GarantiaWorkflowTimeline({
   eventos,
   catalogos,
 }: Props) {
-  const { pasos, pasoActualResumen } = construirPasosFolioDetalle(
+  const { pasos, pasoActualResumen } = construirPasosLineaFolio(
     garantia,
     eventos,
     catalogos,
@@ -46,7 +155,7 @@ export function GarantiaWorkflowTimeline({
   const cancelada = garantia.estado === "cancelado";
   const cerrada = garantia.estado === "cerrado";
   const pasoActual = pasos.find((p) => p.estado === "actual") ?? pasos[0];
-  const paletaActual = paletaDePaso(pasoActual?.codigo ?? "abierto");
+  const paletaActual = FASE_GARANTIA_PALETA[pasoActual.codigo];
 
   return (
     <section aria-label="Flujo de la garantía" className="px-8 pb-2">
@@ -61,13 +170,13 @@ export function GarantiaWorkflowTimeline({
             const siguiente = pasos[i + 1];
             const conectar =
               siguiente &&
-              (siguiente.estado === "completado" ||
+              (siguiente.estado === "hecho" ||
                 siguiente.estado === "actual" ||
                 siguiente.estado === "cancelado");
             const colorConector = siguiente
               ? siguiente.estado === "cancelado"
                 ? "bg-muted-foreground/40"
-                : paletaDePaso(siguiente.codigo).rail
+                : FASE_GARANTIA_PALETA[siguiente.codigo].rail
               : null;
 
             return (
@@ -109,24 +218,21 @@ export function GarantiaWorkflowTimeline({
   );
 }
 
-function PasoColumna({ paso }: { paso: PasoFolioDetalle }) {
-  const esCompletado = paso.estado === "completado";
+function PasoColumna({ paso }: { paso: PasoLineaFolio }) {
+  const esHecho = paso.estado === "hecho";
   const esActual = paso.estado === "actual";
   const esCancelado = paso.estado === "cancelado";
   const esPendiente = paso.estado === "pendiente";
 
-  const clavePaleta = (
-    paso.codigo in FASE_GARANTIA_PALETA ? paso.codigo : "abierto"
-  ) as FaseGarantiaPaletaKey;
-  const Icono = ICONOS_PASO[clavePaleta];
-  const p = FASE_GARANTIA_PALETA[clavePaleta];
+  const Icono = ICONOS_PASO[paso.codigo];
+  const p = FASE_GARANTIA_PALETA[paso.codigo];
 
   return (
     <div className="flex w-[104px] shrink-0 flex-col items-center">
       <div
         className={cn(
           "relative flex h-7 w-7 items-center justify-center rounded-full transition-colors",
-          esCompletado && cn(p.bg, "text-white"),
+          esHecho && cn(p.bg, "text-white"),
           esActual && cn("border bg-background ring-4", p.border, p.fg, p.halo),
           esCancelado &&
             "border border-destructive/60 bg-destructive/10 text-destructive",
@@ -143,7 +249,7 @@ function PasoColumna({ paso }: { paso: PasoFolioDetalle }) {
             )}
           />
         )}
-        {esCompletado ? (
+        {esHecho ? (
           <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
         ) : esCancelado ? (
           <X className="h-3.5 w-3.5" strokeWidth={2.5} />
@@ -156,7 +262,7 @@ function PasoColumna({ paso }: { paso: PasoFolioDetalle }) {
         className={cn(
           "mt-2.5 text-center text-[11.5px] leading-tight",
           esActual && cn("font-semibold", p.fg),
-          esCompletado && "font-medium text-foreground/85",
+          esHecho && "font-medium text-foreground/85",
           esCancelado && "font-medium text-destructive",
           esPendiente && "text-muted-foreground/60",
         )}

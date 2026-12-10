@@ -31,7 +31,10 @@ import {
   type SolicitudComandoArticulo,
   type TipoComandoArticulo,
 } from "../domain/comandos";
-import type { ArticuloGarantia } from "../domain/garantia";
+import type {
+  ArticuloGarantia,
+  SiguientePasoGarantia,
+} from "../domain/garantia";
 import { puedeEjecutarComando } from "../domain/permisos";
 import { mensajeErrorGarantias } from "../infrastructure/mappers/errorMapper";
 import { useCatalogosGarantiasContext } from "../presentation/context/useCatalogosGarantiasContext";
@@ -88,7 +91,6 @@ type RolDecisorComando = NonNullable<
 const TEXTOS_ACCION_COMANDO: Record<
   TipoComandoArticulo,
   {
-    boton: string;
     menu: string;
     enviar: string;
     enviando: string;
@@ -96,28 +98,24 @@ const TEXTOS_ACCION_COMANDO: Record<
   }
 > = {
   diagnostico: {
-    boton: "Registrar diagnóstico",
     menu: "Registrar diagnóstico",
     enviar: "Registrar diagnóstico",
     enviando: "Registrando...",
     reintentar: "Reintentar diagnóstico",
   },
   dictamen: {
-    boton: "Registrar dictamen",
     menu: "Registrar dictamen",
     enviar: "Registrar dictamen",
     enviando: "Registrando...",
     reintentar: "Reintentar dictamen",
   },
   "cambio-fisico": {
-    boton: "Autorizar cambio físico",
     menu: "Cambio físico",
     enviar: "Autorizar cambio físico",
     enviando: "Autorizando...",
     reintentar: "Reintentar cambio físico",
   },
   desenlace: {
-    boton: "Registrar destino",
     menu: "Registrar destino",
     enviar: "Registrar destino",
     enviando: "Registrando...",
@@ -158,38 +156,92 @@ function mismoComandoArticulo(
 }
 
 type AccionPrincipal =
-  | { readonly kind: "avanzar-unico"; readonly etapaDestino: string }
-  | { readonly kind: "avanzar-multiple" }
-  | { readonly kind: "comando"; readonly tipo: TipoComandoArticulo };
+  | {
+      readonly kind: "avanzar-unico";
+      readonly etapaDestino: string;
+      readonly etiqueta: string;
+    }
+  | { readonly kind: "avanzar-multiple"; readonly etiqueta: string }
+  | {
+      readonly kind: "comando";
+      readonly tipo: TipoComandoArticulo;
+      readonly etiqueta: string;
+    }
+  | { readonly kind: "agregar-articulo"; readonly etiqueta: string };
 
-function elegirAccionPrincipal(
-  etapa: string,
+function resolverAccionPrincipal(
+  siguientePaso: SiguientePasoGarantia | undefined,
   puedeAvanzar: boolean,
   siguientes: readonly string[],
   comandosDisponibles: readonly TipoComandoArticulo[],
+  puedeAgregar: boolean,
 ): AccionPrincipal | null {
-  if (etapa === "en_revision" && comandosDisponibles.includes("diagnostico")) {
-    return { kind: "comando", tipo: "diagnostico" };
+  if (!siguientePaso) return null;
+
+  switch (siguientePaso.accion) {
+    case "avanzar_articulo":
+      if (!puedeAvanzar || !siguientePaso.etapa_destino) return null;
+      return {
+        kind: "avanzar-unico",
+        etapaDestino: siguientePaso.etapa_destino,
+        etiqueta: siguientePaso.etiqueta,
+      };
+    case "registrar_diagnostico":
+      return comandosDisponibles.includes("diagnostico")
+        ? {
+            kind: "comando",
+            tipo: "diagnostico",
+            etiqueta: siguientePaso.etiqueta,
+          }
+        : null;
+    case "registrar_dictamen":
+      return comandosDisponibles.includes("dictamen")
+        ? {
+            kind: "comando",
+            tipo: "dictamen",
+            etiqueta: siguientePaso.etiqueta,
+          }
+        : null;
+    case "registrar_desenlace":
+      return comandosDisponibles.includes("desenlace")
+        ? {
+            kind: "comando",
+            tipo: "desenlace",
+            etiqueta: siguientePaso.etiqueta,
+          }
+        : null;
+    case "respuesta_cliente":
+      if (puedeAvanzar && siguientePaso.etapa_destino) {
+        return {
+          kind: "avanzar-unico",
+          etapaDestino: siguientePaso.etapa_destino,
+          etiqueta: siguientePaso.etiqueta,
+        };
+      }
+      if (comandosDisponibles.includes("cambio-fisico")) {
+        return {
+          kind: "comando",
+          tipo: "cambio-fisico",
+          etiqueta: siguientePaso.etiqueta,
+        };
+      }
+      if (puedeAvanzar && siguientes.length > 0) {
+        return {
+          kind: "avanzar-multiple",
+          etiqueta: siguientePaso.etiqueta,
+        };
+      }
+      return null;
+    case "agregar_articulo":
+      return puedeAgregar
+        ? {
+            kind: "agregar-articulo",
+            etiqueta: siguientePaso.etiqueta,
+          }
+        : null;
+    default:
+      return null;
   }
-  if (
-    etapa === "dictamen_recibido" &&
-    comandosDisponibles.includes("dictamen")
-  ) {
-    return { kind: "comando", tipo: "dictamen" };
-  }
-  if (etapa === "standby" && comandosDisponibles.includes("desenlace")) {
-    return { kind: "comando", tipo: "desenlace" };
-  }
-  if (puedeAvanzar && siguientes.length === 1) {
-    return { kind: "avanzar-unico", etapaDestino: siguientes[0] };
-  }
-  if (puedeAvanzar && siguientes.length > 1) {
-    return { kind: "avanzar-multiple" };
-  }
-  if (comandosDisponibles.length > 0) {
-    return { kind: "comando", tipo: comandosDisponibles[0] };
-  }
-  return null;
 }
 
 export function AccionesArticuloRow({
@@ -222,19 +274,21 @@ export function AccionesArticuloRow({
 
   const puedeAvanzar = permisos.includes("garantias:actualizar");
   const puedeCrear = permisos.includes("garantias:crear");
+  const articuloCerrado = Boolean(articulo.cerrado_en);
   const siguientes =
     transiciones
       .find((t) => t.origen === origen && t.etapa === articulo.etapa)
       ?.siguientes.filter((etapa) => etapa.trim().length > 0) ?? [];
-  const comandosDisponibles = TIPOS_COMANDO.filter((tipo) =>
-    puedeEjecutarComando(permisos, tipo),
-  );
+  const comandosDisponibles = articuloCerrado
+    ? []
+    : TIPOS_COMANDO.filter((tipo) => puedeEjecutarComando(permisos, tipo));
 
-  const accionPrincipal = elegirAccionPrincipal(
-    articulo.etapa,
+  const accionPrincipal = resolverAccionPrincipal(
+    articulo.siguiente_paso,
     puedeAvanzar,
     siguientes,
     comandosDisponibles,
+    puedeCrear && Boolean(onAgregarArticulo),
   );
 
   const [panel, setPanel] = useState<PanelArticulo>(null);
@@ -247,20 +301,27 @@ export function AccionesArticuloRow({
   const [error, setError] = useState<string | null>(null);
 
   const puedeMostrarAvanzarEnMenu =
+    !articuloCerrado &&
     puedeAvanzar &&
     siguientes.length > 0 &&
-    accionPrincipal?.kind !== "avanzar-unico" &&
-    accionPrincipal?.kind !== "avanzar-multiple";
+    accionPrincipal?.kind !== "avanzar-multiple" &&
+    !(accionPrincipal?.kind === "avanzar-unico" && siguientes.length === 1);
 
   const comandosEnMenu = comandosDisponibles.filter(
     (tipo) =>
       !(accionPrincipal?.kind === "comando" && accionPrincipal.tipo === tipo),
   );
 
+  const puedeAgregarEnMenu =
+    !articuloCerrado &&
+    puedeCrear &&
+    Boolean(onAgregarArticulo) &&
+    accionPrincipal?.kind !== "agregar-articulo";
+
   const hayMasAcciones =
     puedeMostrarAvanzarEnMenu ||
     comandosEnMenu.length > 0 ||
-    (puedeCrear && Boolean(onAgregarArticulo));
+    puedeAgregarEnMenu;
 
   if (!accionPrincipal && !hayMasAcciones) {
     return null;
@@ -362,8 +423,19 @@ export function AccionesArticuloRow({
     }
   }
 
+  function esDestinoPermitido(destino: string): boolean {
+    if (siguientes.includes(destino)) return true;
+    const sp = articulo.siguiente_paso;
+    return (
+      Boolean(sp?.etapa_destino) &&
+      (sp?.accion === "avanzar_articulo" ||
+        sp?.accion === "respuesta_cliente") &&
+      sp?.etapa_destino === destino
+    );
+  }
+
   function enviarAvance(destino: string) {
-    if (!puedeAvanzar || enviando || !siguientes.includes(destino)) {
+    if (!puedeAvanzar || enviando || !esDestinoPermitido(destino)) {
       if (!enviando) {
         setError("Selecciona una etapa válida.");
       }
@@ -444,7 +516,7 @@ export function AccionesArticuloRow({
             >
               {enviando && pendiente?.tipo === "avanzar"
                 ? "Avanzando..."
-                : `Avanzar a ${etiqueta("etapa", accionPrincipal.etapaDestino)}`}
+                : accionPrincipal.etiqueta}
             </Button>
           )}
 
@@ -455,7 +527,7 @@ export function AccionesArticuloRow({
               disabled={enviando}
               onClick={() => seleccionarPanel("avanzar")}
             >
-              Avanzar etapa
+              {accionPrincipal.etiqueta}
             </Button>
           )}
 
@@ -466,9 +538,21 @@ export function AccionesArticuloRow({
               disabled={enviando}
               onClick={() => seleccionarPanel(accionPrincipal.tipo)}
             >
-              {TEXTOS_ACCION_COMANDO[accionPrincipal.tipo].boton}
+              {accionPrincipal.etiqueta}
             </Button>
           )}
+
+          {accionPrincipal?.kind === "agregar-articulo" &&
+            onAgregarArticulo && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={enviando}
+                onClick={onAgregarArticulo}
+              >
+                {accionPrincipal.etiqueta}
+              </Button>
+            )}
         </div>
 
         {hayMasAcciones && (
@@ -509,7 +593,7 @@ export function AccionesArticuloRow({
                   {TEXTOS_ACCION_COMANDO[tipo].menu}
                 </DropdownMenuItem>
               ))}
-              {puedeCrear && onAgregarArticulo && (
+              {puedeAgregarEnMenu && onAgregarArticulo && (
                 <>
                   {(puedeMostrarAvanzarEnMenu || comandosEnMenu.length > 0) && (
                     <DropdownMenuSeparator />

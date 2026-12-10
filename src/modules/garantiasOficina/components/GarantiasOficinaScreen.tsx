@@ -1,9 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  calcularContadoresVistas,
-  filtrarGarantiasPorBusqueda,
-  perteneceAVistaPendientes,
-} from "../domain/bandeja";
 import type {
   ClaveCatalogoEtiquetas,
   OpcionCatalogo,
@@ -13,11 +8,11 @@ import type {
   FiltrosGarantias,
   Garantia,
   PaginaGarantias,
-  VistaPendientesGarantia,
 } from "../domain/garantia";
 import { puedeLeerGarantias } from "../domain/permisos";
 import { useCatalogosGarantiasContext } from "../presentation/context/useCatalogosGarantiasContext";
 import { useCatalogosGarantias } from "../presentation/hooks/useCatalogosGarantias";
+import { useContadoresGarantias } from "../presentation/hooks/useContadoresGarantias";
 import { useBandejaGarantias } from "../presentation/hooks/useGarantias";
 import { usePermisosGarantias } from "../presentation/hooks/usePermisosGarantias";
 import { CancelarGarantiaDialog } from "./CancelarGarantiaDialog";
@@ -108,8 +103,9 @@ function BandejaGarantiasAutorizada({
     etiqueta,
   } = useCatalogosGarantiasContext();
 
-  const [vista, setVista] = useState<VistaPendientesGarantia>("todas");
-  const [busqueda, setBusqueda] = useState("");
+  const [vista, setVista] = useState("");
+  const [busquedaBorrador, setBusquedaBorrador] = useState("");
+  const [busquedaAplicada, setBusquedaAplicada] = useState("");
   const [estado, setEstado] = useState("");
   const [origen, setOrigen] = useState("");
   const [etapa, setEtapa] = useState("");
@@ -154,12 +150,11 @@ function BandejaGarantiasAutorizada({
   const clienteInvalido =
     cliente.trim() !== "" && parsearClienteId(cliente) === undefined;
   const rangoValido = esRangoFechasValido(desdeDia, hastaDia);
-  const busquedaLimpia = busqueda.trim();
 
   const filtros: FiltrosGarantias = useMemo(
     () => ({
-      ...(vista !== "todas" ? { vista } : {}),
-      ...(busquedaLimpia ? { q: busquedaLimpia } : {}),
+      ...(vista ? { vista } : {}),
+      ...(busquedaAplicada ? { q: busquedaAplicada } : {}),
       ...(estado ? { estado } : {}),
       ...(origen ? { origen } : {}),
       ...(etapa ? { etapa } : {}),
@@ -171,7 +166,7 @@ function BandejaGarantiasAutorizada({
     }),
     [
       vista,
-      busquedaLimpia,
+      busquedaAplicada,
       estado,
       origen,
       etapa,
@@ -181,9 +176,25 @@ function BandejaGarantiasAutorizada({
     ],
   );
 
+  const filtrosContadores = useMemo(
+    () => ({
+      ...(busquedaAplicada ? { q: busquedaAplicada } : {}),
+      ...(origen ? { origen } : {}),
+      ...(clienteIdAplicado !== undefined
+        ? { cliente_id: clienteIdAplicado }
+        : {}),
+    }),
+    [busquedaAplicada, origen, clienteIdAplicado],
+  );
+
   const { pagina, cargando, error } = useBandejaGarantias(
     filtros,
     cursorActual,
+    revision + reintentoBandeja,
+  );
+
+  const { contadores } = useContadoresGarantias(
+    filtrosContadores,
     revision + reintentoBandeja,
   );
 
@@ -248,19 +259,6 @@ function BandejaGarantiasAutorizada({
     [catalogos, etiqueta],
   );
 
-  const contadoresVistas = useMemo(
-    () => calcularContadoresVistas(itemsAcumulados, pagina?.contadores_vistas),
-    [itemsAcumulados, pagina?.contadores_vistas],
-  );
-
-  const itemsVisibles = useMemo(() => {
-    const porVista =
-      vista === "todas"
-        ? itemsAcumulados
-        : itemsAcumulados.filter((g) => perteneceAVistaPendientes(g, vista));
-    return filtrarGarantiasPorBusqueda(porVista, busquedaLimpia);
-  }, [itemsAcumulados, vista, busquedaLimpia]);
-
   function reiniciarPagina() {
     setCursorActual(undefined);
     setItemsAcumulados([]);
@@ -293,9 +291,25 @@ function BandejaGarantiasAutorizada({
     }
   }
 
+  function confirmarBusqueda() {
+    const limpia = busquedaBorrador.trim();
+    if (limpia === busquedaAplicada) return;
+    setBusquedaAplicada(limpia);
+    reiniciarPagina();
+  }
+
+  function limpiarBusqueda() {
+    setBusquedaBorrador("");
+    if (busquedaAplicada !== "") {
+      setBusquedaAplicada("");
+      reiniciarPagina();
+    }
+  }
+
   function limpiarFiltros() {
-    setVista("todas");
-    setBusqueda("");
+    setVista("");
+    setBusquedaBorrador("");
+    setBusquedaAplicada("");
     setEstado("");
     setOrigen("");
     setEtapa("");
@@ -328,8 +342,8 @@ function BandejaGarantiasAutorizada({
     (rangoFechasAplicado.desde || rangoFechasAplicado.hasta ? 1 : 0);
 
   const hayFiltrosActivos =
-    vista !== "todas" ||
-    busquedaLimpia.length > 0 ||
+    vista !== "" ||
+    busquedaAplicada.length > 0 ||
     origen !== "" ||
     filtrosAvanzadosActivos > 0;
 
@@ -342,11 +356,10 @@ function BandejaGarantiasAutorizada({
   return (
     <div className="flex h-full flex-col bg-background">
       <GarantiasBandejaToolbar
-        busqueda={busqueda}
-        onBusquedaChange={(valor) => {
-          setBusqueda(valor);
-          reiniciarPagina();
-        }}
+        busqueda={busquedaBorrador}
+        onBusquedaChange={setBusquedaBorrador}
+        onBuscarSubmit={confirmarBusqueda}
+        onLimpiarBusqueda={limpiarBusqueda}
         origen={origen}
         onOrigenChange={(valor) => {
           setOrigen(valor);
@@ -358,7 +371,7 @@ function BandejaGarantiasAutorizada({
           setVista(nuevaVista);
           reiniciarPagina();
         }}
-        contadoresVistas={contadoresVistas}
+        contadores={contadores}
         estado={estado}
         onEstadoChange={(valor) => {
           setEstado(valor);
@@ -418,7 +431,7 @@ function BandejaGarantiasAutorizada({
           />
         ) : esperandoCatalogoOBandeja ? (
           <GarantiasLoadingSkeleton rows={10} />
-        ) : itemsVisibles.length === 0 ? (
+        ) : itemsAcumulados.length === 0 ? (
           <GarantiasEmptyState
             hasFilters={hayFiltrosActivos}
             onClearFilters={limpiarFiltros}
@@ -431,7 +444,7 @@ function BandejaGarantiasAutorizada({
               </p>
             )}
             <GarantiasTabla
-              items={itemsVisibles}
+              items={itemsAcumulados}
               catalogos={catalogos}
               etiqueta={etiqueta}
               columnasVisibles={columnasVisibles}
@@ -485,7 +498,7 @@ export function GarantiasOficinaScreen() {
   if (error) {
     return (
       <main className="p-6">
-        <h1 className="text-xl font-semibold">Garantías de oficina</h1>
+        <h1 className="text-xl font-semibold">Garantías</h1>
         <p role="alert" className="mt-3 text-destructive">
           No se pudieron verificar los permisos: {error}
         </p>
@@ -496,7 +509,7 @@ export function GarantiasOficinaScreen() {
   if (!puedeLeerGarantias(permisos)) {
     return (
       <main className="p-6">
-        <h1 className="text-xl font-semibold">Garantías de oficina</h1>
+        <h1 className="text-xl font-semibold">Garantías</h1>
         <p role="alert" className="mt-3">
           No tienes permiso para consultar garantías.
         </p>

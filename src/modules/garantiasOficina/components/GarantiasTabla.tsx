@@ -21,7 +21,7 @@ import type {
   CatalogosGarantias,
   ClaveCatalogoEtiquetas,
 } from "../domain/catalogos";
-import { formatearFechaCortaGarantia } from "../domain/fase";
+import { formatearFechaConAnioGarantia } from "../domain/fechas";
 import type { Garantia } from "../domain/garantia";
 import { puedeCerrarGarantia } from "../domain/permisos";
 import { FaseGarantiaCell } from "./FaseGarantiaCell";
@@ -122,16 +122,9 @@ export function GarantiasTabla({
                       case "cliente":
                         return (
                           <TableCell key={col.id} className={paddingCelda}>
-                            <div className="min-w-0">
-                              <p className="truncate text-[13px] font-medium text-foreground">
-                                {resumen.clienteEtiqueta}
-                              </p>
-                              {densidad !== "compact" && g.cliente_telefono && (
-                                <p className="truncate font-mono text-[11px] text-muted-foreground">
-                                  {g.cliente_telefono}
-                                </p>
-                              )}
-                            </div>
+                            <p className="truncate text-[13px] font-medium text-foreground">
+                              {resumen.clienteEtiqueta}
+                            </p>
                           </TableCell>
                         );
                       case "fecha":
@@ -143,7 +136,7 @@ export function GarantiasTabla({
                               "font-mono text-xs tabular-nums text-muted-foreground",
                             )}
                           >
-                            {formatearFechaCortaGarantia(g.created_at)}
+                            {formatearFechaConAnioGarantia(g.created_at)}
                           </TableCell>
                         );
                       case "ciudad":
@@ -196,7 +189,11 @@ export function GarantiasTabla({
                           <TableCell key={col.id} className={paddingCelda}>
                             <Badge
                               variant="outline"
-                              className="text-[10px] font-medium uppercase tracking-wider"
+                              className={cn(
+                                "text-[10px] font-medium uppercase tracking-wider",
+                                g.origen === "cliente" &&
+                                  "border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+                              )}
                             >
                               {origenEtiqueta}
                             </Badge>
