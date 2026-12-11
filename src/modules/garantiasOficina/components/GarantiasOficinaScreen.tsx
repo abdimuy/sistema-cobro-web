@@ -33,6 +33,8 @@ import {
   type DensidadBandeja,
 } from "./columnasBandeja";
 
+const RETARDO_BUSQUEDA_MS = 300;
+
 function parsearClienteId(valor: string): number | undefined {
   const limpio = valor.trim();
   if (!limpio) return undefined;
@@ -146,6 +148,19 @@ function BandejaGarantiasAutorizada({
   useEffect(() => {
     guardarColumnasVisibles(columnasVisibles);
   }, [columnasVisibles]);
+
+  useEffect(() => {
+    const limpia = busquedaBorrador.trim();
+    if (limpia === busquedaAplicada) return;
+    const temporizador = setTimeout(() => {
+      setBusquedaAplicada(limpia);
+      setCursorActual(undefined);
+      setItemsAcumulados([]);
+      setUltimoHasMore(false);
+      setUltimoNextCursor("");
+    }, RETARDO_BUSQUEDA_MS);
+    return () => clearTimeout(temporizador);
+  }, [busquedaBorrador, busquedaAplicada]);
 
   const clienteInvalido =
     cliente.trim() !== "" && parsearClienteId(cliente) === undefined;

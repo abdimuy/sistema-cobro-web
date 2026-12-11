@@ -52,6 +52,7 @@ import {
 } from "./columnasBandeja";
 
 export const FILTRO_TODOS = "__todos__";
+const MAX_LONGITUD_BUSQUEDA = 60;
 
 const ICONOS_DENSIDAD: Record<DensidadBandeja, React.ElementType> = {
   compact: Rows4,
@@ -182,7 +183,7 @@ export function GarantiasBandejaToolbar({
         </div>
 
         <div className="flex flex-col gap-3 pb-4 lg:flex-row lg:items-center">
-          {/* Buscador (envía al confirmar con Enter para no disparar peticiones por tecla) */}
+          {/* Buscador (debounce de 300 ms tras la última tecla; Enter envía de inmediato) */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -198,6 +199,7 @@ export function GarantiasBandejaToolbar({
               aria-label="Buscar garantías"
               placeholder="Buscar folio, cliente o artículo..."
               value={busqueda}
+              maxLength={MAX_LONGITUD_BUSQUEDA}
               onChange={(e) => onBusquedaChange(e.target.value)}
               className="h-8 pl-8 pr-8 text-xs"
             />
