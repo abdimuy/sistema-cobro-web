@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   makeFakeCatalogosGarantias,
@@ -89,6 +89,7 @@ function seleccionarFiltro(label: string, opcionLabel: string) {
 
 describe("GarantiasOficinaScreen", () => {
   beforeEach(() => {
+    vi.useRealTimers();
     vi.clearAllMocks();
     window.localStorage.clear();
 
@@ -125,6 +126,10 @@ describe("GarantiasOficinaScreen", () => {
       cargando: false,
       error: null,
     }));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("espera los permisos antes de montar la bandeja", () => {
@@ -378,20 +383,71 @@ describe("GarantiasOficinaScreen", () => {
     const inputBuscar = screen.getByRole("textbox", {
       name: "Buscar garantías",
     });
-    fireEvent.change(inputBuscar, { target: { value: "LAV-19" } });
-    // No dispara búsqueda `q` en cada tecla; requiere confirmar (Enter / submit).
-    expect(mocks.bandeja).toHaveBeenLastCalledWith(
-      expect.not.objectContaining({ q: expect.anything() }),
-      undefined,
-      0,
-    );
+    expect(inputBuscar.getAttribute("maxlength")).toBe("60");
 
-    fireEvent.submit(inputBuscar.closest("form") as HTMLFormElement);
-    expect(mocks.bandeja).toHaveBeenLastCalledWith(
-      expect.objectContaining({ vista: "proveedor_taller", q: "LAV-19" }),
-      undefined,
-      0,
-    );
+    vi.useFakeTimers();
+    try {
+      // Escribir reinicia el temporizador y no envía `q` en cada tecla (antes de 300 ms).
+      fireEvent.change(inputBuscar, { target: { value: "LAV" } });
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      fireEvent.change(inputBuscar, { target: { value: "LAV-19" } });
+      act(() => {
+        vi.advanceTimersByTime(299);
+      });
+
+      expect(mocks.bandeja).toHaveBeenLastCalledWith(
+        expect.not.objectContaining({ q: expect.anything() }),
+        undefined,
+        0,
+      );
+      expect(mocks.contadores).toHaveBeenLastCalledWith(
+        expect.not.objectContaining({ q: expect.anything() }),
+        0,
+      );
+
+      // A los 300 ms tras la última tecla envía el mismo `q` a bandeja y contadores.
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+
+      expect(mocks.bandeja).toHaveBeenLastCalledWith(
+        expect.objectContaining({ vista: "proveedor_taller", q: "LAV-19" }),
+        undefined,
+        0,
+      );
+      expect(mocks.contadores).toHaveBeenLastCalledWith(
+        expect.objectContaining({ q: "LAV-19" }),
+        0,
+      );
+
+      // Enter envía de inmediato sin esperar 300 ms y Limpiar limpia ambos de inmediato.
+      fireEvent.change(inputBuscar, { target: { value: "Salas" } });
+      fireEvent.submit(inputBuscar.closest("form") as HTMLFormElement);
+      expect(mocks.bandeja).toHaveBeenLastCalledWith(
+        expect.objectContaining({ vista: "proveedor_taller", q: "Salas" }),
+        undefined,
+        0,
+      );
+      expect(mocks.contadores).toHaveBeenLastCalledWith(
+        expect.objectContaining({ q: "Salas" }),
+        0,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Limpiar búsqueda" }));
+      expect(mocks.bandeja).toHaveBeenLastCalledWith(
+        expect.not.objectContaining({ q: expect.anything() }),
+        undefined,
+        0,
+      );
+      expect(mocks.contadores).toHaveBeenLastCalledWith(
+        expect.not.objectContaining({ q: expect.anything() }),
+        0,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("envía el cursor al presionar Cargar más", () => {

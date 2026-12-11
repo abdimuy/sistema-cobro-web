@@ -476,6 +476,21 @@ describe("dtoADominio (garantiasOficina)", () => {
       entregado_en: "2026-12-08T00:10:00Z",
       requiere_justificacion: true,
     });
+
+    const folioPiso = mapGarantia(
+      garantiaDtoBase({
+        id: "gar-piso",
+        folio: "GA-002800",
+        origen: "piso",
+        cliente_id: null,
+        cliente_nombre: null,
+        ciudad: "Zamora",
+      }),
+    );
+    expect(folioPiso.origen).toBe("piso");
+    expect("cliente_id" in folioPiso).toBe(false);
+    expect("cliente_nombre" in folioPiso).toBe(false);
+    expect(folioPiso.ciudad).toBe("Zamora");
   });
 
   it("mapea página, detalle con etapa_desde/etapa_hasta e imágenes, y catálogos dinámicos", () => {

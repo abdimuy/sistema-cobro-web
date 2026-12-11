@@ -9,6 +9,10 @@ const MENSAJES_HTTP: Record<number, string> = {
   422: "La operación no cumple las reglas de la garantía.",
 };
 
+const MENSAJES_POR_CODIGO: Record<string, string> = {
+  warranty_search_too_long: "La búsqueda no puede tener más de 60 caracteres.",
+};
+
 const DETALLES_EN_ESPANOL: Record<string, string> = {
   "validation failed": "Revisa los datos ingresados e intenta de nuevo.",
   "bad request": "La solicitud tiene datos inválidos. Revísalos e intenta de nuevo.",
@@ -24,6 +28,11 @@ function traducirDetalleTecnico(texto: string | null): string | null {
   if (!texto) return null;
   const traducido = DETALLES_EN_ESPANOL[texto.toLowerCase()];
   return traducido ?? texto;
+}
+
+function esDetalleTecnicoGenerico(texto: string | null): boolean {
+  if (!texto) return false;
+  return texto.toLowerCase() in DETALLES_EN_ESPANOL;
 }
 
 function codigoHuma(data: Record<string, unknown>): string | null {
@@ -83,8 +92,13 @@ export function apperrorToDomainError(error: unknown): DomainError {
       codigoHuma(data) ||
       `http_${status}`;
 
+    const rawDetalle = primerTexto(data, ["detail", "message"]);
     const message =
-      traducirDetalleTecnico(primerTexto(data, ["detail", "message"])) ??
+      (rawDetalle && !esDetalleTecnicoGenerico(rawDetalle)
+        ? rawDetalle
+        : null) ??
+      MENSAJES_POR_CODIGO[code] ??
+      traducirDetalleTecnico(rawDetalle) ??
       MENSAJES_HTTP[status] ??
       traducirDetalleTecnico(primerTexto(data, ["title"])) ??
       "No se pudo completar la operación. Intenta de nuevo.";

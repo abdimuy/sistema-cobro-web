@@ -47,6 +47,31 @@ describe("mensajeErrorGarantias y apperrorToDomainError", () => {
     });
   });
 
+  it("traduce 422 warranty_search_too_long de Huma a español aunque llegue con validation failed o sin detalle", () => {
+    const conValidationFailed = axiosConStatus(422, {
+      title: "Unprocessable Entity",
+      status: 422,
+      detail: "validation failed",
+      errors: [{ message: "code=warranty_search_too_long" }],
+    });
+
+    expect(apperrorToDomainError(conValidationFailed)).toMatchObject({
+      name: "DomainError",
+      code: "warranty_search_too_long",
+      message: "La búsqueda no puede tener más de 60 caracteres.",
+    });
+
+    const conDetalleApi = axiosConStatus(422, {
+      detail: "La búsqueda supera 60 caracteres.",
+      errors: [{ message: "code=warranty_search_too_long" }],
+    });
+
+    expect(apperrorToDomainError(conDetalleApi)).toMatchObject({
+      code: "warranty_search_too_long",
+      message: "La búsqueda supera 60 caracteres.",
+    });
+  });
+
   it("muestra un mensaje de permisos ante un 403 sin detalle", () => {
     const error = axiosConStatus(403, {}, "Request failed with status code 403");
 

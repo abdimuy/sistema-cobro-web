@@ -103,6 +103,7 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
     const inputBuscar = screen.getByRole("textbox", {
       name: "Buscar garantías",
     });
+    expect(inputBuscar.getAttribute("maxlength")).toBe("60");
     fireEvent.change(inputBuscar, { target: { value: "GA-0028" } });
     expect(onBusquedaChange).toHaveBeenCalledWith("GA-0028");
     expect(onBuscarSubmit).not.toHaveBeenCalled();
@@ -221,6 +222,8 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
       folio: "GA-002750",
       estado: "cerrado",
       origen: "piso",
+      cliente_id: undefined,
+      ciudad: "Uruapan",
       created_at: "2026-11-10T18:00:00Z",
       cerrado_en: "2026-12-03T18:00:00Z",
     });
@@ -253,9 +256,17 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
     );
 
     expect(screen.getByText("15/11/2026")).toBeInTheDocument();
-    const filaAbierta = screen.getAllByRole("row")[1];
+    const filas = screen.getAllByRole("row");
+    const filaAbierta = filas[1];
     const chipCliente = within(filaAbierta).getByText("Cliente");
     expect(chipCliente.className).toContain("text-sky-700");
+
+    // Folio de piso sin cliente_nombre usa "Piso" en columna Cliente (nunca la ciudad).
+    const filaPiso = filas[2];
+    expect(
+      within(filaPiso).getAllByText("Piso").length,
+    ).toBeGreaterThanOrEqual(1);
+    expect(within(filaPiso).getByText("Uruapan")).toBeInTheDocument();
 
     await user.click(screen.getByText("GA-002799"));
     expect(onAbrirDetalle).toHaveBeenCalledWith("g-1");

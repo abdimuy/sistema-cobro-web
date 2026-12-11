@@ -215,6 +215,20 @@ function responderError(err: ErrorConfig) {
   });
 }
 
+function errorBusquedaDemasiadoLarga(url: URL) {
+  const q = url.searchParams.get("q");
+  if (!q || q.trim().length <= 60) return null;
+  return HttpResponse.json(
+    {
+      title: "Unprocessable Entity",
+      status: 422,
+      detail: "La búsqueda no puede tener más de 60 caracteres.",
+      errors: [{ message: "code=warranty_search_too_long" }],
+    },
+    { status: 422 },
+  );
+}
+
 export function garantiasOficinaHandlers(
   opts: GarantiasOficinaHandlerOptions = {},
 ) {
@@ -245,6 +259,8 @@ export function garantiasOficinaHandlers(
       if (o.contadores?.error) {
         return responderError(o.contadores.error);
       }
+      const errorQ = errorBusquedaDemasiadoLarga(url);
+      if (errorQ) return errorQ;
       return HttpResponse.json(
         o.contadores?.response ?? CONTADORES_GARANTIAS_DEFAULT,
       );
@@ -256,6 +272,8 @@ export function garantiasOficinaHandlers(
       if (o.listar?.error) {
         return responderError(o.listar.error);
       }
+      const errorQ = errorBusquedaDemasiadoLarga(url);
+      if (errorQ) return errorQ;
       return HttpResponse.json(
         o.listar?.response ?? {
           items: [],

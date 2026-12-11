@@ -267,6 +267,101 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
     );
   });
 
+  it("maneja folio de piso con cliente_nombre null, combina q con filtros y traduce 422 warranty_search_too_long", async () => {
+    let urlListar: URL | undefined;
+    let urlContadores: URL | undefined;
+    server.use(
+      ...garantiasOficinaHandlers({
+        contadores: {
+          assertParams: (url) => {
+            urlContadores = url;
+          },
+          response: {
+            todas: 2,
+            vistas: [
+              { codigo: "por_recibir", etiqueta: "Por recibir", total: 1 },
+              { codigo: "en_revision", etiqueta: "En revisión", total: 1 },
+              {
+                codigo: "proveedor_taller",
+                etiqueta: "Proveedor y taller",
+                total: 0,
+              },
+              { codigo: "por_entregar", etiqueta: "Por entregar", total: 0 },
+              { codigo: "por_cerrar", etiqueta: "Por cerrar", total: 0 },
+            ],
+          },
+        },
+        listar: {
+          assertParams: (url) => {
+            urlListar = url;
+          },
+          response: {
+            items: [
+              {
+                id: "gar-piso-1",
+                folio: "GA-002810",
+                origen: "piso",
+                cliente_nombre: null,
+                ciudad: "Uruapan",
+                estado: "en_proceso",
+                description: "Sillón Tuscany",
+                abierto_por: "uid-oficina",
+                created_at: "2026-12-01T10:00:00Z",
+                updated_at: "2026-12-01T10:00:00Z",
+                articulos: [],
+              },
+            ],
+            next_cursor: "cursor-next",
+            has_more: true,
+          },
+        },
+      }),
+    );
+
+    const adapter = crearAdapter();
+    const pagina = await adapter.listar(
+      {
+        q: "tuscany",
+        vista: "en_revision",
+        origen: "piso",
+        estado: "en_proceso",
+        mios: true,
+      },
+      { limit: 20, cursor: "cursor-1" },
+    );
+    const contadores = await adapter.obtenerContadores({
+      q: "tuscany",
+      origen: "piso",
+      mios: true,
+    });
+
+    expect(urlListar?.searchParams.get("q")).toBe("tuscany");
+    expect(urlListar?.searchParams.get("vista")).toBe("en_revision");
+    expect(urlListar?.searchParams.get("origen")).toBe("piso");
+    expect(urlListar?.searchParams.get("estado")).toBe("en_proceso");
+    expect(urlListar?.searchParams.get("mios")).toBe("true");
+    expect(urlListar?.searchParams.get("cursor")).toBe("cursor-1");
+    expect(urlContadores?.searchParams.get("q")).toBe("tuscany");
+    expect("cliente_nombre" in pagina.items[0]).toBe(false);
+    expect(contadores.todas).toBe(2);
+
+    const busquedaLarga = "a".repeat(61);
+    await expect(
+      adapter.listar({ q: busquedaLarga }, { limit: 20 }),
+    ).rejects.toMatchObject({
+      name: "DomainError",
+      code: "warranty_search_too_long",
+      message: "La búsqueda no puede tener más de 60 caracteres.",
+    });
+    await expect(
+      adapter.obtenerContadores({ q: busquedaLarga }),
+    ).rejects.toMatchObject({
+      name: "DomainError",
+      code: "warranty_search_too_long",
+      message: "La búsqueda no puede tener más de 60 caracteres.",
+    });
+  });
+
   it("consulta el detalle completo con firma de conformidad y auditoría GPS", async () => {
     server.use(
       ...garantiasOficinaHandlers({
