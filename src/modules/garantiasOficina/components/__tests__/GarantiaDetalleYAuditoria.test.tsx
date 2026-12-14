@@ -50,14 +50,7 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
   it("GarantiaWorkflowTimeline pinta los 5 pasos del folio y el estado actual/cerrado/cancelado", () => {
     const enProceso = makeFakeGarantia({ estado: "en_proceso" });
     const { rerender } = renderConGarantias(
-      <GarantiaWorkflowTimeline
-        garantia={enProceso}
-        eventos={[
-          makeFakeEvento({ tipo: "folio_abierto" }),
-          makeFakeEvento({ id: "e-2", tipo: "folio_en_proceso" }),
-        ]}
-        catalogos={catalogos}
-      />,
+      <GarantiaWorkflowTimeline garantia={enProceso} catalogos={catalogos} />,
       { catalogos },
     );
 
@@ -79,13 +72,20 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
       <GarantiaWorkflowTimeline
         garantia={makeFakeGarantia({
           estado: "cerrado",
+          created_at: "2026-11-15T18:00:00Z",
           cerrado_en: "2026-12-03T18:00:00Z",
+          seguimiento: makeFakeSeguimiento({ hitos: [] }),
         })}
-        eventos={[]}
         catalogos={catalogos}
       />,
     );
     expect(screen.getByText("Completada")).toBeInTheDocument();
+    // Fallback sin hitos: paso 1 usa created_at y paso 5 usa cerrado_en.
+    const flujoCerrado = screen.getByRole("region", {
+      name: "Flujo de la garantía",
+    });
+    expect(within(flujoCerrado).getByText("15/11")).toBeInTheDocument();
+    expect(within(flujoCerrado).getByText("03/12")).toBeInTheDocument();
 
     rerender(
       <GarantiaWorkflowTimeline
@@ -97,11 +97,69 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
             en_fase_desde: "2026-12-03T18:00:00Z",
           }),
         })}
-        eventos={[]}
         catalogos={catalogos}
       />,
     );
     expect(screen.getByText("Cancelada")).toBeInTheDocument();
+  });
+
+  it("GarantiaWorkflowTimeline toma las fechas de los 5 hitos desde seguimiento.hitos", () => {
+    const cerradaConHitos = makeFakeGarantia({
+      estado: "cerrado",
+      created_at: "2026-11-01T18:00:00Z",
+      cerrado_en: "2026-11-29T18:00:00Z",
+      seguimiento: makeFakeSeguimiento({
+        fase: 5,
+        fase_etiqueta: "Cerrado",
+        hitos: [
+          {
+            codigo: "folio_abierto",
+            etiqueta: "Folio abierto",
+            fecha: "2026-11-15T18:00:00Z",
+            estado: "hecho",
+          },
+          {
+            codigo: "folio_en_proceso",
+            etiqueta: "En proceso",
+            fecha: "2026-11-16T18:00:00Z",
+            estado: "hecho",
+          },
+          {
+            codigo: "listo_entrega",
+            etiqueta: "Listo para entrega",
+            fecha: "2026-11-17T18:00:00Z",
+            estado: "hecho",
+          },
+          {
+            codigo: "entregado",
+            etiqueta: "Entregado",
+            fecha: "2026-11-18T18:00:00Z",
+            estado: "hecho",
+          },
+          {
+            codigo: "folio_cerrado",
+            etiqueta: "Folio cerrado",
+            fecha: "2026-11-19T18:00:00Z",
+            estado: "hecho",
+          },
+        ],
+      }),
+    });
+
+    renderConGarantias(
+      <GarantiaWorkflowTimeline
+        garantia={cerradaConHitos}
+        catalogos={catalogos}
+      />,
+      { catalogos },
+    );
+
+    const flujo = screen.getByRole("region", { name: "Flujo de la garantía" });
+    for (const fecha of ["15/11", "16/11", "17/11", "18/11", "19/11"]) {
+      expect(within(flujo).getByText(fecha)).toBeInTheDocument();
+    }
+    expect(within(flujo).queryByText("01/11")).toBeNull();
+    expect(within(flujo).queryByText("29/11")).toBeNull();
   });
 
   it("RutaArticuloTimeline pinta 'Según el diagnóstico' antes de diagnosticar y la ruta elegida después desde ruta_articulo", () => {

@@ -497,7 +497,6 @@ export function GarantiaDetalleModal({
               {/* Línea de 5 pasos del folio */}
               <GarantiaWorkflowTimeline
                 garantia={garantia}
-                eventos={detalle.eventos}
                 catalogos={catalogos}
               />
 

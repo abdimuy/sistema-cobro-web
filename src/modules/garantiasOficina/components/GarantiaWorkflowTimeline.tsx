@@ -18,7 +18,7 @@ import {
   textoRelativoGarantia,
   type FaseGarantiaNumero,
 } from "../domain/fase";
-import type { EventoGarantia, Garantia } from "../domain/garantia";
+import type { Garantia, PasoGarantia } from "../domain/garantia";
 import {
   FASE_GARANTIA_PALETA,
   type FaseGarantiaPaletaKey,
@@ -26,7 +26,6 @@ import {
 
 interface Props {
   garantia: Garantia;
-  eventos: readonly EventoGarantia[];
   catalogos: CatalogosGarantias | null;
 }
 
@@ -44,13 +43,25 @@ interface PasoLineaFolio {
 const CARRILES_FOLIO: ReadonlyArray<{
   numero: FaseGarantiaNumero;
   codigo: FaseGarantiaPaletaKey;
-  evento: string;
+  hitoCodigos: readonly string[];
 }> = [
-  { numero: 1, codigo: "abierto", evento: "folio_abierto" },
-  { numero: 2, codigo: "en_proceso", evento: "folio_en_proceso" },
-  { numero: 3, codigo: "listo_entrega", evento: "folio_listo_entrega" },
-  { numero: 4, codigo: "entregado", evento: "folio_entregado" },
-  { numero: 5, codigo: "cerrado", evento: "folio_cerrado" },
+  { numero: 1, codigo: "abierto", hitoCodigos: ["folio_abierto", "abierto"] },
+  {
+    numero: 2,
+    codigo: "en_proceso",
+    hitoCodigos: ["folio_en_proceso", "en_proceso"],
+  },
+  {
+    numero: 3,
+    codigo: "listo_entrega",
+    hitoCodigos: ["folio_listo_entrega", "listo_entrega"],
+  },
+  {
+    numero: 4,
+    codigo: "entregado",
+    hitoCodigos: ["folio_entregado", "entregado"],
+  },
+  { numero: 5, codigo: "cerrado", hitoCodigos: ["folio_cerrado", "cerrado"] },
 ];
 
 const ICONOS_PASO: Record<FaseGarantiaPaletaKey, typeof FileText> = {
@@ -61,18 +72,18 @@ const ICONOS_PASO: Record<FaseGarantiaPaletaKey, typeof FileText> = {
   cerrado: CheckCircle2,
 };
 
-function ultimaFechaEventoPorTipo(
-  eventos: readonly EventoGarantia[],
-  tipo: string,
+function fechaHitoPorCodigos(
+  hitos: readonly PasoGarantia[],
+  codigos: readonly string[],
 ): string | null {
   let ultima: string | null = null;
   let maxMs = Number.NEGATIVE_INFINITY;
-  for (const e of eventos) {
-    if (e.tipo !== tipo) continue;
-    const ms = Date.parse(e.created_at);
+  for (const hito of hitos) {
+    if (!codigos.includes(hito.codigo) || !hito.fecha) continue;
+    const ms = Date.parse(hito.fecha);
     if (Number.isNaN(ms) || ms >= maxMs) {
       maxMs = Number.isNaN(ms) ? maxMs : ms;
-      ultima = e.created_at;
+      ultima = hito.fecha;
     }
   }
   return ultima;
@@ -80,7 +91,6 @@ function ultimaFechaEventoPorTipo(
 
 function construirPasosLineaFolio(
   garantia: Garantia,
-  eventos: readonly EventoGarantia[],
   catalogos: CatalogosGarantias | null,
   ahora: Date = new Date(),
 ): {
@@ -88,33 +98,34 @@ function construirPasosLineaFolio(
   readonly pasoActualResumen: string;
 } {
   const fase = derivarFaseGarantia(garantia, catalogos, ahora);
+  const hitos = garantia.seguimiento?.hitos ?? [];
 
-  const pasos: PasoLineaFolio[] = CARRILES_FOLIO.map((hito) => {
-    const fechaEvento =
-      ultimaFechaEventoPorTipo(eventos, hito.evento) ??
-      (hito.numero === 1 ? garantia.created_at : null) ??
-      (hito.numero === 5 && garantia.estado === "cerrado"
+  const pasos: PasoLineaFolio[] = CARRILES_FOLIO.map((carril) => {
+    const fechaPaso =
+      fechaHitoPorCodigos(hitos, carril.hitoCodigos) ??
+      (carril.numero === 1 ? garantia.created_at : null) ??
+      (carril.numero === 5 && garantia.estado === "cerrado"
         ? (garantia.cerrado_en ?? null)
         : null);
 
     let estado: EstadoPasoLinea = "pendiente";
     if (!fase.enCarril) {
       estado =
-        hito.numero <= fase.arcos
-          ? hito.numero === fase.arcos
+        carril.numero <= fase.arcos
+          ? carril.numero === fase.arcos
             ? "cancelado"
             : "hecho"
           : "pendiente";
     } else if (fase.numero === 5) {
       estado = "hecho";
     } else if (fase.numero !== null) {
-      if (hito.numero < fase.numero) estado = "hecho";
-      else if (hito.numero === fase.numero) estado = "actual";
+      if (carril.numero < fase.numero) estado = "hecho";
+      else if (carril.numero === fase.numero) estado = "actual";
     }
 
     let meta: string | null = null;
-    if (fechaEvento) {
-      const ms = Date.parse(fechaEvento);
+    if (fechaPaso) {
+      const ms = Date.parse(fechaPaso);
       meta = Number.isNaN(ms)
         ? null
         : textoRelativoGarantia(ahora.getTime() - ms);
@@ -123,10 +134,10 @@ function construirPasosLineaFolio(
     }
 
     return {
-      numero: hito.numero,
-      codigo: hito.codigo,
-      etiqueta: obtenerEtiquetaCatalogo(catalogos, "estado", hito.codigo),
-      fecha: fechaEvento,
+      numero: carril.numero,
+      codigo: carril.codigo,
+      etiqueta: obtenerEtiquetaCatalogo(catalogos, "estado", carril.codigo),
+      fecha: fechaPaso,
       estado,
       meta,
     };
@@ -144,12 +155,10 @@ function construirPasosLineaFolio(
 
 export function GarantiaWorkflowTimeline({
   garantia,
-  eventos,
   catalogos,
 }: Props) {
   const { pasos, pasoActualResumen } = construirPasosLineaFolio(
     garantia,
-    eventos,
     catalogos,
   );
   const cancelada = garantia.estado === "cancelado";
