@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CircleOff, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type {
@@ -7,23 +7,32 @@ import type {
   CuentasSemana,
   Direccion,
   OrdenCuentas,
-  SegmentoFiltro,
-  UsuarioTablero,
+  ColumnaFiltro,
+  UsuarioDesempeno,
 } from "../../domain/entities";
 import type { ConsultaCuentas } from "../../application/ports/DesempenoPort";
+import { COLUMNAS, ETIQUETA_COLUMNA, type Columna } from "../../domain/values/estadoCuenta";
 import { useCuentas } from "../../presentation/hooks/useCuentas";
+import { useAgenda } from "../../presentation/hooks/useAgenda";
 import { ErrorConReintento, EstadoVacio } from "../comunes/Estados";
 import { InfoRapida, TarjetaNota, TarjetaTitulo } from "../comunes/InfoRapida";
 import { EstadoSinConfigurar } from "../ficha/EstadoSinConfigurar";
 import { esErrorSinConfigurar } from "../ficha/sinConfigurar";
+import { tituloConflicto } from "../ficha/conflictos";
+import { EstadoConflicto } from "../ficha/EstadoConflicto";
 import { TablaCuentas } from "./TablaCuentas";
+import { MOSTRAR_NO_PAGA, noPagaVisible } from "../lib/noPaga";
+import { ListaTareas } from "../tareas/ListaTareas";
+import { AsignarVisitaDialog } from "../tareas/AsignarVisitaDialog";
 
-const PILDORAS: ReadonlyArray<readonly [SegmentoFiltro, string, keyof ConteosCuentas]> = [
-  ["sin_visitar", "Sin visitar", "sinVisitar"],
-  ["volver", "Volver", "volver"],
-  ["despues", "Después", "despues"],
-  ["pagados", "Pagados", "pagados"],
-];
+const CLAVE_CONTEO: Record<Columna, keyof ConteosCuentas> = {
+  por_visitar: "porVisitar",
+  no_paga: "noPaga",
+  pagados: "pagados",
+};
+const PILDORAS: ReadonlyArray<readonly [Columna, string, keyof ConteosCuentas]> = COLUMNAS.map(
+  (c) => [c, ETIQUETA_COLUMNA[c], CLAVE_CONTEO[c]] as const,
+);
 
 const ORDENES: Record<string, { texto: string; orden: OrdenCuentas; dir: Direccion }> = {
   atrasos: { texto: "Más atrasos", orden: "atrasos", dir: "desc" },
@@ -35,20 +44,21 @@ const ESPERA_BUSQUEDA_MS = 300;
 const PILDORA =
   "inline-flex h-8 items-center gap-2 rounded-full px-3.5 text-[12.5px] ring-1 ring-border";
 
-// Cuentas de la semana del usuario (contrato §5). Segmentos y estados los
+// Cuentas de la semana del usuario (contrato §8). Columnas y estados los
 // calcula el servidor igual que el teléfono (D5, D6); los conteos de las
 // pastillas son los del API.
 export function CuentasTab({
   usuario,
   onAbrirCuenta,
 }: {
-  usuario: UsuarioTablero;
+  usuario: UsuarioDesempeno;
   onAbrirCuenta: (c: Cuenta) => void;
 }) {
-  const [segmento, setSegmento] = useState<SegmentoFiltro>("sin_visitar");
+  const [columna, setColumna] = useState<ColumnaFiltro>("por_visitar");
   const [clave, setClave] = useState("atrasos");
   const [escrito, setEscrito] = useState("");
   const [q, setQ] = useState("");
+  const [asignando, setAsignando] = useState<Cuenta | null>(null);
 
   useEffect(() => {
     const t = window.setTimeout(() => setQ(escrito.trim()), ESPERA_BUSQUEDA_MS);
@@ -56,10 +66,13 @@ export function CuentasTab({
   }, [escrito]);
 
   const consulta = useMemo<ConsultaCuentas>(
-    () => ({ segmento, q, orden: ORDENES[clave].orden, dir: ORDENES[clave].dir }),
-    [segmento, q, clave],
+    () => ({ columna, q, orden: ORDENES[clave].orden, dir: ORDENES[clave].dir }),
+    [columna, q, clave],
   );
   const { cuentas, isLoading, error, refresh } = useCuentas(usuario.uid, consulta);
+  // Compromiso por venta (visitas P2, Tarea 21): la agenda de la zona del
+  // usuario con el hoy del servidor. No depende de la pastilla ni de la búsqueda.
+  const compromisoDe = useAgenda(usuario.zonaId, null);
   // Los conteos son de toda la semana (no dependen de la pastilla): mientras
   // llega la respuesta de otra pastilla se conservan los últimos recibidos para
   // que no parpadeen. La tabla sí espera a su respuesta.
@@ -68,20 +81,36 @@ export function CuentasTab({
     if (cuentas) setUltimas(cuentas);
   }, [cuentas]);
   const conteos = (cuentas ?? (isLoading ? ultimas : null))?.conteos;
+  const conflicto = tituloConflicto(error);
+  // Se decide con los últimos conteos recibidos: un error o una carga no
+  // esconden la pastilla en la que está parado el usuario.
+  const conNoPaga = noPagaVisible(MOSTRAR_NO_PAGA, (conteos ?? ultimas?.conteos)?.noPaga);
+  const pildoras = conNoPaga ? PILDORAS : PILDORAS.filter(([c]) => c !== "no_paga");
+  useEffect(() => {
+    if (!conNoPaga && columna === "no_paga") setColumna("por_visitar");
+  }, [conNoPaga, columna]);
+  // Visitas P3: nombre del cliente por venta para la lista de tareas, con las
+  // cuentas que ya llegaron (el contrato de tareas no trae el nombre).
+  const nombres = useMemo(
+    () => new Map((ultimas?.cuentas ?? []).map((c) => [c.ventaId, c.clienteNombre] as const)),
+    [ultimas],
+  );
+  const nombreDeVenta = useCallback((ventaId: number) => nombres.get(ventaId) ?? null, [nombres]);
 
   return (
     <div className="flex flex-col gap-3">
+      <ListaTareas zonaId={usuario.zonaId} nombreDeVenta={nombreDeVenta} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          {PILDORAS.map(([valor, texto, campo]) => (
+          {pildoras.map(([valor, texto, campo]) => (
             <button
               key={valor}
               type="button"
-              aria-pressed={segmento === valor}
-              onClick={() => setSegmento(valor)}
+              aria-pressed={columna === valor}
+              onClick={() => setColumna(valor)}
               className={cn(
                 PILDORA,
-                segmento === valor ? "bg-foreground text-background" : "bg-dsm-tarjeta hover:bg-muted",
+                columna === valor ? "bg-foreground text-background" : "bg-dsm-tarjeta hover:bg-muted",
               )}
             >
               {texto}
@@ -99,11 +128,11 @@ export function CuentasTab({
           >
             <button
               type="button"
-              aria-pressed={segmento === "sin_nada"}
-              onClick={() => setSegmento("sin_nada")}
+              aria-pressed={columna === "sin_nada"}
+              onClick={() => setColumna("sin_nada")}
               className={cn(
                 PILDORA,
-                segmento === "sin_nada"
+                columna === "sin_nada"
                   ? "bg-foreground text-background"
                   : "bg-dsm-tarjeta hover:bg-muted",
               )}
@@ -145,7 +174,9 @@ export function CuentasTab({
         </div>
       </div>
 
-      {error && !cuentas && esErrorSinConfigurar(error) ? (
+      {error && !cuentas && conflicto ? (
+        <EstadoConflicto titulo={conflicto} mensaje={error.message} />
+      ) : error && !cuentas && esErrorSinConfigurar(error) ? (
         <EstadoSinConfigurar mensaje={error.message} />
       ) : error && !cuentas ? (
         <ErrorConReintento
@@ -160,8 +191,21 @@ export function CuentasTab({
           <EstadoVacio titulo="No hay cuentas en este grupo" />
         </div>
       ) : cuentas ? (
-        <TablaCuentas cuentas={cuentas.cuentas} onAbrir={onAbrirCuenta} />
+        <TablaCuentas
+          cuentas={cuentas.cuentas}
+          onAbrir={onAbrirCuenta}
+          compromisoDe={compromisoDe}
+          onAsignar={setAsignando}
+        />
       ) : null}
+      {asignando && (
+        <AsignarVisitaDialog
+          ventaId={asignando.ventaId}
+          clienteNombre={asignando.clienteNombre}
+          onHecho={() => setAsignando(null)}
+          onCerrar={() => setAsignando(null)}
+        />
+      )}
     </div>
   );
 }

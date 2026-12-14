@@ -9,6 +9,12 @@ import useGetAlmacenes from "@/hooks/useGetAlmacenes";
 import useGetZonasCliente from "@/hooks/useGetZonasCliente";
 import useGetVendedores from "@/hooks/useGetVendedores";
 import { VentaDetalleModal } from "./components/detalle";
+import { EVENTO_RETORNO_FOCO } from "./components/FotosVistaPrevia";
+import { ArchivoPanel } from "./components/archivo/ArchivoPanel";
+import { OrigenFiltro } from "./components/OrigenFiltro";
+import { BarraMasOpciones } from "./components/BarraMasOpciones";
+import { useBarraAngosta } from "./presentation/hooks/useBarraAngosta";
+import type { VentaLocal } from "@/services/api/getVentasLocales";
 import { VentasListContainer } from "./presentation/composition/VentasListContainer";
 import { useBuscarVentas } from "./presentation/hooks/useBuscarVentas";
 import {
@@ -44,6 +50,7 @@ import {
   saveActiveViewId,
 } from "./components/views";
 import { VentasViewSwitcher } from "./components/VentasViewSwitcher";
+import { FILTRO_ORIGEN_INICIAL, type FiltroOrigen } from "./domain/values/Coincidencia";
 
 export default function VentasLocales() {
   return (
@@ -59,6 +66,11 @@ function VentasLocalesScreen() {
   // Modal state
   const [selectedVentaId, setSelectedVentaId] = useState<string | null>(null);
   const [showDetalleModal, setShowDetalleModal] = useState(false);
+  // Panel lateral de Archivo (solo consulta). Independiente del modal de app.
+  const [archivoSeleccionadoId, setArchivoSeleccionadoId] = useState<string | null>(null);
+  // Foto en la que abre el panel (vista previa de fotos). Objeto nuevo en cada
+  // clic: aunque el índice se repita, la galería vuelve a esa foto.
+  const [archivoFoto, setArchivoFoto] = useState<{ indice: number } | undefined>(undefined);
 
   // Open modal from notification deep link
   const ventaIdParam = searchParams.get("ventaId");
@@ -129,6 +141,9 @@ function VentasLocalesScreen() {
     refetch,
   } = useBuscarVentas();
 
+  const barraRef = useRef<HTMLDivElement>(null);
+  const barraAngosta = useBarraAngosta(barraRef);
+
   // `almacenes` ya no se usa: el filtro de almacén se quitó (el API no filtra
   // por almacén). `getAlmacenById` sigue alimentando la COLUMNA de la tabla.
   const { getAlmacenById } = useGetAlmacenes();
@@ -143,10 +158,48 @@ function VentasLocalesScreen() {
     [setParams]
   );
 
-  const handleViewDetails = useCallback((ventaId: string) => {
-    setSelectedVentaId(ventaId);
+  // Fila que abrió el panel: al cerrarlo el foco vuelve ahí.
+  const disparadorPanelRef = useRef<HTMLElement | null>(null);
+
+  const handleViewDetails = useCallback((venta: VentaLocal, retorno?: HTMLElement | null) => {
+    if (venta.ORIGEN === "archivo") {
+      const el = retorno ?? document.activeElement;
+      if (el instanceof HTMLElement) disparadorPanelRef.current = el;
+      setArchivoFoto(undefined);
+      setArchivoSeleccionadoId(venta.LOCAL_SALE_ID);
+      return;
+    }
+    setSelectedVentaId(venta.LOCAL_SALE_ID);
     setShowDetalleModal(true);
   }, []);
+
+  const handleAbrirFotoArchivo = useCallback(
+    (venta: VentaLocal, indice: number, retorno?: HTMLElement | null) => {
+      const el = retorno ?? document.activeElement;
+      if (el instanceof HTMLElement) disparadorPanelRef.current = el;
+      setArchivoFoto({ indice });
+      setArchivoSeleccionadoId(venta.LOCAL_SALE_ID);
+    },
+    []
+  );
+
+  const handleCloseArchivo = useCallback(() => {
+    setArchivoSeleccionadoId(null);
+    setArchivoFoto(undefined);
+    const el = disparadorPanelRef.current;
+    disparadorPanelRef.current = null;
+    if (el && el.isConnected) {
+      el.dispatchEvent(new Event(EVENTO_RETORNO_FOCO));
+      el.focus();
+    }
+  }, []);
+
+  // `origen` NO se guarda en las vistas (views.ts): es un filtro de consulta
+  // de la sesión, no una preferencia de presentación.
+  const handleOrigenChange = useCallback(
+    (origen: FiltroOrigen) => setParams({ origen }),
+    [setParams]
+  );
 
   const handleCloseModal = useCallback(() => {
     setShowDetalleModal(false);
@@ -163,6 +216,7 @@ function VentasLocalesScreen() {
       vendedorEmails: undefined,
       precioMin: undefined,
       precioMax: undefined,
+      origen: FILTRO_ORIGEN_INICIAL,
     });
   }, [setParams]);
 
@@ -310,9 +364,32 @@ function VentasLocalesScreen() {
       params.zonaClienteId ||
       params.vendedorEmails ||
       params.precioMin ||
-      params.precioMax
+      params.precioMax ||
+      (params.origen !== undefined && params.origen !== FILTRO_ORIGEN_INICIAL)
     );
   }, [params]);
+
+  const vistas = (
+    <VentasViewSwitcher
+      activeViewId={activeViewId}
+      views={allViews}
+      hasUnsavedChanges={hasUnsavedChanges}
+      onSelectView={handleSelectView}
+      onSaveAsNew={handleSaveAsNew}
+      onDeleteView={handleDeleteView}
+      onRenameView={handleRenameView}
+      onResetToView={handleResetToView}
+    />
+  );
+  const densidadControl = <VentasDensityToggle density={density} onChange={setDensity} />;
+  const columnasControl = (
+    <VentasColumnSelector
+      visibleColumns={visibleColumns}
+      onChange={setVisibleColumns}
+      pinnedColumns={pinnedColumns}
+      onTogglePin={handleTogglePin}
+    />
+  );
 
   return (
     <div className="flex flex-col h-full bg-background">
@@ -338,44 +415,57 @@ function VentasLocalesScreen() {
             </Button>
           </div>
 
-          {/* Filters Row */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3 pb-4">
+          {/* Filters Row: lo que no cabe pasa al menú "Más" */}
+          <div
+            ref={barraRef}
+            data-testid="ventas-barra-filtros"
+            className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-3 pb-4"
+          >
             <VentasSearchBar
               value={params.search || ""}
               onSearch={handleSearch}
-              className="flex-1 min-w-0"
+              className="flex-1 min-w-[200px]"
             />
-            <div className="flex items-center gap-2 flex-shrink-0">
-              <VentasViewSwitcher
-                activeViewId={activeViewId}
-                views={allViews}
-                hasUnsavedChanges={hasUnsavedChanges}
-                onSelectView={handleSelectView}
-                onSaveAsNew={handleSaveAsNew}
-                onDeleteView={handleDeleteView}
-                onRenameView={handleRenameView}
-                onResetToView={handleResetToView}
+            <div className="flex flex-wrap items-center gap-2 flex-shrink-0">
+              <OrigenFiltro
+                value={params.origen ?? FILTRO_ORIGEN_INICIAL}
+                onChange={handleOrigenChange}
               />
+              {!barraAngosta && vistas}
               <VentasFilters
                 params={params}
                 onParamsChange={setParams}
                 zonas={zonas}
                 vendedores={vendedoresOptions}
               />
-              <VentasDensityToggle density={density} onChange={setDensity} />
-              <VentasColumnSelector
-                visibleColumns={visibleColumns}
-                onChange={setVisibleColumns}
-                pinnedColumns={pinnedColumns}
-                onTogglePin={handleTogglePin}
-              />
+              {barraAngosta ? (
+                <BarraMasOpciones
+                  opciones={[
+                    { id: "vistas", etiqueta: "Vista", control: vistas },
+                    { id: "densidad", etiqueta: "Densidad", control: densidadControl },
+                    { id: "columnas", etiqueta: "Columnas", control: columnasControl },
+                  ]}
+                />
+              ) : (
+                <>
+                  {densidadControl}
+                  {columnasControl}
+                </>
+              )}
             </div>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <div className="flex-1 overflow-hidden min-h-0">
+      <div
+        data-testid="ventas-contenido"
+        className="flex flex-1 flex-nowrap items-stretch gap-3 overflow-hidden min-h-0"
+      >
+        <div
+          data-testid="ventas-tabla-col"
+          className="min-w-0 flex-1 basis-0 overflow-hidden h-full"
+        >
         {error ? (
           <VentasErrorState message={error} onRetry={refetch} />
         ) : loading && ventas.length === 0 ? (
@@ -396,6 +486,7 @@ function VentasLocalesScreen() {
             sortOrder={params.sortOrder}
             onSort={updateSort}
             onViewDetails={handleViewDetails}
+            onAbrirFotoArchivo={handleAbrirFotoArchivo}
             getAlmacenName={getAlmacenName}
             density={density}
             infiniteScroll={{
@@ -403,6 +494,14 @@ function VentasLocalesScreen() {
               isLoading: loadingMore,
               onLoadMore: loadMore,
             }}
+          />
+        )}
+        </div>
+        {archivoSeleccionadoId && (
+          <ArchivoPanel
+            ventaId={archivoSeleccionadoId}
+            fotoInicial={archivoFoto}
+            onClose={handleCloseArchivo}
           />
         )}
       </div>

@@ -7,14 +7,29 @@ import {
   FakeDesempenoPort,
   makeLinea,
   makeTablero,
+  makeTramo,
   makeUsuarioSinConfigurar,
   makeUsuarioTablero,
 } from "../../../application/__tests__/fakeDesempenoPort";
+import type { PreferenciasDesempeno } from "../../../presentation/preferencias";
 import { DomainError } from "../../../domain/errors";
 
-function montar(port = new FakeDesempenoPort(), onAbrirUsuario = vi.fn(), puedeConfigurar = true) {
+// Estas pruebas fijan el comportamiento con "No paga" encendido (P2 de
+// visitas); el apagado lo cubre components/__tests__/noPagaOculto.test.tsx.
+vi.mock("../../lib/noPaga", async (original) => ({
+  ...(await original<typeof import("../../lib/noPaga")>()),
+  MOSTRAR_NO_PAGA: true,
+}));
+
+function montar(
+  port = new FakeDesempenoPort(),
+  onAbrirUsuario = vi.fn(),
+  puedeConfigurar = true,
+  preferencias: Partial<PreferenciasDesempeno> = {},
+) {
   renderConDesempeno(<TableroScreen onAbrirUsuario={onAbrirUsuario} puedeConfigurar={puedeConfigurar} />, {
     port,
+    preferencias,
   });
   return { port, onAbrirUsuario };
 }
@@ -39,7 +54,19 @@ describe("TableroScreen", () => {
   it("cada fila dice desde cuándo corre su semana, con fecha y hora de la oficina", async () => {
     montar();
     const juan = (await screen.findByText("Juan Carlos Méndez")).closest("tr")!;
-    expect(within(juan).getByText("Semana desde vie 9 oct, 07:46 · hace 5 d")).toBeInTheDocument();
+    // Misma línea que la zona (sin agregar altura); la hora exacta va en el tooltip.
+    const linea = within(juan).getByTitle("Semana desde vie 9 oct, 07:46 · hace 5 d");
+    expect(linea).toHaveTextContent(/ · desde vie 9 oct · hace 5 d$/);
+    expect(linea.textContent).not.toContain("07:46");
+    expect(linea).toHaveClass("truncate", "whitespace-nowrap");
+  });
+
+  it("el rótulo y las marcas del eje salen del eje del tablero (E-INF-018)", async () => {
+    const port = new FakeDesempenoPort();
+    port.tableroResponse = makeTablero({ eje: { desdeHora: 6, hastaHora: 21 } });
+    montar(port);
+    expect(await screen.findByText("Jornada 6–21 h")).toBeInTheDocument();
+    expect(screen.queryByText("Jornada 7–20 h")).not.toBeInTheDocument();
   });
 
   it("sin inicio de semana lo dice; sin permiso no hay enlace", async () => {
@@ -87,7 +114,7 @@ describe("TableroScreen", () => {
           }),
         ],
       });
-      montar(port);
+      montar(port, vi.fn(), true, { periodo });
       await screen.findByText("Rosa Isela Pacheco");
       const texto = document.body.textContent ?? "";
       const numero = (n: string) => new RegExp(`(^|[^\\d:.,])${n}([^\\d:.,]|$)`);
@@ -162,6 +189,26 @@ describe("TableroScreen", () => {
     expect(screen.getByRole("spinbutton", { name: "Minutos de pausa" })).toHaveValue(75);
   });
 
+  it("las filas usan el eje del tablero, no el de omisión", async () => {
+    const port = new FakeDesempenoPort();
+    // 18:00Z = 12:00 en CDMX. Eje 5–22 h: (12-5)/17 = 41.18 %. Con 7–20 sería 38.46 %.
+    port.tableroResponse = makeTablero({
+      eje: { desdeHora: 5, hastaHora: 22 },
+      usuarios: [
+        makeUsuarioTablero({
+          lineas: [
+            makeLinea({ tramos: [makeTramo({ desde: "2026-10-14T18:00:00Z", hasta: "2026-10-14T19:00:00Z" })] }),
+          ],
+        }),
+      ],
+    });
+    montar(port);
+    const fila = (await screen.findByText("Juan Carlos Méndez")).closest("tr")!;
+    expect(screen.getByText("Jornada 5–22 h")).toBeInTheDocument();
+    const tramo = within(fila).getByTestId("tramo");
+    expect(parseFloat(tramo.style.left)).toBeCloseTo((7 / 17) * 100, 1);
+  });
+
   it("en Semana la línea se pinta por día con su etiqueta", async () => {
     const port = new FakeDesempenoPort();
     port.tableroResponse = makeTablero({
@@ -170,7 +217,7 @@ describe("TableroScreen", () => {
         makeUsuarioTablero({ lineas: [makeLinea({ dia: "2026-10-13" }), makeLinea({ dia: "2026-10-14" })] }),
       ],
     });
-    montar(port);
+    montar(port, vi.fn(), true, { periodo: "semana" });
     const fila = (await screen.findByText("Juan Carlos Méndez")).closest("tr")!;
     expect(within(fila).getAllByTestId("linea-actividad")).toHaveLength(2);
     expect(within(fila).getByText("mar 13 oct")).toBeInTheDocument();
@@ -206,13 +253,15 @@ describe("TableroScreen", () => {
     expect(screen.getByText("Cuenta como pausa: pasaron 45 min o más sin movimientos.")).toBeInTheDocument();
   });
 
-  it("popover de cuentas con los segmentos del API", async () => {
+  it("popover de cuentas con las columnas del API (D18)", async () => {
     const user = userEvent.setup();
     montar();
     const fila = (await screen.findByText("Juan Carlos Méndez")).closest("tr")!;
     await user.hover(within(fila).getByText("Faltan"));
     expect(await screen.findByText("Cuentas de la semana")).toBeInTheDocument();
-    expect(screen.getByText("Sin visitar")).toBeInTheDocument();
+    expect(screen.getByText("Por visitar")).toBeInTheDocument();
+    expect(screen.getByText("No paga")).toBeInTheDocument();
+    expect(screen.queryByText("Volver")).not.toBeInTheDocument();
     expect(screen.getByText("140")).toBeInTheDocument();
   });
 
@@ -278,7 +327,7 @@ describe("TableroScreen", () => {
       "no se pudo consultar a los usuarios",
     );
     montar(port);
-    expect(await screen.findByText("No se pudo cargar el tablero")).toBeInTheDocument();
+    expect(await screen.findByText("No se pudo cargar")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(await screen.findByText("Juan Carlos Méndez")).toBeInTheDocument();
   });
@@ -320,7 +369,7 @@ describe("TableroScreen", () => {
         makeUsuarioTablero({
           cobro: { cobrado: "8600.00", esperado: "13050.00", falta: "1234.00", pct: "65.90" },
           cobertura: { conAlgo: 186, total: 232 },
-          coberturaPorSegmento: { sinVisitar: 46, volver: 20, despues: 3, pagados: 140, sinNada: 7 },
+          coberturaPorColumna: { porVisitar: 53, noPaga: 3, pagados: 140, sinNada: 7 },
         }),
       ],
     });
@@ -432,7 +481,7 @@ describe("TableroScreen", () => {
         makeUsuarioTablero({ lineas: [makeLinea({ dia: "2026-10-13" }), makeLinea({ dia: "2026-10-14" })] }),
       ],
     });
-    montar(port);
+    montar(port, vi.fn(), true, { periodo: "semana" });
     const fila = (await screen.findByText("Juan Carlos Méndez")).closest("tr")!;
     const [martes, miercoles] = within(fila).getAllByTestId("linea-actividad");
     expect(within(martes).queryByTestId("marca-ahora")).not.toBeInTheDocument();
@@ -456,5 +505,38 @@ describe("TableroScreen", () => {
     const norma = (await screen.findByText("Norma Velázquez Rojas")).closest("tr")!;
     expect(within(norma).getByText(/Falta configurarlo/)).toBeInTheDocument();
     expect(within(norma).queryByText(/No tiene zona/)).not.toBeInTheDocument();
+  });
+});
+
+describe("TableroScreen: filtro por zona", () => {
+  async function elegirZona(user: ReturnType<typeof userEvent.setup>, nombre: string) {
+    await user.click(await screen.findByRole("combobox", { name: "Zona" }));
+    await user.click(await screen.findByRole("option", { name: nombre }));
+  }
+
+  it("lista las zonas de las filas cargadas, filtra, se combina con el texto y 'Todas' restaura", async () => {
+    window.HTMLElement.prototype.hasPointerCapture ??= () => false;
+    window.HTMLElement.prototype.scrollIntoView ??= () => {};
+    const user = userEvent.setup();
+    montar();
+    await screen.findByText("Juan Carlos Méndez");
+    await user.click(screen.getByRole("combobox", { name: "Zona" }));
+    expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+      "Todas las zonas",
+      "RUTA 21",
+      "RUTA 22",
+    ]);
+    await user.click(screen.getByRole("option", { name: "RUTA 22" }));
+    expect(screen.queryByText("Juan Carlos Méndez")).not.toBeInTheDocument();
+    expect(screen.getByText("Rosa Isela Pacheco")).toBeInTheDocument();
+
+    // Con texto que no coincide en esa zona: estado vacío acorde.
+    await user.type(screen.getByRole("searchbox"), "Juan");
+    expect(await screen.findByText(/Nadie coincide con “Juan” en la zona “RUTA 22”/)).toBeInTheDocument();
+    await user.clear(screen.getByRole("searchbox"));
+
+    await elegirZona(user, "Todas las zonas");
+    expect(screen.getByText("Juan Carlos Méndez")).toBeInTheDocument();
+    expect(screen.getByText("Rosa Isela Pacheco")).toBeInTheDocument();
   });
 });

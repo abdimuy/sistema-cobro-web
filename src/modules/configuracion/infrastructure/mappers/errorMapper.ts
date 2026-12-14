@@ -1,5 +1,6 @@
 import axios from "axios";
 import { DomainError } from "../../domain/errors";
+import { codigoDeError } from "@/lib/codigoDeError";
 
 // Map of backend apperror codes → user-friendly Spanish messages.
 // The codes are stable; the messages are presentation-layer copy.
@@ -11,7 +12,10 @@ const FRIENDLY_MESSAGES: Record<string, string> = {
   vendedor_lista_id_no_pertenece:
     "el identificador de vendedor seleccionado no existe en Microsip",
   usuario_no_existe: "el usuario ya no existe",
+  // El 403 de Huma (requirePerm) no trae code=: llega como http_403.
+  http_403: "no tienes permiso para esta acción",
   zona_no_existe: "la zona seleccionada ya no existe",
+  zona_excluida_invalida: "la zona seleccionada no es válida",
   caja_no_existe: "la caja seleccionada no existe en Microsip",
   cajero_no_existe: "el cajero seleccionado no existe en Microsip",
   vendedor_no_existe: "el vendedor seleccionado no existe en Microsip",
@@ -25,8 +29,7 @@ export function apperrorToDomainError(err: unknown): DomainError {
     const data = (err.response?.data ?? {}) as Record<string, unknown>;
 
     const code =
-      (typeof data.code === "string" && data.code) ||
-      extractCodeFromHuma(data) ||
+      codigoDeError(data) ||
       (err.code === "ECONNABORTED" ? "timeout" : null) ||
       (err.message?.toLowerCase().includes("network") ? "network_error" : null) ||
       `http_${err.response?.status ?? "error"}`;
@@ -46,44 +49,4 @@ export function apperrorToDomainError(err: unknown): DomainError {
     return new DomainError("error_inesperado", err.message);
   }
   return new DomainError("error_inesperado", String(err));
-}
-
-// codeFromMessage extracts a backend apperror code from a single string.
-// The real msp-api backend (huma.NewError + &huma.ErrorDetail{Message: "code="
-// + ae.Code}, see internal/config/infra/confighttp/auth.go mapAppError) emits
-// "code=<the_code>" — never a colon. We also tolerate a legacy "<code>: ..."
-// form defensively, in case some other error path still uses it.
-function codeFromMessage(m: string): string | null {
-  const eqMatch = /(?:^|\s)code=([a-z_]+)/.exec(m);
-  if (eqMatch) return eqMatch[1];
-
-  const colonIdx = m.indexOf(":");
-  if (colonIdx > 0 && /^[a-z_]+$/.test(m.slice(0, colonIdx))) {
-    return m.slice(0, colonIdx);
-  }
-  return null;
-}
-
-// extractCodeFromHuma reads the apperror code out of a Huma ErrorModel JSON
-// body: `{ title, status, detail, errors: [ { message } ] }`. mapAppError
-// puts "code=<code>" in `errors[0].message` and the human Spanish text (the
-// apperror's own Message) in `detail` — there is never a top-level `code`
-// field, and `title` is Huma's generic http.StatusText for the status code.
-function extractCodeFromHuma(
-  data: Record<string, unknown> | undefined,
-): string | null {
-  if (!data || !Array.isArray(data.errors)) return null;
-
-  for (const e of data.errors) {
-    if (
-      e &&
-      typeof e === "object" &&
-      typeof (e as { message?: unknown }).message === "string"
-    ) {
-      const code = codeFromMessage((e as { message: string }).message);
-      if (code) return code;
-    }
-  }
-
-  return null;
 }

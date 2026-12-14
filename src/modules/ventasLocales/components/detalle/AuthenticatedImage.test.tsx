@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import AuthenticatedImage from "./AuthenticatedImage";
+import { ventaV2Http } from "@/services/api/ventaV2Types";
+import { fuenteImagenArchivo, fuenteImagenVenta } from "./fuenteImagen";
 
 // jsdom no trae URL.createObjectURL/revokeObjectURL.
 beforeEach(() => {
@@ -110,5 +112,115 @@ describe("AuthenticatedImage: cambios de fuente y concurrencia", () => {
     // Se sueltan todas para no dejar cupos ocupados en el módulo.
     await act(async () => pendientes.slice(1).forEach((p) => p.soltar()));
     expect(await screen.findByAltText("foto 4")).toBeInTheDocument();
+  });
+});
+
+describe("AuthenticatedImage: fuentes de Archivo y de ventas", () => {
+  const conBlob = () => vi.spyOn(ventaV2Http, "get").mockResolvedValue({ data: new Blob(["x"]) });
+
+  it("origen archivo pide la ruta de archivo", async () => {
+    const get = conBlob();
+    render(<AuthenticatedImage fuente={fuenteImagenArchivo("v1", "i1")} alt="foto" />);
+    await screen.findByAltText("foto");
+    expect(get).toHaveBeenCalledWith("/ventas/archivo/v1/imagenes/i1", { responseType: "blob" });
+    expect(fuenteImagenArchivo("v1", "i1").cacheKey).toBe("archivo:v1/i1");
+  });
+
+  it("sin origen sigue pidiendo /ventas/{id}/imagenes/{img}", async () => {
+    const get = conBlob();
+    render(<AuthenticatedImage fuente={fuenteImagenVenta("v2", "i2")} alt="foto" />);
+    await screen.findByAltText("foto");
+    expect(get).toHaveBeenCalledWith("/ventas/v2/imagenes/i2", { responseType: "blob" });
+  });
+
+  it("la fuente de Archivo libera su blob al desmontar al último consumidor", async () => {
+    conBlob();
+    const { unmount } = render(<AuthenticatedImage fuente={fuenteImagenArchivo("v5", "i5")} alt="foto" />);
+    await screen.findByAltText("foto");
+    unmount();
+    await waitFor(() => expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:foto"));
+  });
+
+  it("404 con textoError muestra 'Foto no disponible'", async () => {
+    vi.spyOn(ventaV2Http, "get").mockRejectedValue({ response: { status: 404 } });
+    render(<AuthenticatedImage fuente={fuenteImagenArchivo("v3", "i3")} textoError="Foto no disponible" />);
+    expect(await screen.findByText("Foto no disponible")).toBeInTheDocument();
+  });
+
+  it("sin textoError el error sigue siendo solo el ícono", async () => {
+    vi.spyOn(ventaV2Http, "get").mockRejectedValue({ response: { status: 404 } });
+    render(<AuthenticatedImage fuente={fuenteImagenArchivo("v4", "i4")} />);
+    const el = await screen.findByLabelText("No se pudo cargar la imagen");
+    expect(el.textContent).toBe("");
+  });
+
+  it("al desmontar, las descargas EN COLA no se inician; las ya iniciadas terminan", async () => {
+    const pendientes: Array<() => void> = [];
+    const iniciadas: string[] = [];
+    const fuente = (n: number) => ({
+      cacheKey: `prueba/cola-${n}`,
+      descargar: () =>
+        new Promise<Blob>((resolve) => {
+          iniciadas.push(`c${n}`);
+          pendientes.push(() => resolve(new Blob(["x"])));
+        }),
+    });
+    const { unmount } = render(
+      <>
+        {[1, 2, 3, 4, 5, 6].map((n) => (
+          <AuthenticatedImage key={n} fuente={fuente(n)} alt={`f${n}`} />
+        ))}
+      </>,
+    );
+    // Control positivo: el tope de 4 deja 5 y 6 en cola.
+    await waitFor(() => expect(iniciadas).toHaveLength(4));
+    unmount();
+    pendientes.forEach((r) => r());
+    await new Promise((r) => setTimeout(r, 30));
+    expect(iniciadas).toEqual(["c1", "c2", "c3", "c4"]);
+  });
+
+  it("control: sin desmontar, las de la cola sí se inician al liberarse cupo", async () => {
+    const pendientes: Array<() => void> = [];
+    const iniciadas: string[] = [];
+    const fuente = (n: number) => ({
+      cacheKey: `prueba/cola-control-${n}`,
+      descargar: () =>
+        new Promise<Blob>((resolve) => {
+          iniciadas.push(`c${n}`);
+          pendientes.push(() => resolve(new Blob(["x"])));
+        }),
+    });
+    render(
+      <>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <AuthenticatedImage key={n} fuente={fuente(n)} alt={`f${n}`} />
+        ))}
+      </>,
+    );
+    await waitFor(() => expect(iniciadas).toHaveLength(4));
+    pendientes[0]?.();
+    await waitFor(() => expect(iniciadas).toHaveLength(5));
+    pendientes.forEach((r) => r());
+  });
+
+  it("lo que pinta cargando y en error es válido dentro de un botón (sin div)", async () => {
+    const { container, unmount } = render(
+      <button type="button">
+        <AuthenticatedImage fuente={{ cacheKey: "prueba/span", descargar: () => new Promise<Blob>(() => {}) }} />
+      </button>,
+    );
+    expect(container.querySelector("button div")).toBeNull();
+    unmount();
+    const r = render(
+      <button type="button">
+        <AuthenticatedImage
+          fuente={{ cacheKey: "prueba/span-error", descargar: async () => Promise.reject(new Error("x")) }}
+          textoError="no"
+        />
+      </button>,
+    );
+    await screen.findByText("no");
+    expect(r.container.querySelector("button div")).toBeNull();
   });
 });

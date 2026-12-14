@@ -1,4 +1,4 @@
-import type { Periodo, UsuarioTablero } from "../../domain/entities";
+import type { Eje, Periodo, UsuarioTablero } from "../../domain/entities";
 import type { Horario } from "../../application/ports/DesempenoPort";
 import type { VistaLinea } from "../../presentation/preferencias";
 import {
@@ -6,11 +6,12 @@ import {
   dinero,
   duracionCorta,
   fechaCorta,
-  horaCorta,
   plural,
   porcentaje,
   textoInicioSemana,
+  textoInicioSemanaCompacto,
 } from "../lib/format";
+import { textoAhora } from "./textoAhora";
 import { InfoRapida } from "../comunes/InfoRapida";
 import { PuntoEstado } from "../comunes/PuntoEstado";
 import { LineaActividad } from "../linea/LineaActividad";
@@ -26,18 +27,13 @@ import {
 const CELDA = "border-y border-border bg-dsm-tarjeta px-2 py-3.5 align-middle";
 const DISPARADOR = "cursor-help underline decoration-dotted decoration-foreground/25 underline-offset-[3px]";
 
-function textoAhora(u: UsuarioTablero): string {
-  if (u.estadoAhora === "activo") return "Activo";
-  if (u.estadoAhora === "sin_actividad") return `Desde ${u.estadoDesde ? horaCorta(u.estadoDesde) : "—"}`;
-  return "No ha empezado";
-}
-
 // TableroFila: un usuario configurado. El nombre, el estado y las celdas de
 // cifras abren su popover con ratón o teclado (tabIndex 0, D17); los de la
 // línea solo con ratón.
 export function TableroFila({
   usuario: u,
   periodo,
+  eje,
   pausaMin,
   horario,
   vista,
@@ -46,6 +42,8 @@ export function TableroFila({
 }: {
   usuario: UsuarioTablero;
   periodo: Periodo;
+  /** Eje único del tablero: todas las filas alineadas (spec §3.4). */
+  eje: Eje;
   pausaMin: number;
   horario: Horario | null;
   vista: VistaLinea;
@@ -79,18 +77,20 @@ export function TableroFila({
             {u.nombre}
           </span>
         </InfoRapida>
-        <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">{u.zonaNombre}</div>
-        {u.inicioSemana && (
-          <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-            {textoInicioSemana(u.inicioSemana, hoy)}
-          </div>
-        )}
+        <div
+          className="mt-0.5 truncate whitespace-nowrap font-mono text-[11px] text-muted-foreground"
+          title={u.inicioSemana ? textoInicioSemana(u.inicioSemana, hoy) : undefined}
+        >
+          {u.inicioSemana
+            ? `${u.zonaNombre} · ${textoInicioSemanaCompacto(u.inicioSemana, hoy)}`
+            : u.zonaNombre}
+        </div>
       </td>
       <td className={CELDA}>
-        <InfoRapida contenido={<TarjetaAhora usuario={u} pausaMin={pausaMin} />}>
+        <InfoRapida contenido={<TarjetaAhora usuario={u} pausaMin={pausaMin} periodo={periodo} />}>
           <span tabIndex={0} className="inline-flex cursor-help items-center gap-2 text-[13px]">
             <PuntoEstado estado={u.estadoAhora} />
-            {textoAhora(u)}
+            {textoAhora(u, periodo)}
           </span>
         </InfoRapida>
       </td>
@@ -98,6 +98,7 @@ export function TableroFila({
         {u.lineas.length === 0 ? (
           <div className="relative">
             <LineaActividad
+              eje={eje}
               linea={null}
               vista={vista}
               pausaMin={pausaMin}
@@ -110,6 +111,7 @@ export function TableroFila({
           </div>
         ) : periodo === "hoy" ? (
           <LineaActividad
+            eje={eje}
             linea={u.lineas[0]}
             vista={vista}
             pausaMin={pausaMin}
@@ -121,6 +123,7 @@ export function TableroFila({
             {u.lineas.map((l) => (
               <div key={l.dia} className="min-w-0 flex-1">
                 <LineaActividad
+                  eje={eje}
                   linea={l}
                   vista={vista}
                   pausaMin={pausaMin}
@@ -166,7 +169,7 @@ export function TableroFila({
         <InfoRapida contenido={<TarjetaCuentas usuario={u} />}>
           <span tabIndex={0} className="block cursor-help">
             <span className="text-[13px]">
-              <span className={DISPARADOR}>Faltan</span> <b className="font-medium">{u.coberturaPorSegmento.sinNada}</b>{" "}
+              <span className={DISPARADOR}>Faltan</span> <b className="font-medium">{u.coberturaPorColumna.sinNada}</b>{" "}
               de {u.cobertura.total}
             </span>
             <span className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-muted">

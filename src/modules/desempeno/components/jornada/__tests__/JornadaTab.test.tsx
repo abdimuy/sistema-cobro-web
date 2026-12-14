@@ -10,13 +10,36 @@ import {
   makeActividadVisita,
   makeJornada,
   makeUsuarioTablero,
+  makeFichaUsuario,
 } from "../../../application/__tests__/fakeDesempenoPort";
 import { DomainError } from "../../../domain/errors";
 import { UN_MINUTO_MS } from "../../../presentation/hooks/lib/useCadaMinuto";
 
+const FICHA = makeFichaUsuario();
+// Lo que manda el servidor (ficha v2.2); el cliente no lo deriva.
+const DIAS_FICHA = { inicioSemanaDia: FICHA.inicioSemanaDia, diasNavegables: FICHA.diasNavegables };
+
 vi.mock("../MapaJornadaGoogle", () => ({
-  MapaJornadaGoogle: ({ puntos }: { puntos: Array<{ n: number }> }) => (
-    <div data-testid="mapa-google">{puntos.map((p) => p.n).join(",")}</div>
+  MapaJornadaGoogle: ({
+    puntos,
+    enfocada,
+    onEnfocar,
+  }: {
+    puntos: Array<{ n: number; id: string }>;
+    enfocada?: string | null;
+    onEnfocar?: (id: string | null) => void;
+  }) => (
+    <div data-testid="mapa-google" data-enfocada={enfocada ?? ""}>
+      {puntos.map((p) => p.n).join(",")}
+      {puntos.map((p) => (
+        <i
+          key={p.id}
+          data-testid={`punto-${p.n}`}
+          onMouseOver={() => onEnfocar?.(p.id)}
+          onMouseOut={() => onEnfocar?.(null)}
+        />
+      ))}
+    </div>
   ),
 }));
 
@@ -35,6 +58,7 @@ function montar(
       usuario={makeUsuarioTablero()}
       dia={opciones.dia ?? "2026-10-14"}
       hoy="2026-10-14"
+      {...DIAS_FICHA}
       onCambiarDia={onCambiarDia}
       onAbrirActividad={onAbrirActividad}
       onAbrirVenta={opciones.onAbrirVenta}
@@ -59,6 +83,42 @@ describe("JornadaTab", () => {
     expect(textos[0]).toContain("08:20");
     expect(textos[iPago0910 + 1]).toContain("Pausa · 1 h 12 min (09:10–10:22)");
     expect(textos[iPago0910 + 2]).toContain("ARACELI CORTÉS LUNA");
+  });
+
+  it("hover enlazado: la fila enfoca el punto del mapa y el punto enfoca la fila", async () => {
+    montar();
+    const lista = await screen.findByRole("list", { name: "Movimientos en orden" });
+    const filas = within(lista).getAllByRole("listitem").filter((f) => f.tabIndex === 0);
+    fireEvent.mouseEnter(filas[0]);
+    const mapa = await screen.findByTestId("mapa-google");
+    expect(mapa.dataset.enfocada).not.toBe("");
+    fireEvent.mouseLeave(filas[0]);
+    expect(mapa.dataset.enfocada).toBe("");
+    const punto = screen.getAllByTestId(/^punto-/)[0];
+    const n = Number(punto.dataset.testid?.replace("punto-", "") ?? punto.getAttribute("data-testid")?.replace("punto-", ""));
+    fireEvent.mouseOver(punto);
+    const enfocadas = filas.filter((f) => f.dataset.enfocada === "true");
+    expect(enfocadas).toHaveLength(1);
+    expect(filas.indexOf(enfocadas[0])).toBe(n - 1);
+  });
+
+  it("hoy sin horario: Inicio del día primero y 'Última actividad' al final, sin sugerir cierre", async () => {
+    montar();
+    const inicio = await screen.findByTestId("evento-inicio");
+    const fin = screen.getByTestId("evento-fin");
+    expect(inicio).toHaveTextContent("Inicio del día");
+    expect(fin).toHaveTextContent("Última actividad");
+    expect(fin).not.toHaveTextContent("Fin del día");
+    // Primero y último dentro de la tarjeta del resumen.
+    const tarjeta = inicio.parentElement!;
+    expect(tarjeta.firstElementChild?.nextElementSibling).toBe(inicio);
+    expect(tarjeta.lastElementChild).toBe(fin);
+  });
+
+  it("la columna derecha queda fija (sticky) sólo en pantalla ancha", async () => {
+    montar();
+    const derecha = (await screen.findByTestId("mapa-google")).closest("div.xl\\:sticky");
+    expect(derecha).not.toBeNull();
   });
 
   it("clic en un renglón abre la actividad", async () => {
@@ -132,10 +192,11 @@ describe("JornadaTab", () => {
     expect(screen.getByText("1 sin GPS")).toBeInTheDocument();
   });
 
-  it("mapa sin llave: aviso, no se rompe", async () => {
+  it("mapa con la variable de Maps vacía (como en producción): pinta el mapa, no el aviso", async () => {
     vi.stubEnv("VITE_GOOGLE_MAPS_API_KEY", "");
     montar();
-    expect(await screen.findByText("Mapa no disponible")).toBeInTheDocument();
+    expect(await screen.findByTestId("mapa-google")).toHaveTextContent("1,3,4,5");
+    expect(screen.queryByText("Mapa no disponible")).not.toBeInTheDocument();
   });
 
   it("navegar días: anterior, chips de la semana y no se pasa de hoy", async () => {
@@ -170,6 +231,7 @@ describe("JornadaTab", () => {
         usuario={makeUsuarioTablero()}
         dia="2026-10-14"
         hoy="2026-10-14"
+        {...DIAS_FICHA}
         onCambiarDia={vi.fn()}
         onAbrirActividad={vi.fn()}
         renderLinea={(j, ahora) => (
@@ -191,6 +253,7 @@ describe("JornadaTab", () => {
         usuario={makeUsuarioTablero()}
         dia="2026-10-13"
         hoy="2026-10-14"
+        {...DIAS_FICHA}
         onCambiarDia={vi.fn()}
         onAbrirActividad={vi.fn()}
         renderLinea={(_j, ahora) => <div data-testid="hueco-linea">{String(ahora)}</div>}
@@ -215,7 +278,7 @@ describe("JornadaTab", () => {
   it("los conteos de los carriles del eje son los del resumen del API, no renglones contados", async () => {
     const port = new FakeDesempenoPort();
     port.jornadaResponse = makeJornada({
-      resumen: { ...makeJornada().resumen, pagos: { n: 31, importe: "8600.00" }, visitas: 13, condonaciones: 2 },
+      resumen: { ...makeJornada().resumen, pagos: { n: 31, importe: "8600.00" }, visitas: 13, condonaciones: { n: 2, importe: "100.00" } },
     });
     montar({ port });
     await screen.findAllByTestId("eje-punto");
@@ -224,6 +287,14 @@ describe("JornadaTab", () => {
     expect(carril("Pagos 31")).toBeInTheDocument();
     expect(carril("Visitas 13")).toBeInTheDocument();
     expect(carril("Condonaciones 2")).toBeInTheDocument();
+  });
+
+  it("los totales viven en el encabezado de la línea: ya no hay textos sueltos de resumen (E-INF-018)", async () => {
+    montar();
+    await screen.findAllByTestId("eje-punto");
+    expect(screen.queryByText(/activas · pausas de/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/pagos? · .* visitas? · .* condonacion/)).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Línea del día" })).toBeInTheDocument();
   });
 
   it("eje: el punto se coloca en la hora de la oficina (14:20Z = 08:20)", async () => {
@@ -271,6 +342,18 @@ describe("JornadaTab", () => {
       "href",
       "/settings",
     );
+    expect(screen.queryByRole("button", { name: "Reintentar" })).not.toBeInTheDocument();
+  });
+
+  it("zona excluida (409): aviso propio, sin Reintentar", async () => {
+    const port = new FakeDesempenoPort();
+    port.throwOnNext.obtenerJornada = new DomainError(
+      "desempeno_zona_excluida",
+      "la zona del usuario está excluida de desempeño",
+    );
+    montar({ port });
+    expect(await screen.findByText("Zona excluida")).toBeInTheDocument();
+    expect(screen.getByText("la zona del usuario está excluida de desempeño")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reintentar" })).not.toBeInTheDocument();
   });
 
@@ -362,6 +445,7 @@ describe("JornadaTab", () => {
               usuario={makeUsuarioTablero()}
               dia="2026-10-14"
               hoy="2026-10-14"
+              {...DIAS_FICHA}
               onCambiarDia={vi.fn()}
               onAbrirActividad={vi.fn()}
             />

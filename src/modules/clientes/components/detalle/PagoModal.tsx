@@ -1,5 +1,4 @@
-import { lazy, Suspense } from "react";
-import { X } from "lucide-react";
+import { ReceiptText, UserRound, X } from "lucide-react";
 import dayjs from "dayjs";
 import {
   Dialog,
@@ -15,11 +14,8 @@ import { usePagoDetalle } from "../../presentation/hooks/usePagoDetalle";
 import { categoriaMeta } from "../lib/pagoConcepto";
 import { formatMoney } from "../lib/format";
 import { PagoFotos } from "./PagoFotos";
-
-// FichaMapEmbed is lazy-loaded — avoids pulling in the maps bundle for closed modals.
-const FichaMapEmbed = lazy(() =>
-  import("../ficha/FichaMapEmbed").then((m) => ({ default: m.FichaMapEmbed })),
-);
+import { UbicacionConMapa } from "@/components/maps/UbicacionConMapa";
+import { coordenadasValidas } from "@/components/maps/coordenadas";
 
 const fmtDateWithSeconds = (d: Date | null): string =>
   d ? dayjs(d).format("DD MMM YYYY · HH:mm:ss") : "—";
@@ -35,7 +31,6 @@ interface Props {
 
 export function PagoModal({ clienteId, doctoCcId, onClose, onAbrirVenta, onAbrirCliente }: Props) {
   const { detalle, isLoading, error } = usePagoDetalle(clienteId, doctoCcId);
-  const hasMapsKey = Boolean(import.meta.env.VITE_GOOGLE_MAPS_API_KEY);
 
   if (doctoCcId === null) return null;
 
@@ -187,35 +182,12 @@ export function PagoModal({ clienteId, doctoCcId, onClose, onAbrirVenta, onAbrir
               </section>
 
               {/* ── Ubicación ── */}
-              {detalle.lat !== null && detalle.lon !== null && (
+              {coordenadasValidas(detalle.lat, detalle.lon) && (
                 <section>
                   <h4 className="mb-3 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                     Ubicación
                   </h4>
-                  <div className="h-[150px] overflow-hidden rounded-md border border-border/40">
-                    {hasMapsKey ? (
-                      <Suspense
-                        fallback={
-                          <div className="flex h-full items-center justify-center bg-muted/30">
-                            <span className="font-mono text-[11px] text-muted-foreground/60">
-                              Cargando mapa…
-                            </span>
-                          </div>
-                        }
-                      >
-                        <FichaMapEmbed lat={detalle.lat} lng={detalle.lon} />
-                      </Suspense>
-                    ) : (
-                      <div
-                        className="flex h-full items-center justify-center bg-muted/30"
-                        data-testid="mapa-no-disponible"
-                      >
-                        <p className="font-mono text-[11px] text-muted-foreground/60">
-                          Mapa no disponible
-                        </p>
-                      </div>
-                    )}
-                  </div>
+                  <UbicacionConMapa lat={detalle.lat} lng={detalle.lon} titulo="Ubicación del pago" />
                   <div className="mt-2 flex items-center justify-between">
                     <p className="font-mono text-[10px] text-muted-foreground">
                       {detalle.lat}, {detalle.lon}
@@ -288,12 +260,14 @@ export function PagoModal({ clienteId, doctoCcId, onClose, onAbrirVenta, onAbrir
               {(onAbrirVenta || onAbrirCliente) && (
                 <footer className="flex justify-end gap-2 border-t border-border/60 pt-4">
                   {onAbrirCliente && (
-                    <Button variant="outline" size="sm" onClick={onAbrirCliente}>
-                      Ficha del cliente
+                    <Button variant="tonal" size="sm" onClick={onAbrirCliente}>
+                      <UserRound aria-hidden />
+                      Detalles del cliente
                     </Button>
                   )}
                   {onAbrirVenta && (
                     <Button size="sm" onClick={() => onAbrirVenta(detalle.doctoPvId)}>
+                      <ReceiptText aria-hidden />
                       Detalle de venta
                     </Button>
                   )}

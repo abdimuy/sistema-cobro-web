@@ -22,7 +22,8 @@ interface VentasTableProps {
   sortBy: VentasParams["sortBy"];
   sortOrder: VentasParams["sortOrder"];
   onSort: (column: VentasParams["sortBy"]) => void;
-  onViewDetails: (ventaId: string) => void;
+  onViewDetails: (venta: VentaLocal, retorno?: HTMLElement | null) => void;
+  onAbrirFotoArchivo?: (venta: VentaLocal, indice: number, retorno?: HTMLElement | null) => void;
   getAlmacenName: (id: number) => string;
   density?: Density;
 }
@@ -138,6 +139,7 @@ export function VentasTable({
   sortOrder,
   onSort,
   onViewDetails,
+  onAbrirFotoArchivo,
   getAlmacenName,
   density = "normal",
   infiniteScroll,
@@ -297,7 +299,12 @@ export function VentasTable({
               pinnedColumns={pinnedColumns}
               pinnedOffsets={pinnedOffsets}
               columnWidths={columnWidths}
-              onViewDetails={() => onViewDetails(venta.LOCAL_SALE_ID)}
+              onViewDetails={(retorno) => onViewDetails(venta, retorno)}
+              onAbrirFotoArchivo={
+                onAbrirFotoArchivo
+                  ? (indice, retorno) => onAbrirFotoArchivo(venta, indice, retorno)
+                  : undefined
+              }
               getAlmacenName={getAlmacenName}
               density={density}
             />

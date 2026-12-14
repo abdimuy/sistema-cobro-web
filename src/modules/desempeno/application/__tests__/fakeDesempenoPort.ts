@@ -1,13 +1,18 @@
 import type {
   Actividad,
+  Agenda,
   Catalogos,
+  CompromisoDeVenta,
   Cuenta,
   CuentasSemana,
+  FichaUsuario,
+  EstadoTarea,
   FiltrosActividad,
   HoraDelDia,
   ImagenAdjunta,
   Jornada,
   LineaDelDia,
+  NuevaTarea,
   PaginaActividad,
   Pausa,
   PuntoLinea,
@@ -15,7 +20,12 @@ import type {
   RegistradoPor,
   Senal,
   Tablero,
+  Tarea,
+  TareaConEstado,
   Tramo,
+  UltimoMovimiento,
+  UltimosMovimientos92Dias,
+  UsuarioFicha,
   UsuarioTablero,
 } from "../../domain/entities";
 import type {
@@ -281,10 +291,31 @@ export function makeUsuarioTablero(overrides: Partial<UsuarioTablero> = {}): Usu
     condonaciones: { n: 0, importe: "0.00" },
     noAplicados: { n: 0, importe: "0.00" },
     visitas: 13,
-    cobertura: { conAlgo: 186, total: 232 },
-    coberturaPorSegmento: { sinVisitar: 46, volver: 20, despues: 3, pagados: 140, sinNada: 46 },
+    cobertura: { conAlgo: 163, total: 209 },
+    semanaVencida: false,
+    movimientoUltimos7Dias: { id: "pago:15082401", tipo: "condonacion", hora: "2026-10-14T16:40:00Z" },
+    coberturaPorColumna: { porVisitar: 66, noPaga: 3, pagados: 140, sinNada: 46 },
+    promedioDiario: null,
     cobro: { cobrado: "8600.00", esperado: "13050.00", falta: "4450.00", pct: "65.90" },
     lineas: [makeLinea()],
+    ...overrides,
+  };
+}
+
+// Usuario de la ficha a partir de uno del tablero: quita el movimiento de 7
+// días y pone el de 92 (contrato pulido 2). Nunca copia uno en el otro.
+export function usuarioFichaDe(
+  u: UsuarioTablero,
+  ultimoMovimiento92Dias: UltimoMovimiento | null = null,
+): UsuarioFicha {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const { movimientoUltimos7Dias, ...base } = u;
+  return { ...base, ultimoMovimiento92Dias };
+}
+
+export function makeUsuarioFicha(overrides: Partial<UsuarioFicha> = {}): UsuarioFicha {
+  return {
+    ...usuarioFichaDe(makeUsuarioTablero(), { id: "pago:15082401", tipo: "condonacion", hora: "2026-10-14T16:40:00Z" }),
     ...overrides,
   };
 }
@@ -321,7 +352,10 @@ export function makeUsuarioSinConfigurar(
     noAplicados: { n: 0, importe: "0.00" },
     visitas: 0,
     cobertura: { conAlgo: 0, total: 0 },
-    coberturaPorSegmento: { sinVisitar: 0, volver: 0, despues: 0, pagados: 0, sinNada: 0 },
+    semanaVencida: false,
+    movimientoUltimos7Dias: null,
+    coberturaPorColumna: { porVisitar: 0, noPaga: 0, pagados: 0, sinNada: 0 },
+    promedioDiario: null,
     cobro: { cobrado: "0.00", esperado: "0.00", falta: "0.00", pct: null },
     lineas: [],
     ...overrides,
@@ -331,6 +365,8 @@ export function makeUsuarioSinConfigurar(
 export function makeTablero(overrides: Partial<Tablero> = {}): Tablero {
   return {
     generadoAt: "2026-10-14T22:40:00Z",
+    hoy: "2026-10-14",
+    eje: { desdeHora: 7, hastaHora: 20 },
     periodo: "hoy",
     pausaMin: 45,
     usuarios: [
@@ -345,7 +381,7 @@ export function makeTablero(overrides: Partial<Tablero> = {}): Tablero {
         estadoDesde: "2026-10-14T21:05:00Z",
         pagos: { n: 24, importe: "5100.00" },
         cobertura: { conAlgo: 185, total: 246 },
-        coberturaPorSegmento: { sinVisitar: 61, volver: 18, despues: 4, pagados: 163, sinNada: 61 },
+        coberturaPorColumna: { porVisitar: 79, noPaga: 4, pagados: 163, sinNada: 61 },
         cobro: { cobrado: "5100.00", esperado: "11800.00", falta: "6700.00", pct: "43.22" },
         ventasUniverso: 246,
       }),
@@ -373,6 +409,9 @@ export function makeJornada(overrides: Partial<Jornada> = {}): Jornada {
     fecha: "2026-10-14",
     pausaMin: 45,
     generadoAt: "2026-10-14T22:40:00Z",
+    hoy: "2026-10-14",
+    eje: { desdeHora: 7, hastaHora: 20 },
+    horario: null,
     actividades: [
       makeActividadPago(),
       makeActividadVisita(),
@@ -418,7 +457,7 @@ export function makeJornada(overrides: Partial<Jornada> = {}): Jornada {
       pausas: { n: 1, minutos: 72, enCurso: false },
       pagos: { n: 3, importe: "450.00" },
       visitas: 1,
-      condonaciones: 1,
+      condonaciones: { n: 1, importe: "50.00" },
       clientes: 5,
     },
     ...overrides,
@@ -448,7 +487,7 @@ export function makeCuenta(overrides: Partial<Cuenta> = {}): Cuenta {
     trato: "pagado",
     etiqueta: "Pagó esta semana",
     detalle: "No hace falta volver",
-    segmento: "pagados",
+    columna: "pagados",
     conAlgo: true,
     determinadoPor: "pago:15082369",
     ultimaActividad: { id: "pago:15082369", tipo: "pago", hora: "2026-10-14T14:20:00Z" },
@@ -473,7 +512,7 @@ export function makeCuentaSinTocar(overrides: Partial<Cuenta> = {}): Cuenta {
     trato: "sin_trabajar",
     etiqueta: "Falta pasar",
     detalle: "Todavía no vas",
-    segmento: "sin_visitar",
+    columna: "por_visitar",
     conAlgo: false,
     determinadoPor: null,
     ultimaActividad: null,
@@ -485,10 +524,24 @@ export function makeCuentaSinTocar(overrides: Partial<Cuenta> = {}): Cuenta {
   });
 }
 
+export function makeFichaUsuario(overrides: Partial<FichaUsuario> = {}): FichaUsuario {
+  return {
+    generadoAt: "2026-10-14T22:40:00Z",
+    hoy: "2026-10-14",
+    periodo: "hoy",
+    pausaMin: 45,
+    eje: { desdeHora: 7, hastaHora: 20 },
+    usuario: makeUsuarioFicha(),
+    inicioSemanaDia: "2026-10-09",
+    diasNavegables: ["2026-10-09", "2026-10-10", "2026-10-11", "2026-10-12", "2026-10-13", "2026-10-14"],
+    ...overrides,
+  };
+}
+
 export function makeCuentasSemana(overrides: Partial<CuentasSemana> = {}): CuentasSemana {
   return {
     inicioSemana: "2026-10-09T13:46:00Z",
-    conteos: { sinVisitar: 46, volver: 20, despues: 3, pagados: 140, sinNada: 46, total: 232 },
+    conteos: { porVisitar: 66, noPaga: 3, pagados: 140, sinNada: 46, total: 209 },
     cuentas: [makeCuenta(), makeCuentaSinTocar()],
     ...overrides,
   };
@@ -529,6 +582,24 @@ export function makeImagen(overrides: Partial<ImagenAdjunta> = {}): ImagenAdjunt
   };
 }
 
+// makeCompromiso: una entrada de la agenda del servidor. El estado es el que
+// el servidor derivó; las pruebas lo fijan sin importar la fecha.
+export function makeCompromiso(overrides: Partial<CompromisoDeVenta> = {}): CompromisoDeVenta {
+  return {
+    ventaId: 13791100,
+    tipo: "promesa",
+    estado: "vigente_futura",
+    dia: "2026-10-20",
+    hora: null,
+    montoCentavos: 15000,
+    ...overrides,
+  };
+}
+
+export function makeAgenda(...compromisos: CompromisoDeVenta[]): Agenda {
+  return new Map(compromisos.map((c) => [c.ventaId, c]));
+}
+
 type Respuesta<T> = T | (() => T | Promise<T>);
 
 async function resolver<T>(r: Respuesta<T>): Promise<T> {
@@ -541,12 +612,16 @@ export class FakeDesempenoPort implements DesempenoPort {
   tableroCalls: Array<{ consulta: ConsultaTablero }> = [];
   jornadaCalls: Array<{ uid: string; fecha: string; consulta: ConsultaJornada }> = [];
   actividadCalls: Array<{ uid: string; filtros: FiltrosActividad; pagina: PaginaSolicitada }> = [];
+  usuarioCalls: Array<{ uid: string; consulta: ConsultaTablero }> = [];
   cuentasCalls: Array<{ uid: string; consulta: ConsultaCuentas }> = [];
   catalogosCalls = 0;
+  ultimosMovimientosCalls: Array<{ uids: readonly string[] }> = [];
+  agendaCalls: Array<{ zonaId: number; hoy: string | null }> = [];
   imagenesCalls: Array<{ ref: RefImagenes }> = [];
   descargarCalls: Array<{ ref: RefImagenes; imagenId: string }> = [];
 
   tableroResponse: Respuesta<Tablero> = makeTablero();
+  usuarioResponse: Respuesta<FichaUsuario> = makeFichaUsuario();
   jornadaResponse: Respuesta<Jornada> = makeJornada();
   actividadResponse:
     | PaginaActividad
@@ -554,8 +629,24 @@ export class FakeDesempenoPort implements DesempenoPort {
     makePaginaActividad();
   cuentasResponse: Respuesta<CuentasSemana> = makeCuentasSemana();
   catalogosResponse: Respuesta<Catalogos> = makeCatalogos();
+  // Por omisión el lote no trae a nadie (todos ausentes): cada prueba dice qué
+  // devuelve el servidor.
+  ultimosMovimientosResponse:
+    | UltimosMovimientos92Dias
+    | ((uids: readonly string[]) => UltimosMovimientos92Dias | Promise<UltimosMovimientos92Dias>) = {
+    generadoAt: "2026-10-14T22:40:00Z",
+    porUid: new Map(),
+  };
+  // Por omisión la zona no tiene compromisos: cada prueba dice cuáles manda el servidor.
+  agendaResponse: Respuesta<Agenda> = new Map();
   imagenesResponse: Respuesta<ImagenAdjunta[]> = [makeImagen()];
   descargarResponse: Respuesta<Blob> = new Blob(["jpg"], { type: "image/jpeg" });
+  // Tareas de visita (visitas P3). Las pruebas de tareas van contra MSW; aquí
+  // basta con cumplir el puerto: por omisión la zona no tiene tareas.
+  asignarCalls: NuevaTarea[] = [];
+  cancelarCalls: string[] = [];
+  tareasCalls: Array<{ zonaId: number; estado: EstadoTarea | null; desde: string | null }> = [];
+  tareasResponse: Respuesta<TareaConEstado[]> = [];
 
   // Si se llena, la siguiente llamada a ese método lanza este error.
   throwOnNext: Partial<Record<keyof DesempenoPort, Error>> = {};
@@ -564,6 +655,19 @@ export class FakeDesempenoPort implements DesempenoPort {
     this.tableroCalls.push({ consulta });
     this.lanzarSiToca("obtenerTablero");
     return resolver(this.tableroResponse);
+  }
+
+  async obtenerUsuario(uid: string, consulta: ConsultaTablero): Promise<FichaUsuario> {
+    this.usuarioCalls.push({ uid, consulta });
+    this.lanzarSiToca("obtenerUsuario");
+    return resolver(this.usuarioResponse);
+  }
+
+  async obtenerUltimosMovimientos(uids: readonly string[]): Promise<UltimosMovimientos92Dias> {
+    this.ultimosMovimientosCalls.push({ uids: [...uids] });
+    this.lanzarSiToca("obtenerUltimosMovimientos");
+    const r = this.ultimosMovimientosResponse;
+    return typeof r === "function" ? r(uids) : r;
   }
 
   async obtenerJornada(uid: string, fecha: string, consulta: ConsultaJornada): Promise<Jornada> {
@@ -593,6 +697,45 @@ export class FakeDesempenoPort implements DesempenoPort {
     this.catalogosCalls++;
     this.lanzarSiToca("obtenerCatalogos");
     return resolver(this.catalogosResponse);
+  }
+
+  async obtenerAgenda(zonaId: number, hoy: string | null): Promise<Agenda> {
+    this.agendaCalls.push({ zonaId, hoy });
+    this.lanzarSiToca("obtenerAgenda");
+    return resolver(this.agendaResponse);
+  }
+
+  async asignarTarea(cuerpo: NuevaTarea): Promise<Tarea> {
+    this.asignarCalls.push(cuerpo);
+    this.lanzarSiToca("asignarTarea");
+    return {
+      id: cuerpo.id,
+      ventaId: cuerpo.ventaId,
+      clienteId: 0,
+      zonaClienteId: 0,
+      fecha: cuerpo.fecha,
+      hora: cuerpo.hora,
+      nota: cuerpo.nota,
+      reemplazaA: cuerpo.reemplazaA,
+      createdAt: "2026-10-14T15:05:12Z",
+      createdBy: "",
+      updatedAt: "2026-10-14T15:05:12Z",
+      canceladaAt: null,
+    };
+  }
+
+  async cancelarTarea(id: string): Promise<Tarea> {
+    this.cancelarCalls.push(id);
+    this.lanzarSiToca("cancelarTarea");
+    const t = (await resolver(this.tareasResponse)).find((x) => x.id === id);
+    if (!t) throw new Error(`tarea ${id} no existe en el fake`);
+    return { ...t, canceladaAt: t.canceladaAt ?? "2026-10-14T16:20:00Z" };
+  }
+
+  async listarTareas(zonaId: number, estado: EstadoTarea | null, desde: string | null): Promise<TareaConEstado[]> {
+    this.tareasCalls.push({ zonaId, estado, desde });
+    this.lanzarSiToca("listarTareas");
+    return resolver(this.tareasResponse);
   }
 
   async listarImagenes(ref: RefImagenes): Promise<ImagenAdjunta[]> {

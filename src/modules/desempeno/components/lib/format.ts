@@ -22,6 +22,11 @@ export function diaDeNegocioDe(iso: string): string {
   return enRelojDeNegocio(iso).slice(0, 10);
 }
 
+/** Importe de una condonación sin signo: se distingue por color/etiqueta, no por "−". Sólo formato. */
+export function dineroSinSigno(importe: string): string {
+  return dinero2(importe.replace(/^-/, ""));
+}
+
 export function hoyDeNegocio(ahora: Date = new Date()): string {
   return diaDeNegocioDe(ahora.toISOString());
 }
@@ -41,6 +46,12 @@ export function fechaLarga(dia: string): string {
 export function fechaCorta(dia: string): string {
   const f = aFecha(dia);
   return `${DIAS_CORTOS[f.getUTCDay()]} ${f.getUTCDate()} ${MESES_CORTOS[f.getUTCMonth()]}`;
+}
+
+/** "2026-10-20" → "20 oct" (día civil tal cual, sin zona). */
+export function diaMes(dia: string): string {
+  const f = aFecha(dia);
+  return `${f.getUTCDate()} ${MESES_CORTOS[f.getUTCMonth()]}`;
 }
 
 /** Avanza sobre el calendario, no sumando 24 h a un instante. */
@@ -99,6 +110,17 @@ export function dinero2(raw: string): string {
   return Number.isFinite(n) ? MXN.format(n) : raw;
 }
 
+/**
+ * Centavos enteros del API → "$150" o "$150.05". Pesos y centavos se separan
+ * con aritmética entera: el monto nunca pasa por un flotante con fracción.
+ */
+export function pesosDeCentavos(centavos: number): string {
+  const pesos = Math.trunc(centavos / 100);
+  const resto = Math.abs(centavos % 100);
+  const base = MXN_SIN_CENTAVOS.format(pesos);
+  return resto === 0 ? base : `${base}.${String(resto).padStart(2, "0")}`;
+}
+
 /** "65.90" → "65.9%"; null → "—". */
 export function porcentaje(raw: string | null): string {
   if (raw === null) return "—";
@@ -125,14 +147,29 @@ export function primerNombre(nombre: string): string {
 
 /**
  * Rótulo del inicio de semana con fecha y hora de la oficina:
- * ("2026-10-15T14:12:00Z", "2026-10-15") → "Semana desde jue 15 oct, 08:12 · hace 0 d".
+ * ("2026-10-15T14:12:00Z", "2026-10-15") → "Semana desde jue 15 oct, 08:12 · hoy".
  * `hace N d` son días de calendario del negocio entre el inicio y `hoy`
- * (rotulación, no una cifra del negocio). Si el inicio cae después de `hoy`,
- * se omite el "hace".
+ * (rotulación, no una cifra del negocio). Si el inicio es del mismo día de
+ * negocio que `hoy` termina en "· hoy"; si cae después, se omite el "hace".
+ * `hoy` es el del servidor (`ficha.hoy`, `tablero.hoy`), nunca el de la Mac.
  */
 export function textoInicioSemana(inicioIso: string, hoy: string): string {
+  return `Semana ${sufijoInicioSemana(inicioIso, hoy, true)}`;
+}
+
+/**
+ * Versión compacta para las filas del tablero (sin hora, cabe junto a la zona):
+ * → "desde jue 15 oct · hace 3 d". La hora exacta va en el tooltip con
+ * `textoInicioSemana`.
+ */
+export function textoInicioSemanaCompacto(inicioIso: string, hoy: string): string {
+  return sufijoInicioSemana(inicioIso, hoy, false);
+}
+
+function sufijoInicioSemana(inicioIso: string, hoy: string, conHora: boolean): string {
   const dia = diaDeNegocioDe(inicioIso);
-  const base = `Semana desde ${fechaCorta(dia)}, ${horaCorta(inicioIso)}`;
+  const base = `desde ${fechaCorta(dia)}${conHora ? `, ${horaCorta(inicioIso)}` : ""}`;
   if (dia > hoy) return base;
+  if (dia === hoy) return `${base} · hoy`;
   return `${base} · hace ${diasEntre(dia, hoy).length - 1} d`;
 }

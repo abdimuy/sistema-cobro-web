@@ -1,5 +1,5 @@
 import { Link, useLocation } from "react-router-dom"
-import { Armchair, ArrowDownCircle, RefreshCw, Loader2 } from "lucide-react"
+import { Armchair, ArrowDownCircle, RefreshCw, Loader2, PanelLeftClose, PanelLeftOpen } from "lucide-react"
 import { usePermissions } from "@/hooks/usePermissions"
 import { modulosParaMenu } from "@/utils/permissions"
 import { APP_VERSION } from "@/constants/version"
@@ -15,7 +15,11 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarRail,
+  useSidebar,
 } from "@/components/ui/sidebar"
+import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 
 function SidebarUpdateBanner() {
   const { state, downloadAndInstall, relaunchApp } = useUpdater()
@@ -94,6 +98,61 @@ function SidebarUpdateBanner() {
   return null
 }
 
+// Atajo según plataforma: ⌘B en Mac, Ctrl+B en el resto (Windows en producción).
+function atajoMenu(): string {
+  const esMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform ?? "")
+  return esMac ? "⌘B" : "Ctrl+B"
+}
+
+// Controles de compactar/expandir junto al logo (patrón ChatGPT/Claude).
+// Expandido: botón a la derecha del logo. Compacto: al pasar el mouse el logo
+// se transforma (crossfade) en el ícono de expandir; fuera de ese hover el logo
+// se comporta como siempre. En móvil el menú es un cajón y no se muestran.
+function ControlesCompactar() {
+  const { state, toggleSidebar, isMobile } = useSidebar()
+  if (isMobile) return null
+  const compacta = state === "collapsed"
+  const atajo = atajoMenu()
+  if (!compacta) {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Compactar menú"
+            onClick={toggleSidebar}
+            className="h-8 w-8 shrink-0 text-sidebar-foreground/70"
+          >
+            <PanelLeftClose aria-hidden />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom">{`Compactar menú (${atajo})`}</TooltipContent>
+      </Tooltip>
+    )
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label="Expandir menú"
+          onClick={toggleSidebar}
+          className="absolute inset-0 flex items-center justify-center rounded-lg bg-sidebar text-sidebar-foreground opacity-0 transition-opacity duration-200 ease-in-out hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring motion-reduce:transition-none [&>svg]:size-4"
+        >
+          <PanelLeftOpen aria-hidden />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="right">{`Expandir menú (${atajo})`}</TooltipContent>
+    </Tooltip>
+  )
+}
+
+// El texto se desvanece al compactar; nowrap evita saltos de línea durante la transición.
+const TEXTO_MENU =
+  "whitespace-nowrap transition-opacity duration-200 ease-in-out motion-reduce:transition-none group-data-[collapsible=icon]:opacity-0"
+
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const { getAvailableModulesWithConfig } = usePermissions()
   const location = useLocation()
@@ -101,24 +160,27 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const modules = modulosParaMenu(getAvailableModulesWithConfig())
 
   return (
-    <Sidebar variant="inset" {...props}>
+    <Sidebar variant="inset" collapsible="icon" {...props}>
       <SidebarHeader className="gap-2">
         <SidebarMenu>
-          <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild>
+          <SidebarMenuItem className="relative flex items-center gap-1">
+            <SidebarMenuButton size="lg" asChild className="min-w-0 flex-1">
               <Link to="/">
                 <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
                   <Armchair className="size-4" />
                 </div>
-                <div className="grid flex-1 text-left text-sm leading-tight">
+                <div className={`grid flex-1 text-left text-sm leading-tight ${TEXTO_MENU}`}>
                   <span className="truncate font-medium">Muebles San Pablo</span>
                   <span className="truncate text-xs">v{APP_VERSION}</span>
                 </div>
               </Link>
             </SidebarMenuButton>
+            <ControlesCompactar />
           </SidebarMenuItem>
         </SidebarMenu>
-        <SidebarUpdateBanner />
+        <div className="group-data-[collapsible=icon]:hidden">
+          <SidebarUpdateBanner />
+        </div>
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
@@ -134,7 +196,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   <SidebarMenuButton asChild isActive={isActive} tooltip={module.label}>
                     <Link to={module.path}>
                       {Icon && <Icon />}
-                      <span>{module.label}</span>
+                      <span className={TEXTO_MENU}>{module.label}</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -146,6 +208,12 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       <SidebarFooter>
         <NavUser />
       </SidebarFooter>
+      {/* Borde clicable: alterna compacto/expandido. */}
+      <SidebarRail
+        aria-label="Alternar menú lateral"
+        title=""
+        className="after:transition-colors hover:after:bg-primary/30"
+      />
     </Sidebar>
   )
 }

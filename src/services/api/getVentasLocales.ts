@@ -1,5 +1,12 @@
 import axios, { AxiosRequestConfig } from "axios";
 import { URL_API } from "../../constants/api";
+import type {
+  CampoCoincidencia,
+  Coincidencia,
+  ConteoOrigen,
+  FiltroOrigen,
+  OrigenVenta,
+} from "../../modules/ventasLocales/domain/values/Coincidencia";
 
 const BASE_URL = URL_API
 
@@ -16,20 +23,55 @@ interface ComboV2 { id: string; nombre: string; precio_anual: string; precio_cor
 interface VendedorV2 { id: string; usuario_id: string; email: string; nombre: string }
 interface ImagenV2 { id: string; storage_kind: string; storage_key: string; mime: string; size_bytes: number; descripcion: string | null; created_at: string; updated_at: string }
 
+interface CoincidenciaV2 {
+  campo: string;
+  segmentos: { texto: string; coincide: boolean }[];
+  aproximada: boolean;
+  recortado: boolean;
+}
+
+const CAMPOS_COINCIDENCIA: readonly CampoCoincidencia[] = [
+  "cliente",
+  "telefono",
+  "folio",
+  "direccion",
+  "articulos",
+];
+
+// Defensivo ante un API anterior (sin `coincidencias`) y ante un campo que el
+// escritorio todavía no conoce: ese se descarta en vez de pintarse mal.
+const mapCoincidencias = (raw?: CoincidenciaV2[] | null): Coincidencia[] =>
+  (raw ?? [])
+    .filter((c) => (CAMPOS_COINCIDENCIA as readonly string[]).includes(c.campo))
+    .map((c) => ({
+      campo: c.campo as CampoCoincidencia,
+      segmentos: c.segmentos.map((sg) => ({ texto: sg.texto, coincide: sg.coincide })),
+      aproximada: c.aproximada,
+      recortado: c.recortado,
+    }));
+
 export interface VentaV2DTO {
   id: string;
+  /** "app" | "archivo". Ausente en un API anterior: se trata como "app". */
+  origen?: OrigenVenta;
+  coincidencias?: CoincidenciaV2[];
+  aproximada_detalle?: string | null;
   cliente: ClienteSnapshotV2;
   direccion: DireccionV2;
-  gps: GPSV2;
+  /** Null en ventas de Archivo sin coordenadas. */
+  gps: GPSV2 | null;
   fecha_venta: string;
-  tipo_venta: string;
-  estado: string;
-  situacion: string;
-  sincronizacion: string;
+  /** Null en ventas de Archivo. */
+  tipo_venta: string | null;
+  estado: string | null;
+  situacion: string | null;
+  sincronizacion: string | null;
   microsip_folio: string | null;
   microsip_docto_pv_id: number | null;
   microsip_aplicada_at: string | null;
   montos: MontosV2;
+  /** Total ("1234.00") en todos los items; ausente en un API anterior. */
+  precio_total?: string | null;
   plan_credito: PlanCreditoV2 | null;
   dia_cobranza: DiaCobranzaV2 | null;
   nota: string | null;
@@ -57,7 +99,7 @@ export interface VentaV2DTO {
   fase_alcanzada?: number | null;
 }
 
-export interface ListV2Response<T> { items: T[]; next_cursor?: string }
+export interface ListV2Response<T> { items: T[]; next_cursor?: string; conteo_origen?: ConteoOrigen }
 
 const numOrUndef = (s: string | null | undefined): number | undefined => {
   if (s == null || s === "") return undefined;
@@ -75,10 +117,10 @@ export const adaptVentaV2ToLocal = (v: VentaV2DTO): VentaLocal => {
     ALMACEN_DESTINO_ID: firstProd?.almacen_destino_id ?? undefined,
     NOMBRE_CLIENTE: v.cliente.nombre,
     FECHA_VENTA: v.fecha_venta,
-    LATITUD: v.gps.latitud,
-    LONGITUD: v.gps.longitud,
+    LATITUD: v.gps?.latitud ?? 0,
+    LONGITUD: v.gps?.longitud ?? 0,
     DIRECCION: v.direccion.calle,
-    PRECIO_TOTAL: numOrUndef(v.montos.anual) ?? 0,
+    PRECIO_TOTAL: numOrUndef(v.precio_total) ?? numOrUndef(v.montos.anual) ?? 0,
     TELEFONO: v.cliente.telefono ?? "",
     PARCIALIDAD: v.plan_credito ? numOrUndef(v.plan_credito.parcialidad) : undefined,
     ENGANCHE: v.plan_credito ? numOrUndef(v.plan_credito.enganche) : undefined,
@@ -92,17 +134,20 @@ export const adaptVentaV2ToLocal = (v: VentaV2DTO): VentaLocal => {
     COLONIA: v.direccion.colonia,
     POBLACION: v.direccion.poblacion,
     CIUDAD: v.direccion.ciudad,
-    TIPO_VENTA: v.tipo_venta,
+    TIPO_VENTA: v.tipo_venta ?? undefined,
     ZONA_CLIENTE_ID: v.direccion.zona_cliente_id ?? undefined,
     // El nombre de la zona lo manda el API dentro de `direccion`. Si todavía no
     // viene (API sin desplegar), la columna muestra "—" y no se resuelve contra
     // el catálogo local a propósito.
     ZONA_CLIENTE: v.direccion.zona_cliente ?? undefined,
     ENVIADO: true,
-    SITUACION: v.situacion as VentaLocal["SITUACION"],
-    SINCRONIZACION: v.sincronizacion as VentaLocal["SINCRONIZACION"],
-    ESTADO: v.estado as VentaLocal["ESTADO"],
-    MICROSIP_FOLIO: v.microsip_folio,
+    SITUACION: (v.situacion ?? undefined) as VentaLocal["SITUACION"],
+    SINCRONIZACION: (v.sincronizacion ?? undefined) as VentaLocal["SINCRONIZACION"],
+    ESTADO: (v.estado ?? undefined) as VentaLocal["ESTADO"],
+    MICROSIP_FOLIO: v.microsip_folio ?? undefined,
+    ORIGEN: v.origen,
+    COINCIDENCIAS: mapCoincidencias(v.coincidencias),
+    APROXIMADA_DETALLE: v.aproximada_detalle ?? undefined,
     MICROSIP_DOCTO_PV_ID: v.microsip_docto_pv_id,
     MICROSIP_APLICADA_AT: v.microsip_aplicada_at,
     MONTO_CONTADO: numOrUndef(v.montos.contado),
@@ -127,6 +172,12 @@ export const adaptVentaV2ToLocal = (v: VentaV2DTO): VentaLocal => {
     PRODUCTOS_COUNT: v.productos.length,
     COMBOS_COUNT: v.combos.length,
     IMAGENES_COUNT: v.imagenes.length,
+    IMAGENES: v.imagenes.map((im) => ({
+      id: im.id,
+      descripcion: im.descripcion,
+      created_at: im.created_at,
+      mime: im.mime,
+    })),
     vendedores: v.vendedores.map((ve) => ({
       LOCAL_SALE_ID: v.id,
       VENDEDOR_EMAIL: ve.email,
@@ -139,6 +190,14 @@ export interface VendedorVenta {
   LOCAL_SALE_ID: string;
   VENDEDOR_EMAIL: string;
   NOMBRE_VENDEDOR: string;
+}
+
+/** Lo mínimo de una foto del listado: alcanza para la vista previa y el visor. */
+export interface ImagenListado {
+  id: string;
+  descripcion: string | null;
+  created_at: string;
+  mime: string;
 }
 
 export interface VentaLocal {
@@ -173,6 +232,10 @@ export interface VentaLocal {
   SITUACION?: "borrador" | "revisada" | "aprobada" | "cancelada";
   SINCRONIZACION?: "pendiente" | "aplicada";
   ESTADO?: "active" | "deleted";
+  /** Ausente = "app". */
+  ORIGEN?: OrigenVenta;
+  COINCIDENCIAS?: Coincidencia[];
+  APROXIMADA_DETALLE?: string;
   MICROSIP_FOLIO?: string | null;
   MICROSIP_DOCTO_PV_ID?: number | null;
   MICROSIP_APLICADA_AT?: string | null;
@@ -205,6 +268,8 @@ export interface VentaLocal {
   PRODUCTOS_COUNT?: number;
   COMBOS_COUNT?: number;
   IMAGENES_COUNT?: number;
+  /** Fotos de la venta (app y Archivo). Ausente = sin fotos. */
+  IMAGENES?: ImagenListado[];
 }
 
 // ============================================================================
@@ -242,6 +307,8 @@ export interface VentasParams {
   // Sorting
   sortBy?: "fechaVenta" | "nombreCliente" | "precioTotal" | "ciudad" | "tipoVenta";
   sortOrder?: "asc" | "desc";
+  // Origen de la venta (default del API: todas)
+  origen?: FiltroOrigen;
   // Options
   includeTotal?: boolean;
   incluirCanceladas?: boolean;

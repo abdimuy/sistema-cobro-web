@@ -7,29 +7,61 @@ import type {
   PaginaSolicitada,
 } from "../../application/ports/DesempenoPort";
 import type {
+  Agenda,
   Catalogos,
   CuentasSemana,
+  EstadoTarea,
+  FichaUsuario,
   FiltrosActividad,
   ImagenAdjunta,
   Jornada,
   PaginaActividad,
+  NuevaTarea,
   RefImagenes,
   Tablero,
+  Tarea,
+  TareaConEstado,
+  UltimosMovimientos92Dias,
 } from "../../domain/entities";
-import type { CatalogosDTO, CuentasDTO, ImagenDTO, JornadaDTO, PaginaActividadDTO, TableroDTO } from "./dtos";
-import { paramsDeActividad, paramsDeCuentas, paramsDeJornada, type Params } from "./params";
+import type {
+  AgendaDTO,
+  CatalogosDTO,
+  CuentasDTO,
+  FichaUsuarioDTO,
+  ImagenDTO,
+  JornadaDTO,
+  ListaTareasDTO,
+  PaginaActividadDTO,
+  TableroDTO,
+  TareaDTO,
+  UltimosMovimientosDTO,
+} from "./dtos";
+import { paramsDeActividad, paramsDeCuentas, paramsDeJornada, paramsDeUltimosMovimientos, type Params } from "./params";
 import {
+  dtoToAgenda,
   dtoToCatalogos,
   dtoToCuentas,
+  dtoToFichaUsuario,
   dtoToImagen,
   dtoToJornada,
   dtoToPaginaActividad,
   dtoToTablero,
+  dtoToTarea,
+  dtoToTareas,
+  dtoToUltimosMovimientos,
+  nuevaTareaToDto,
 } from "../mappers/dtoADominio";
 import { apperrorToDomainError, normalizarErrorBlob } from "../mappers/errorMapper";
 
 const USUARIOS = "/desempeno/usuarios";
 const CATALOGOS = "/desempeno/catalogos";
+// Ruta estática fuera de /usuarios/{uid} (contrato pulido 2 §3).
+const ULTIMO_MOVIMIENTO = "/desempeno/ultimo-movimiento";
+// Agenda de compromisos de visitas (visitas P2, spec §5.5). No es de
+// /desempeno/: no lleva `contrato`.
+const AGENDA = "/visitas/agenda";
+// Tareas de visita de la oficina (visitas P3, spec §6.2).
+const TAREAS = "/visitas/tareas";
 const SERIALIZAR = { indexes: null } as const;
 
 function rutaUsuario(uid: string, recurso: string): string {
@@ -56,6 +88,32 @@ export class HttpDesempenoAdapter implements DesempenoPort {
         signal,
       });
       return dtoToTablero(data);
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
+  }
+
+  async obtenerUsuario(uid: string, c: ConsultaTablero, signal?: AbortSignal): Promise<FichaUsuario> {
+    try {
+      const { data } = await this.client.get<FichaUsuarioDTO>(`${USUARIOS}/${encodeURIComponent(uid)}`, {
+        params: { periodo: c.periodo, ...paramsDeJornada(c) },
+        paramsSerializer: SERIALIZAR,
+        signal,
+      });
+      return dtoToFichaUsuario(data);
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
+  }
+
+  async obtenerUltimosMovimientos(uids: readonly string[], signal?: AbortSignal): Promise<UltimosMovimientos92Dias> {
+    try {
+      const { data } = await this.client.get<UltimosMovimientosDTO>(ULTIMO_MOVIMIENTO, {
+        params: paramsDeUltimosMovimientos(uids),
+        paramsSerializer: SERIALIZAR,
+        signal,
+      });
+      return dtoToUltimosMovimientos(data, uids);
     } catch (e) {
       throw apperrorToDomainError(e);
     }
@@ -111,6 +169,52 @@ export class HttpDesempenoAdapter implements DesempenoPort {
     try {
       const { data } = await this.client.get<CatalogosDTO>(CATALOGOS, { signal });
       return dtoToCatalogos(data);
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
+  }
+
+  async obtenerAgenda(zonaId: number, hoy: string | null, signal?: AbortSignal): Promise<Agenda> {
+    try {
+      const params: Params = { zona_id: zonaId };
+      if (hoy) params.hoy = hoy;
+      const { data } = await this.client.get<AgendaDTO>(AGENDA, { params, signal });
+      return dtoToAgenda(data, zonaId);
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
+  }
+
+  async asignarTarea(cuerpo: NuevaTarea): Promise<Tarea> {
+    try {
+      const { data } = await this.client.post<TareaDTO>(TAREAS, nuevaTareaToDto(cuerpo));
+      return dtoToTarea(data);
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
+  }
+
+  async cancelarTarea(id: string): Promise<Tarea> {
+    try {
+      const { data } = await this.client.post<TareaDTO>(`${TAREAS}/${encodeURIComponent(id)}/cancelar`);
+      return dtoToTarea(data);
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
+  }
+
+  async listarTareas(
+    zonaId: number,
+    estado: EstadoTarea | null,
+    desde: string | null,
+    signal?: AbortSignal,
+  ): Promise<TareaConEstado[]> {
+    try {
+      const params: Params = { zona_id: zonaId };
+      if (estado) params.estado = estado;
+      if (desde) params.desde = desde;
+      const { data } = await this.client.get<ListaTareasDTO>(TAREAS, { params, signal });
+      return dtoToTareas(data);
     } catch (e) {
       throw apperrorToDomainError(e);
     }

@@ -1,11 +1,13 @@
+import { UbicacionConMapa } from "@/components/maps/UbicacionConMapa";
+import { coordenadasValidas } from "@/components/maps/coordenadas";
 import type { ReactNode } from "react";
-import { MapPinOff, Receipt, User, X } from "lucide-react";
+import { CalendarPlus, MapPinOff, ReceiptText, UserRound, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { refImagenesDeActividad, type Actividad, type TipoActividad } from "../../domain/entities";
-import { diaDeNegocioDe, dinero2, fechaLarga, horaCorta } from "../lib/format";
-import { FORMA_COBRO_ETIQUETA } from "../lib/tipoActividadMeta";
+import { diaDeNegocioDe, dinero2, dineroSinSigno, fechaLarga, horaCorta } from "../lib/format";
+import { etiquetaFormaDePago } from "../lib/tipoActividadMeta";
 import { claveDeRef } from "../../presentation/hooks/useImagenes";
 import { GaleriaFotos } from "./GaleriaFotos";
 
@@ -48,12 +50,15 @@ export function ModalActividadDetalle({
   onClose,
   onAbrirCliente,
   onAbrirVenta,
+  onAsignarVisita,
 }: {
   actividad: Actividad;
   onClose: () => void;
   onAbrirCliente: (clienteId: number) => void;
   // Solo se ofrece si la actividad trae docto_pv_id (contrato v2).
   onAbrirVenta?: (clienteId: number, doctoPvId: number) => void;
+  // Visitas P3: solo si la actividad es de una venta.
+  onAsignarVisita?: (ventaId: number, clienteNombre: string) => void;
 }) {
   const esVisita = a.visita !== null;
   const estado = estadoPago(a);
@@ -93,7 +98,7 @@ export function ModalActividadDetalle({
                 {esVisita ? "Resultado" : "Importe"}
               </p>
               <p className="font-serif text-[28px] leading-tight">
-                {a.visita ? a.visita.etiqueta : a.pago ? dinero2(a.pago.importe) : "—"}
+                {a.visita ? a.visita.etiqueta : a.pago ? (a.tipo === "condonacion" ? dineroSinSigno(a.pago.importe) : dinero2(a.pago.importe)) : "—"}
               </p>
             </div>
           </div>
@@ -106,7 +111,7 @@ export function ModalActividadDetalle({
             <Seccion titulo={esVisita ? "Visita" : "Cómo se pagó"}>
               <dl>
                 {a.visita && <Fila k="Tipo" v={a.visita.tipoVisita} />}
-                {a.pago && <Fila k="Forma" v={FORMA_COBRO_ETIQUETA[a.pago.formaCobro]} />}
+                {a.pago && <Fila k="Forma" v={etiquetaFormaDePago(a.pago)} />}
                 <Fila k="Venta" v={a.folio ?? "—"} />
               </dl>
             </Seccion>
@@ -117,8 +122,14 @@ export function ModalActividadDetalle({
               </dl>
             </Seccion>
             <Seccion titulo="Dónde se registró">
-              {a.conGps && a.lat !== null && a.lng !== null ? (
-                <div className="flex items-center justify-between">
+              {a.conGps && coordenadasValidas(a.lat, a.lng) && a.lng !== null ? (
+                <div className="space-y-2">
+                  <UbicacionConMapa
+                    lat={a.lat}
+                    lng={a.lng}
+                    titulo={esVisita ? "Ubicación de la visita" : "Ubicación del pago"}
+                  />
+                  <div className="flex items-center justify-between">
                   <span className="font-mono text-[12px]">{`${a.lat}, ${a.lng}`}</span>
                   <a
                     href={`https://www.google.com/maps?q=${a.lat},${a.lng}`}
@@ -128,6 +139,7 @@ export function ModalActividadDetalle({
                   >
                     Ver en Maps ↗
                   </a>
+                  </div>
                 </div>
               ) : (
                 <p className="flex items-center gap-2 text-[13px] text-dsm-ambar">
@@ -159,13 +171,19 @@ export function ModalActividadDetalle({
           </div>
         </div>
         <footer className="flex h-16 items-center justify-end gap-2 border-t border-border/60 px-6">
-          <Button variant="outline" size="sm" onClick={() => onAbrirCliente(a.clienteId)}>
-            <User aria-hidden className="mr-1.5 h-3.5 w-3.5" />
-            Ficha del cliente
+          {onAsignarVisita && a.ventaId !== null && (
+            <Button variant="tonal" size="sm" onClick={() => onAsignarVisita(a.ventaId!, a.clienteNombre)}>
+              <CalendarPlus aria-hidden />
+              Asignar visita
+            </Button>
+          )}
+          <Button variant="tonal" size="sm" onClick={() => onAbrirCliente(a.clienteId)}>
+            <UserRound aria-hidden />
+            Detalles del cliente
           </Button>
           {onAbrirVenta && doctoPvId !== null && (
             <Button size="sm" onClick={() => onAbrirVenta(a.clienteId, doctoPvId)}>
-              <Receipt aria-hidden className="mr-1.5 h-3.5 w-3.5" />
+              <ReceiptText aria-hidden />
               Detalle de venta
             </Button>
           )}

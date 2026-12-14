@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import dayjs from "dayjs";
 import {
   Eye,
@@ -7,6 +7,7 @@ import {
   MapPin,
   MoreHorizontal,
   Check,
+  Lock,
 } from "lucide-react";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { Button } from "@/components/ui/button";
@@ -21,8 +22,14 @@ import {
 import { VentaLocal } from "@/services/api/getVentasLocales";
 import { ColumnId, ColumnWidths, COLUMNS, Density } from "./columns";
 import { FaseCell } from "./FaseCell";
+import { FotosVistaPrevia } from "./FotosVistaPrevia";
+import { ArchivoBadge } from "./ArchivoBadge";
+import { TextoResaltado } from "./coincidencia/TextoResaltado";
+import { CoincidenciaLinea } from "./coincidencia/CoincidenciaLinea";
+import { coincidenciaDe, columnaDelBloque, segmentosSobreFormato } from "./coincidencia/coincidencias";
 import { formatCurrency, formatPhone, copyToClipboard } from "./utils";
 import { cn } from "@/lib/utils";
+import { anioOficina } from "./archivo/formatoArchivo";
 import { rowBackground } from "@/lib/rowBackground";
 
 const formatDate = (iso: string): string => dayjs(iso).format("DD/MM/YYYY HH:mm");
@@ -46,13 +53,49 @@ const SINCRONIZACION_STYLES: Record<NonNullable<VentaLocal["SINCRONIZACION"]>, s
   aplicada: "bg-emerald-500/15 text-emerald-700 border-emerald-500/30 dark:text-emerald-400",
 };
 
+/** Bajo el nombre: "Sistema anterior · año · n fotos". Las fotos sólo si la lista las cuenta. */
+function ArchivoLinea({ venta }: { venta: VentaLocal }) {
+  const anio = anioOficina(venta.FECHA_VENTA);
+  const fotos = venta.IMAGENES_COUNT ?? 0;
+  const sep = (
+    <span aria-hidden="true" className="mx-1.5">
+      ·
+    </span>
+  );
+  return (
+    <div className="mt-[3px] flex items-center text-[11px] text-muted-foreground">
+      <span className="font-medium" style={{ color: "var(--archivo-etiqueta)" }}>
+        Sistema anterior
+      </span>
+      {anio && (
+        <>
+          {sep}
+          <span>{anio}</span>
+        </>
+      )}
+      {fotos > 0 && (
+        <>
+          {sep}
+          <span>{fotos === 1 ? "1 foto" : `${fotos} fotos`}</span>
+        </>
+      )}
+    </div>
+  );
+}
+
 interface VentasTableRowProps {
   venta: VentaLocal;
   visibleColumns: ColumnId[];
   pinnedColumns?: ColumnId[];
   pinnedOffsets?: Partial<Record<ColumnId, number>>;
   columnWidths: ColumnWidths;
-  onViewDetails: () => void;
+  /**
+   * `retorno`: elemento al que debe volver el foco al cerrar lo que se abra.
+   * Desde el menú de la fila es la propia fila (el ítem del menú se desmonta).
+   */
+  onViewDetails: (retorno?: HTMLElement | null) => void;
+  /** Fila de Archivo: abre el panel en la foto `indice` (vista previa de fotos). */
+  onAbrirFotoArchivo?: (indice: number, retorno?: HTMLElement | null) => void;
   getAlmacenName: (id: number) => string;
   /** Fila par de la tabla (cebra). Lo decide la tabla, no el CSS. */
   zebra?: boolean;
@@ -67,16 +110,28 @@ export function VentasTableRow({
   pinnedOffsets = {},
   columnWidths,
   onViewDetails,
+  onAbrirFotoArchivo,
   getAlmacenName,
   zebra = false,
   density = "normal",
 }: VentasTableRowProps) {
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [hovered, setHovered] = useState(false);
+  const rowRef = useRef<HTMLTableRowElement>(null);
+  // Solo "Ver detalles" desvía el foco (va al panel); el resto de acciones y
+  // Escape dejan que Radix lo devuelva al disparador.
+  const desviarFocoRef = useRef(false);
 
   // Un solo color para el <tr> y para las celdas ancladas: así coinciden en los
   // tres estados (normal, cebra, hover) y la columna fija no se queda apagada.
-  const background = rowBackground(zebra, hovered);
+  const esArchivo = venta.ORIGEN === "archivo";
+  const background = rowBackground(zebra, hovered, esArchivo);
+  const coinCliente = coincidenciaDe(venta, "cliente");
+  const coinTelefono = coincidenciaDe(venta, "telefono");
+  const coinFolio = coincidenciaDe(venta, "folio");
+  const coinDireccion = coincidenciaDe(venta, "direccion");
+  const hayCoincidencias = (venta.COINCIDENCIAS ?? []).length > 0;
+  const columnaBloque = columnaDelBloque(visibleColumns);
 
   const handleCopy = async (text: string, field: string) => {
     const success = await copyToClipboard(text);
@@ -97,7 +152,28 @@ export function VentasTableRow({
 
   const getColumnDef = (id: ColumnId) => COLUMNS.find((col) => col.id === id);
 
+  // El bloque de motivos va en la columna del cliente, o en la primera visible.
   const renderCell = (columnId: ColumnId) => {
+    const cell = renderCellBase(columnId);
+    // En la columna del cliente la línea va bajo el nombre (dentro de la celda).
+    if (
+      !hayCoincidencias ||
+      columnId !== columnaBloque ||
+      columnId === "cliente" ||
+      !React.isValidElement(cell)
+    ) {
+      return cell;
+    }
+    const el = cell as React.ReactElement<{ children?: React.ReactNode }>;
+    return React.cloneElement(
+      el,
+      undefined,
+      el.props.children,
+      <CoincidenciaLinea venta={venta} visibleColumns={visibleColumns} />,
+    );
+  };
+
+  const renderCellBase = (columnId: ColumnId) => {
     const colDef = getColumnDef(columnId);
     const alignClass = colDef?.align === "right" ? "text-right" : "";
     const width = columnWidths[columnId];
@@ -119,12 +195,24 @@ export function VentasTableRow({
             : "1px 0 0 0 var(--border)",
         }
       : { width: `${width}px`, minWidth: `${width}px`, maxWidth: `${width}px` };
+    // Franja violeta de 3px a la izquierda de la fila de Archivo: va en la
+    // primera celda visible (un box-shadow en el <tr> no es fiable).
+    if (esArchivo && columnId === visibleColumns[0]) {
+      const franja = "inset 3px 0 0 var(--archivo-borde)";
+      cellStyle.boxShadow = cellStyle.boxShadow
+        ? `${franja}, ${cellStyle.boxShadow}`
+        : franja;
+    }
 
     switch (columnId) {
       case "fase":
         return (
           <TableCell className={cn(alignClass, "overflow-hidden")} style={cellStyle}>
-            <FaseCell venta={venta} compact={density === "compact"} />
+            {esArchivo ? (
+              <ArchivoBadge />
+            ) : (
+              <FaseCell venta={venta} compact={density === "compact"} />
+            )}
           </TableCell>
         );
 
@@ -140,9 +228,41 @@ export function VentasTableRow({
       case "cliente":
         return (
           <TableCell className={alignClass} style={cellStyle}>
-            <span className="font-medium text-foreground truncate block">
-              {venta.NOMBRE_CLIENTE}
-            </span>
+            <div className="flex items-center gap-2">
+              <FotosVistaPrevia venta={venta} onAbrirArchivo={onAbrirFotoArchivo} />
+              <div className="min-w-0 flex-1">
+            {esArchivo ? (
+              <button
+                type="button"
+                className="font-medium text-foreground truncate block max-w-full text-left hover:underline"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onViewDetails();
+                }}
+              >
+                <TextoResaltado
+                  segmentos={coinCliente?.segmentos}
+                  aproximada={coinCliente?.aproximada}
+                  texto={venta.NOMBRE_CLIENTE}
+                />
+              </button>
+            ) : (
+              <span className="font-medium text-foreground truncate block">
+                <TextoResaltado
+                  segmentos={coinCliente?.segmentos}
+                  aproximada={coinCliente?.aproximada}
+                  texto={venta.NOMBRE_CLIENTE}
+                />
+              </span>
+            )}
+            {/* Con búsqueda la línea de coincidencia reemplaza a la de Archivo: misma altura en todas las filas. */}
+            {hayCoincidencias ? (
+              <CoincidenciaLinea venta={venta} visibleColumns={visibleColumns} />
+            ) : (
+              esArchivo && <ArchivoLinea venta={venta} />
+            )}
+              </div>
+            </div>
           </TableCell>
         );
 
@@ -152,7 +272,18 @@ export function VentasTableRow({
             {venta.TELEFONO ? (
               <div className="flex items-center gap-1">
                 <span className="text-sm tabular-nums truncate">
-                  {formatPhone(venta.TELEFONO)}
+                  {coinTelefono ? (
+                    <TextoResaltado
+                      segmentos={segmentosSobreFormato(
+                        coinTelefono.segmentos,
+                        formatPhone(venta.TELEFONO),
+                      )}
+                      aproximada={coinTelefono.aproximada}
+                      texto=""
+                    />
+                  ) : (
+                    formatPhone(venta.TELEFONO)
+                  )}
                 </span>
                 <Button
                   variant="ghost"
@@ -180,7 +311,15 @@ export function VentasTableRow({
         return (
           <TableCell className={alignClass} style={cellStyle}>
             <span className="text-sm text-muted-foreground truncate block" title={venta.DIRECCION}>
-              {venta.DIRECCION || "—"}
+              {coinDireccion ? (
+                <TextoResaltado
+                  segmentos={coinDireccion.segmentos}
+                  aproximada={coinDireccion.aproximada}
+                  texto=""
+                />
+              ) : (
+                venta.DIRECCION || "—"
+              )}
             </span>
           </TableCell>
         );
@@ -373,7 +512,12 @@ export function VentasTableRow({
         const s = venta.SITUACION;
         return (
           <TableCell className={alignClass} style={cellStyle}>
-            {s ? (
+            {esArchivo ? (
+              <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                <Lock aria-hidden="true" className="h-3 w-3 text-[#9ca3af]" />
+                Solo consulta
+              </span>
+            ) : s ? (
               <span className={cn(
                 "inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider",
                 SITUACION_STYLES[s]
@@ -420,14 +564,26 @@ export function VentasTableRow({
       case "microsipFolio":
         return (
           <TableCell className={alignClass} style={cellStyle}>
-            {venta.MICROSIP_FOLIO ? (
+            {esArchivo && !coinFolio ? (
+              <span className="text-muted-foreground text-sm">—</span>
+            ) : venta.MICROSIP_FOLIO || coinFolio ? (
               <div className="flex items-center gap-1">
-                <span className="font-mono text-xs">{venta.MICROSIP_FOLIO}</span>
+                <span className="font-mono text-xs">
+                  {coinFolio ? (
+                    <TextoResaltado
+                      segmentos={coinFolio.segmentos}
+                      aproximada={coinFolio.aproximada}
+                      texto=""
+                    />
+                  ) : (
+                    venta.MICROSIP_FOLIO
+                  )}
+                </span>
                 <Button
                   variant="ghost"
                   size="icon"
                   className="h-5 w-5 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0"
-                  onClick={(e) => { e.stopPropagation(); handleCopy(venta.MICROSIP_FOLIO!, "folio"); }}
+                  onClick={(e) => { e.stopPropagation(); handleCopy(venta.MICROSIP_FOLIO ?? "", "folio"); }}
                 >
                   {copiedField === "folio" ? <Check className="h-3 w-3 text-green-500" /> : <Copy className="h-3 w-3" />}
                 </Button>
@@ -607,11 +763,13 @@ export function VentasTableRow({
 
   return (
     <TableRow
-      className="group cursor-pointer transition-colors"
+      ref={rowRef}
+      className="group cursor-pointer transition-colors fila-aparece outline-none"
+      tabIndex={-1}
       style={{ background }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onClick={onViewDetails}
+      onClick={() => onViewDetails()}
     >
       {/* Dynamic columns */}
       {visibleColumns.map((columnId) => (
@@ -630,8 +788,22 @@ export function VentasTableRow({
               <MoreHorizontal className="h-4 w-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-48">
-            <DropdownMenuItem onClick={onViewDetails}>
+          <DropdownMenuContent
+            align="end"
+            className="w-48"
+            onCloseAutoFocus={(e) => {
+              if (desviarFocoRef.current) e.preventDefault();
+              desviarFocoRef.current = false;
+            }}
+          >
+            <DropdownMenuItem
+              onClick={() => {
+                // El ítem se desmonta al cerrar el menú: la fila es el destino
+                // al que debe volver el foco cuando se cierre el panel.
+                desviarFocoRef.current = true;
+                onViewDetails(rowRef.current);
+              }}
+            >
               <Eye className="h-4 w-4 mr-2" />
               Ver detalles
             </DropdownMenuItem>
@@ -663,6 +835,8 @@ export function VentasTableRow({
   );
 }
 
+const NIL_UUID = "00000000-0000-0000-0000-000000000000";
+
 /**
  * Un usuario en la tabla: el NOMBRE si el API lo manda, y el UUID recortado
  * como respaldo cuando no viene. El UUID no se lee, pero es mejor que nada
@@ -686,7 +860,7 @@ function UsuarioCelda({
     );
   }
 
-  if (id) {
+  if (id && id !== NIL_UUID) {
     return (
       <span
         className="font-mono text-[10px] text-muted-foreground truncate block"

@@ -1,38 +1,63 @@
 import {
   FORMAS_COBRO,
   TIPOS_ACTIVIDAD,
+  esEstadoCompromiso,
+  esTipoCompromiso,
   esEstadoAhora,
   esMotivoNoConfigurado,
   esPeriodo,
   esTipoSenal,
+  esEstadoTarea,
+  esTipoAtencion,
   type Actividad,
+  type AtendidaPor,
+  type NuevaTarea,
+  type Tarea,
+  type TareaConEstado,
+  type Agenda,
+  type CompromisoDeVenta,
   type Catalogos,
+  type CoberturaPorColumna,
   type Conteo,
   type CuentasSemana,
+  type Eje,
+  type FichaUsuario,
   type ImagenAdjunta,
   type Jornada,
   type LineaDelDia,
   type PaginaActividad,
+  type PromedioDiario,
   type ResumenPausas,
   type Senal,
   type Tablero,
+  type UltimoMovimiento,
+  type UltimosMovimientos92Dias,
+  type UsuarioDesempeno,
+  type UsuarioFicha,
   type UsuarioTablero,
 } from "../../domain/entities";
-import { esEstadoCuenta, esSegmento, esTrato } from "../../domain/values/estadoCuenta";
+import { esColumna, esEstadoCuenta, esTrato } from "../../domain/values/estadoCuenta";
 import { esUno } from "../../domain/values/esUno";
 import { DomainError } from "../../domain/errors";
+import { esInstanteRFC3339 } from "@/utils/tiempoDeNegocio";
 import type {
   ActividadDTO,
+  AgendaDTO,
   CatalogosDTO,
   CuentasDTO,
+  FichaUsuarioDTO,
   ImagenDTO,
   JornadaDTO,
   LineaDelDiaDTO,
+  ListaTareasDTO,
+  NuevaTareaDTO,
+  TareaDTO,
   PaginaActividadDTO,
   TableroDTO,
+  UltimosMovimientosDTO,
 } from "../http/dtos";
 
-// Mapeo DTO (contrato v2, snake_case) → dominio (camelCase). Solo renombra y
+// Mapeo DTO (contrato v2.2, snake_case) → dominio (camelCase). Solo renombra y
 // valida: no calcula nada (D10). El JSON llega sin garantías de tipo, así que
 // cada campo se lee con un lector que comprueba su forma. Un campo faltante,
 // de otro tipo o un código fuera del contrato es un error del servidor, no un
@@ -142,7 +167,7 @@ function leerActividad(v: unknown): Actividad {
     pago: p && {
       importe: dinero(p.importe, "pago.importe"),
       formaCobro: codigo(p.forma_cobro, esFormaCobro, "pago.forma_cobro"),
-      formaCobroId: numero(p.forma_cobro_id, "pago.forma_cobro_id"),
+      formaCobroId: numeroONulo(p.forma_cobro_id, "pago.forma_cobro_id"),
       aplicado: booleano(p.aplicado, "pago.aplicado"),
       rechazado: booleano(p.rechazado, "pago.rechazado"),
       doctoCcId: numeroONulo(p.docto_cc_id, "pago.docto_cc_id"),
@@ -222,12 +247,51 @@ function leerSenal(v: unknown): Senal {
   };
 }
 
-function leerUsuario(v: unknown): UsuarioTablero {
-  const d = obj(v, "usuario");
+function leerEje(v: unknown, campo: string): Eje {
+  const o = obj(v, campo);
+  const desdeHora = numero(o.desde_hora, `${campo}.desde_hora`);
+  const hastaHora = numero(o.hasta_hora, `${campo}.hasta_hora`);
+  // Contrato §8: desde_hora entero 0–23, hasta_hora entero 1–24.
+  if (!Number.isInteger(desdeHora) || desdeHora < 0 || desdeHora > 23) throw invalida(`${campo}.desde_hora`);
+  if (!Number.isInteger(hastaHora) || hastaHora < 1 || hastaHora > 24) throw invalida(`${campo}.hasta_hora`);
+  return { desdeHora, hastaHora };
+}
+
+function leerColumnas(v: unknown, campo: string): CoberturaPorColumna {
+  const o = obj(v, campo);
+  return {
+    porVisitar: numero(o.por_visitar, `${campo}.por_visitar`),
+    noPaga: numero(o.no_paga, `${campo}.no_paga`),
+    pagados: numero(o.pagados, `${campo}.pagados`),
+    sinNada: numero(o.sin_nada, `${campo}.sin_nada`),
+  };
+}
+
+function leerPromedio(v: unknown, campo: string): PromedioDiario | null {
+  if (v === null) return null;
+  const o = obj(v, campo);
+  return {
+    dias: numero(o.dias, `${campo}.dias`),
+    minutosActivos: numero(o.minutos_activos, `${campo}.minutos_activos`),
+    pagosImporte: dinero(o.pagos_importe, `${campo}.pagos_importe`),
+    visitas: numero(o.visitas, `${campo}.visitas`),
+  };
+}
+
+function leerMovimiento(v: unknown, campo: string): UltimoMovimiento | null {
+  if (v === null) return null;
+  const o = obj(v, campo);
+  return { id: texto(o.id, `${campo}.id`), tipo: codigo(o.tipo, esTipoActividad, `${campo}.tipo`), hora: texto(o.hora, `${campo}.hora`) };
+}
+
+// Campos comunes del usuario. `ultimo_movimiento` se lee aparte porque su
+// significado depende del endpoint (contrato pulido 2): ver leerUsuarioTablero
+// y leerUsuarioFicha.
+function leerUsuario(d: Obj): UsuarioDesempeno {
   const ultima = d.ultima === null ? null : obj(d.ultima, "ultima");
   const ppf = obj(d.pagos_por_forma, "pagos_por_forma");
   const cob = obj(d.cobertura, "cobertura");
-  const seg = obj(d.cobertura_por_segmento, "cobertura_por_segmento");
+  const columnas = leerColumnas(d.cobertura_por_columna, "cobertura_por_columna");
   const cobro = obj(d.cobro, "cobro");
   return {
     uid: texto(d.uid, "usuario.uid"),
@@ -264,13 +328,9 @@ function leerUsuario(v: unknown): UsuarioTablero {
     noAplicados: conteo(d.no_aplicados, "no_aplicados"),
     visitas: numero(d.visitas, "visitas"),
     cobertura: { conAlgo: numero(cob.con_algo, "cobertura.con_algo"), total: numero(cob.total, "cobertura.total") },
-    coberturaPorSegmento: {
-      sinVisitar: numero(seg.sin_visitar, "cobertura_por_segmento.sin_visitar"),
-      volver: numero(seg.volver, "cobertura_por_segmento.volver"),
-      despues: numero(seg.despues, "cobertura_por_segmento.despues"),
-      pagados: numero(seg.pagados, "cobertura_por_segmento.pagados"),
-      sinNada: numero(seg.sin_nada, "cobertura_por_segmento.sin_nada"),
-    },
+    semanaVencida: booleano(d.semana_vencida, "semana_vencida"),
+    coberturaPorColumna: columnas,
+    promedioDiario: leerPromedio(d.promedio_diario, "promedio_diario"),
     cobro: {
       cobrado: dinero(cobro.cobrado, "cobro.cobrado"),
       esperado: dinero(cobro.esperado, "cobro.esperado"),
@@ -279,6 +339,18 @@ function leerUsuario(v: unknown): UsuarioTablero {
     },
     lineas: lista(d.lineas, "lineas").map((l) => leerLinea(l, "lineas")),
   };
+}
+
+// Tablero: etapas de 1 y 7 días; null = nada en 7 días (nunca "92 días").
+function leerUsuarioTablero(v: unknown): UsuarioTablero {
+  const d = obj(v, "usuario");
+  return { ...leerUsuario(d), movimientoUltimos7Dias: leerMovimiento(d.ultimo_movimiento, "ultimo_movimiento") };
+}
+
+// Ficha: etapas de 1, 7 y 92 días; null = sin movimiento en 92 días.
+function leerUsuarioFicha(v: unknown): UsuarioFicha {
+  const d = obj(v, "usuario");
+  return { ...leerUsuario(d), ultimoMovimiento92Dias: leerMovimiento(d.ultimo_movimiento, "ultimo_movimiento") };
 }
 
 export function dtoToActividad(d: ActividadDTO): Actividad {
@@ -293,10 +365,53 @@ export function dtoToTablero(dto: TableroDTO): Tablero {
   const d = obj(dto, "tablero");
   return {
     generadoAt: texto(d.generado_at, "generado_at"),
+    hoy: texto(d.hoy, "hoy"),
+    eje: leerEje(d.eje, "eje"),
     periodo: codigo(d.periodo, esPeriodo, "periodo"),
     pausaMin: numero(d.pausa_min, "pausa_min"),
-    usuarios: lista(d.usuarios, "usuarios").map(leerUsuario),
+    usuarios: lista(d.usuarios, "usuarios").map(leerUsuarioTablero),
   };
+}
+
+export function dtoToFichaUsuario(dto: FichaUsuarioDTO): FichaUsuario {
+  const d = obj(dto, "ficha");
+  return {
+    generadoAt: texto(d.generado_at, "generado_at"),
+    hoy: texto(d.hoy, "hoy"),
+    periodo: codigo(d.periodo, esPeriodo, "periodo"),
+    pausaMin: numero(d.pausa_min, "pausa_min"),
+    eje: leerEje(d.eje, "eje"),
+    usuario: leerUsuarioFicha(d.usuario),
+    inicioSemanaDia: textoONulo(d.inicio_semana_dia, "inicio_semana_dia"),
+    diasNavegables: lista(d.dias_navegables, "dias_navegables").map((x) => texto(x, "dias_navegables")),
+  };
+}
+
+// Lote de último movimiento (contrato pulido 2 §3). Estricto: cada fila trae
+// `uid` y `ultimo_movimiento` (null explícito, nunca omitido). Un uid repetido
+// o que no se pidió es un error del servidor, no un dato: pintarlo pondría la
+// fecha de otro cobrador en una fila.
+export function dtoToUltimosMovimientos(
+  dto: UltimosMovimientosDTO,
+  solicitados: readonly string[],
+): UltimosMovimientos92Dias {
+  const d = obj(dto, "ultimo_movimiento_lote");
+  const pedidos = new Set(solicitados);
+  const porUid = new Map<string, UltimoMovimiento | null>();
+  const generadoAt = texto(d.generado_at, "generado_at");
+  for (const fila of lista(d.usuarios, "usuarios")) {
+    const f = obj(fila, "usuarios[]");
+    const uid = texto(f.uid, "usuarios[].uid");
+    if (!pedidos.has(uid) || porUid.has(uid)) throw invalida("usuarios[].uid");
+    porUid.set(uid, leerMovimiento(f.ultimo_movimiento, "ultimo_movimiento"));
+  }
+  return { generadoAt, porUid };
+}
+
+function leerHorario(v: unknown): { desdeHora: string; hastaHora: string } | null {
+  if (v === null) return null;
+  const o = obj(v, "jornada.horario");
+  return { desdeHora: texto(o.desde_hora, "horario.desde_hora"), hastaHora: texto(o.hasta_hora, "horario.hasta_hora") };
 }
 
 export function dtoToJornada(dto: JornadaDTO): Jornada {
@@ -307,6 +422,9 @@ export function dtoToJornada(dto: JornadaDTO): Jornada {
     fecha: texto(d.fecha, "jornada.fecha"),
     pausaMin: numero(d.pausa_min, "jornada.pausa_min"),
     generadoAt: texto(d.generado_at, "jornada.generado_at"),
+    hoy: texto(d.hoy, "jornada.hoy"),
+    eje: leerEje(d.eje, "jornada.eje"),
+    horario: leerHorario(d.horario),
     actividades: lista(d.actividades, "jornada.actividades").map(leerActividad),
     linea: leerLinea(d.linea, "linea"),
     senales: lista(d.senales, "jornada.senales").map(leerSenal),
@@ -317,7 +435,7 @@ export function dtoToJornada(dto: JornadaDTO): Jornada {
       pausas: resumenPausas(r.pausas, "resumen.pausas"),
       pagos: conteo(r.pagos, "resumen.pagos"),
       visitas: numero(r.visitas, "resumen.visitas"),
-      condonaciones: numero(r.condonaciones, "resumen.condonaciones"),
+      condonaciones: conteo(r.condonaciones, "resumen.condonaciones"),
       clientes: numero(r.clientes, "resumen.clientes"),
     },
   };
@@ -348,9 +466,8 @@ export function dtoToCuentas(dto: CuentasDTO): CuentasSemana {
   return {
     inicioSemana: texto(d.inicio_semana, "inicio_semana"),
     conteos: {
-      sinVisitar: numero(k.sin_visitar, "conteos.sin_visitar"),
-      volver: numero(k.volver, "conteos.volver"),
-      despues: numero(k.despues, "conteos.despues"),
+      porVisitar: numero(k.por_visitar, "conteos.por_visitar"),
+      noPaga: numero(k.no_paga, "conteos.no_paga"),
       pagados: numero(k.pagados, "conteos.pagados"),
       sinNada: numero(k.sin_nada, "conteos.sin_nada"),
       total: numero(k.total, "conteos.total"),
@@ -369,7 +486,7 @@ export function dtoToCuentas(dto: CuentasDTO): CuentasSemana {
         trato: codigo(c.trato, esTrato, "cuenta.trato"),
         etiqueta: texto(c.etiqueta, "cuenta.etiqueta"),
         detalle: texto(c.detalle, "cuenta.detalle"),
-        segmento: c.segmento === null ? null : codigo(c.segmento, esSegmento, "cuenta.segmento"),
+        columna: codigo(c.columna, esColumna, "cuenta.columna"),
         conAlgo: booleano(c.con_algo, "cuenta.con_algo"),
         determinadoPor: textoONulo(c.determinado_por, "cuenta.determinado_por"),
         ultimaActividad: ua && {
@@ -418,4 +535,112 @@ export function dtoToImagen(dto: ImagenDTO): ImagenAdjunta {
     createdAt: texto(d.created_at, "imagen.created_at"),
     updatedAt: texto(d.updated_at, "imagen.updated_at"),
   };
+}
+
+// GET /v2/visitas/agenda (visitas P2, spec §5.5). El estado lo deriva el
+// servidor: un estado o tipo fuera del contrato, un monto que no sea entero de
+// centavos, dos compromisos para la misma venta o la agenda de otra zona son
+// respuesta inválida, no un dato. `columna` no se lee: la columna de la cuenta
+// ya la decide el servidor en /desempeno/.../cuentas.
+const DIA_CIVIL = /^\d{4}-\d{2}-\d{2}$/;
+const HORA_CIVIL = /^\d{2}:\d{2}$/;
+
+function conForma(v: unknown, forma: RegExp, campo: string): string {
+  const t = texto(v, campo);
+  if (!forma.test(t)) throw invalida(campo);
+  return t;
+}
+
+export function dtoToAgenda(dto: AgendaDTO, zonaId: number): Agenda {
+  const d = obj(dto, "agenda");
+  if (numero(d.zona_id, "agenda.zona_id") !== zonaId) throw invalida("agenda.zona_id");
+  const porVenta = new Map<number, CompromisoDeVenta>();
+  for (const x of lista(d.items, "agenda.items")) {
+    const it = obj(x, "agenda.item");
+    const monto = numeroONulo(it.monto_centavos, "agenda.item.monto_centavos");
+    if (monto !== null && !Number.isInteger(monto)) throw invalida("agenda.item.monto_centavos");
+    const c: CompromisoDeVenta = {
+      ventaId: numero(it.venta_id, "agenda.item.venta_id"),
+      tipo: codigo(it.tipo, esTipoCompromiso, "agenda.item.tipo"),
+      estado: codigo(it.estado, esEstadoCompromiso, "agenda.item.estado"),
+      dia: conForma(it.dia, DIA_CIVIL, "agenda.item.dia"),
+      hora: it.hora === null ? null : conForma(it.hora, HORA_CIVIL, "agenda.item.hora"),
+      montoCentavos: monto,
+    };
+    if (porVenta.has(c.ventaId)) throw invalida("agenda.item.venta_id");
+    porVenta.set(c.ventaId, c);
+  }
+  return porVenta;
+}
+
+// Instante RFC3339 con zona (misma regla que tiempoDeNegocio). Un instante sin
+// zona o fuera de calendario es respuesta inválida, no un dato: si pasara,
+// `horaCorta` lanzaría al pintarlo o lo leería en la zona del navegador.
+function instante(v: unknown, campo: string): string {
+  const s = texto(v, campo);
+  if (!esInstanteRFC3339(s)) throw invalida(campo);
+  return s;
+}
+
+function instanteONulo(v: unknown, campo: string): string | null {
+  return v === null ? null : instante(v, campo);
+}
+
+// Tareas de visita (visitas P3, Tarea 5 del plan). Mismo criterio: se lee y se
+// valida la forma, el estado lo deriva el servidor.
+function leerTarea(v: unknown, campo: string): Tarea {
+  const d = obj(v, campo);
+  const hora = textoONulo(d.hora, `${campo}.hora`);
+  return {
+    id: texto(d.id, `${campo}.id`),
+    ventaId: numero(d.venta_id, `${campo}.venta_id`),
+    clienteId: numero(d.cliente_id, `${campo}.cliente_id`),
+    zonaClienteId: numero(d.zona_cliente_id, `${campo}.zona_cliente_id`),
+    fecha: conForma(d.fecha, DIA_CIVIL, `${campo}.fecha`),
+    hora: hora === null ? null : conForma(hora, HORA_CIVIL, `${campo}.hora`),
+    nota: textoONulo(d.nota, `${campo}.nota`),
+    reemplazaA: textoONulo(d.reemplaza_a, `${campo}.reemplaza_a`),
+    createdAt: instante(d.created_at, `${campo}.created_at`),
+    createdBy: texto(d.created_by, `${campo}.created_by`),
+    updatedAt: instante(d.updated_at, `${campo}.updated_at`),
+    canceladaAt: instanteONulo(d.cancelada_at, `${campo}.cancelada_at`),
+  };
+}
+
+export function dtoToTarea(dto: TareaDTO): Tarea {
+  return leerTarea(dto, "tarea");
+}
+
+// atendida_por.fecha (día civil de la atención) está en el DTO pero la vista no la usa: se pinta la hora de `instante`.
+function leerAtendidaPor(v: unknown): AtendidaPor | null {
+  if (v === null || v === undefined) return null;
+  const a = obj(v, "tarea.atendida_por");
+  return {
+    tipo: codigo(a.tipo, esTipoAtencion, "tarea.atendida_por.tipo"),
+    id: texto(a.id, "tarea.atendida_por.id"),
+    cobradorId: numeroONulo(a.cobrador_id, "tarea.atendida_por.cobrador_id"),
+    cobradorNombre: textoONulo(a.cobrador_nombre ?? null, "tarea.atendida_por.cobrador_nombre"),
+    instante: instanteONulo(a.instante, "tarea.atendida_por.instante"),
+  };
+}
+
+export function dtoToTareas(dto: ListaTareasDTO): TareaConEstado[] {
+  const d = obj(dto, "tareas");
+  return lista(d.items, "tareas.items").map((x) => {
+    const it = obj(x, "tarea");
+    return {
+      ...leerTarea(it, "tarea"),
+      estado: codigo(it.estado, esEstadoTarea, "tarea.estado"),
+      atendidaPor: leerAtendidaPor(it.atendida_por),
+    };
+  });
+}
+
+// Dominio → cuerpo del POST. Los opcionales vacíos no viajan.
+export function nuevaTareaToDto(t: NuevaTarea): NuevaTareaDTO {
+  const dto: NuevaTareaDTO = { id: t.id, venta_id: t.ventaId, fecha: t.fecha };
+  if (t.hora) dto.hora = t.hora;
+  if (t.nota) dto.nota = t.nota;
+  if (t.reemplazaA) dto.reemplaza_a = t.reemplazaA;
+  return dto;
 }

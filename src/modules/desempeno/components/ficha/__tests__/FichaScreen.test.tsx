@@ -6,12 +6,20 @@ import type { PestanaFicha } from "../pestanas";
 import { esPestana } from "../pestanas";
 import { renderConDesempeno } from "../../../test/renderConDesempeno";
 import {
+  makeFichaUsuario,
   makeUsuarioSinConfigurar,
   makeUsuarioTablero,
+  usuarioFichaDe,
 } from "../../../application/__tests__/fakeDesempenoPort";
-import type { UsuarioTablero } from "../../../domain/entities";
+import type { FichaUsuario, UsuarioTablero } from "../../../domain/entities";
 
-function montar(pestana: PestanaFicha = "jornada", usuario: UsuarioTablero = makeUsuarioTablero()) {
+vi.mock("@/context/ThemeContext", () => ({ useTheme: () => ({ theme: "light" }) }));
+
+function montar(
+  pestana: PestanaFicha = "jornada",
+  usuario: UsuarioTablero = makeUsuarioTablero(),
+  ficha: Partial<FichaUsuario> = {},
+) {
   const props = {
     onCambiarPestana: vi.fn(),
     onCambiarDia: vi.fn(),
@@ -21,13 +29,10 @@ function montar(pestana: PestanaFicha = "jornada", usuario: UsuarioTablero = mak
   };
   renderConDesempeno(
     <FichaScreen
-      usuario={usuario}
-      periodo="hoy"
-      generadoAt="2026-10-14T22:40:00Z"
-      opcionesRegistro={[{ valor: "uid-juan", etiqueta: "Juan Carlos Méndez" }]}
+      ficha={makeFichaUsuario({ usuario: usuarioFichaDe(usuario), ...ficha })}
+      carga={{ tipo: "lista" }}
       pestana={pestana}
       dia="2026-10-14"
-      hoy="2026-10-14"
       {...props}
     />,
   );
@@ -45,9 +50,19 @@ describe("FichaScreen", () => {
     expect(screen.getByText("Activo")).toBeInTheDocument();
     expect(screen.getByText("Cobrado hoy")).toBeInTheDocument();
     expect(screen.getByText("$8,600")).toBeInTheDocument();
-    expect(screen.getByText("46 de 232")).toBeInTheDocument();
+    expect(screen.getByText("46 de 209")).toBeInTheDocument();
     expect(screen.getByText("65.9%")).toBeInTheDocument();
     expect(screen.queryByText(/total/i)).not.toBeInTheDocument();
+  });
+
+  it("los chips de día de la Jornada salen de ficha.diasNavegables (eje del servidor)", () => {
+    montar("jornada", makeUsuarioTablero(), {
+      inicioSemanaDia: "2026-10-12",
+      diasNavegables: ["2026-10-12", "2026-10-13", "2026-10-14"],
+    });
+    expect(screen.getByRole("button", { name: "lun 12" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "mar 13" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "vie 9" })).not.toBeInTheDocument();
   });
 
   it("lo que falta por cobrar es el cobro.falta del API, y la hora de los datos es generado_at", () => {
@@ -100,7 +115,7 @@ describe("FichaScreen", () => {
       "jornada",
       makeUsuarioTablero({
         cobertura: { conAlgo: 186, total: 232 },
-        coberturaPorSegmento: { sinVisitar: 46, volver: 20, despues: 3, pagados: 140, sinNada: 50 },
+        coberturaPorColumna: { porVisitar: 66, noPaga: 3, pagados: 140, sinNada: 50 },
         cobro: { cobrado: "8600.00", esperado: "13050.00", falta: "4000.00", pct: "61.00" },
       }),
     );

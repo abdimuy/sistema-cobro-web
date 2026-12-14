@@ -31,6 +31,7 @@ export {
   esEstadoAhora,
   MOTIVOS_NO_CONFIGURADO,
   esMotivoNoConfigurado,
+  LIMITE_UIDS_LOTE_MOVIMIENTO,
 } from "./Tablero";
 export type {
   Periodo,
@@ -38,12 +39,19 @@ export type {
   MotivoNoConfigurado,
   UltimaActividadUsuario,
   PagosPorForma,
-  CoberturaPorSegmento,
+  CoberturaPorColumna,
+  Eje,
+  UltimoMovimiento,
+  PromedioDiario,
   CobroSemana,
+  UsuarioDesempeno,
   UsuarioTablero,
+  UsuarioFicha,
   Tablero,
+  FichaUsuario,
+  UltimosMovimientos92Dias,
 } from "./Tablero";
-export type { ResumenJornada, Jornada } from "./Jornada";
+export type { ResumenJornada, HorarioEco, Jornada } from "./Jornada";
 export {
   ORDENES_ACTIVIDAD,
   REGISTRADO_POR_OFICINA,
@@ -63,8 +71,17 @@ export type {
   Cuenta,
   ConteosCuentas,
   CuentasSemana,
-  SegmentoFiltro,
+  ColumnaFiltro,
   OrdenCuentas,
 } from "./Cuentas";
 export type { ImagenAdjunta } from "./Imagen";
 export type { Catalogos, FormaCobroCatalogo, TipoVisitaCatalogo } from "./Catalogos";
+export {
+  TIPOS_COMPROMISO,
+  esTipoCompromiso,
+  ESTADOS_COMPROMISO,
+  esEstadoCompromiso,
+} from "./Agenda";
+export type { TipoCompromiso, EstadoCompromiso, CompromisoDeVenta, Agenda } from "./Agenda";
+export { ESTADOS_TAREA, esEstadoTarea, TIPOS_ATENCION, esTipoAtencion, LIMITE_NOTA_TAREA } from "./Tarea";
+export type { EstadoTarea, TipoAtencion, Tarea, AtendidaPor, TareaConEstado, NuevaTarea } from "./Tarea";
