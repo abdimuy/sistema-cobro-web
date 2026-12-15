@@ -552,12 +552,20 @@ describe("GarantiasOficinaScreen", () => {
     );
   });
 
-  it("aplica filtros de etapa, ubicación, cliente y rango de fechas dentro del popover Filtros", async () => {
+  it("aplica filtros de etapa, ubicación, cliente y rango de fechas dentro del popover Filtros y los reenvía a contadores sin vista", async () => {
     const user = userEvent.setup();
     montarPantalla();
 
+    await user.click(
+      screen.getByRole("button", { name: "Vistas de pendientes" }),
+    );
+    await user.click(
+      screen.getByRole("menuitem", { name: /Por recibir/ }),
+    );
+
     await user.click(screen.getByRole("button", { name: /^Filtros/ }));
 
+    seleccionarFiltro("Estado", "En proceso");
     seleccionarFiltro("Etapa", "Registrado");
     seleccionarFiltro("Ubicación", "Taller");
 
@@ -572,14 +580,28 @@ describe("GarantiasOficinaScreen", () => {
       target: { value: "2026-11-12" },
     });
 
+    const filtrosEsperados = {
+      estado: "en_proceso",
+      etapa: "registrado",
+      ubicacion: "taller",
+      cliente_id: 15,
+      ...rangoFiltroGarantias("2026-11-10", "2026-11-12"),
+    };
+
     expect(mocks.bandeja).toHaveBeenLastCalledWith(
       expect.objectContaining({
-        etapa: "registrado",
-        ubicacion: "taller",
-        cliente_id: 15,
-        ...rangoFiltroGarantias("2026-11-10", "2026-11-12"),
+        vista: "por_recibir",
+        ...filtrosEsperados,
       }),
       undefined,
+      0,
+    );
+    expect(mocks.contadores).toHaveBeenLastCalledWith(
+      expect.objectContaining(filtrosEsperados),
+      0,
+    );
+    expect(mocks.contadores).toHaveBeenLastCalledWith(
+      expect.not.objectContaining({ vista: expect.anything() }),
       0,
     );
 
