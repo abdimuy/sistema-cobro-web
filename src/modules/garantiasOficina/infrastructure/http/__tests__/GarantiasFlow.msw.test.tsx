@@ -210,6 +210,17 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
                     ubicacion: "proveedor",
                     created_at: "2026-11-25T18:10:00Z",
                     updated_at: "2026-11-29T16:00:00Z",
+                    acciones_disponibles: [
+                      {
+                        accion: "avanzar_articulo",
+                        etiqueta: "Recibir dictamen",
+                        etapa_destino: "dictamen_recibido",
+                      },
+                      {
+                        accion: "mover_articulo",
+                        etiqueta: "Mover de ubicación",
+                      },
+                    ],
                   },
                 ],
               },
@@ -265,6 +276,19 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
     expect(result.current.bandeja.pagina?.items[0].seguimiento?.hitos).toHaveLength(
       3,
     );
+    expect(
+      result.current.bandeja.pagina?.items[0].articulos[0].acciones_disponibles,
+    ).toEqual([
+      {
+        accion: "avanzar_articulo",
+        etiqueta: "Recibir dictamen",
+        etapa_destino: "dictamen_recibido",
+      },
+      {
+        accion: "mover_articulo",
+        etiqueta: "Mover de ubicación",
+      },
+    ]);
   });
 
   it("maneja folio de piso con cliente_nombre null, combina q con filtros y traduce 422 warranty_search_too_long", async () => {
@@ -331,7 +355,12 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
     );
     const contadores = await adapter.obtenerContadores({
       q: "tuscany",
+      estado: "en_proceso",
       origen: "piso",
+      etapa: "en_revision",
+      ubicacion: "almacen_revision",
+      desde: "2026-12-01T06:00:00Z",
+      hasta: "2026-12-05T06:00:00Z",
       mios: true,
     });
 
@@ -342,6 +371,13 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
     expect(urlListar?.searchParams.get("mios")).toBe("true");
     expect(urlListar?.searchParams.get("cursor")).toBe("cursor-1");
     expect(urlContadores?.searchParams.get("q")).toBe("tuscany");
+    expect(urlContadores?.searchParams.get("estado")).toBe("en_proceso");
+    expect(urlContadores?.searchParams.get("origen")).toBe("piso");
+    expect(urlContadores?.searchParams.get("etapa")).toBe("en_revision");
+    expect(urlContadores?.searchParams.get("ubicacion")).toBe("almacen_revision");
+    expect(urlContadores?.searchParams.get("desde")).toBe("2026-12-01T06:00:00Z");
+    expect(urlContadores?.searchParams.get("hasta")).toBe("2026-12-05T06:00:00Z");
+    expect(urlContadores?.searchParams.get("mios")).toBe("true");
     expect("cliente_nombre" in pagina.items[0]).toBe(false);
     expect(contadores.todas).toBe(2);
 
@@ -406,6 +442,7 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
                   cerrado_en: "2026-11-20T17:50:00Z",
                   created_at: "2026-11-10T10:00:00Z",
                   updated_at: "2026-11-20T17:50:00Z",
+                  acciones_disponibles: [],
                 },
               ],
             },
@@ -458,6 +495,7 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
       reemplaza_a: "art-0",
       articulo_id: 501,
       ruta: "taller",
+      acciones_disponibles: [],
     });
     expect(result.current.detalle?.eventos[0]).toMatchObject({
       etapa_desde: "listo_entrega",

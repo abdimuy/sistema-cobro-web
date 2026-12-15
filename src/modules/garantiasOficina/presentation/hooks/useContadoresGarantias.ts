@@ -20,18 +20,36 @@ export function useContadoresGarantias(
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const { q, origen, cliente_id, mios } = filtros;
+  const {
+    q,
+    estado,
+    origen,
+    cliente_id,
+    etapa,
+    ubicacion,
+    desde,
+    hasta,
+    mios,
+  } = filtros;
 
   useEffect(() => {
     const controller = new AbortController();
     setCargando(true);
     setError(null);
 
-    void obtenerContadoresGarantias(
-      port,
-      { q, origen, cliente_id, mios },
-      controller.signal,
-    )
+    const filtrosLimpios: FiltrosContadoresGarantias = {
+      ...(q !== undefined ? { q } : {}),
+      ...(estado !== undefined ? { estado } : {}),
+      ...(origen !== undefined ? { origen } : {}),
+      ...(cliente_id !== undefined ? { cliente_id } : {}),
+      ...(etapa !== undefined ? { etapa } : {}),
+      ...(ubicacion !== undefined ? { ubicacion } : {}),
+      ...(desde !== undefined ? { desde } : {}),
+      ...(hasta !== undefined ? { hasta } : {}),
+      ...(mios !== undefined ? { mios } : {}),
+    };
+
+    void obtenerContadoresGarantias(port, filtrosLimpios, controller.signal)
       .then((resultado) => {
         if (!controller.signal.aborted) setContadores(resultado);
       })
@@ -43,7 +61,19 @@ export function useContadoresGarantias(
       });
 
     return () => controller.abort();
-  }, [port, q, origen, cliente_id, mios, revision]);
+  }, [
+    port,
+    q,
+    estado,
+    origen,
+    cliente_id,
+    etapa,
+    ubicacion,
+    desde,
+    hasta,
+    mios,
+    revision,
+  ]);
 
   if (ctx?.catalogosGestionados && ctx.catalogos === null) {
     if (ctx.errorCatalogos) {

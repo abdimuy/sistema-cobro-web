@@ -35,6 +35,7 @@ function articuloDtoBase(overrides: Record<string, unknown> = {}) {
     ubicacion: "domicilio_cliente",
     created_at: "2026-11-15T09:00:00Z",
     updated_at: "2026-11-15T09:00:00Z",
+    acciones_disponibles: [],
     ...overrides,
   };
 }
@@ -114,7 +115,66 @@ describe("dtoADominio (garantiasOficina)", () => {
       cerrado_en: "2026-11-20T18:00:00Z",
       created_at: "2026-11-15T09:00:00Z",
       updated_at: "2026-11-15T09:00:00Z",
+      acciones_disponibles: [],
     });
+  });
+
+  it("mapea acciones_disponibles con y sin etapa_destino y conserva arreglo vacío en cerrados", () => {
+    const activo = mapArticuloGarantia(
+      articuloDtoBase({
+        etapa: "en_revision",
+        acciones_disponibles: [
+          {
+            accion: "avanzar_articulo",
+            etiqueta: "Enviar a proveedor",
+            etapa_destino: "enviado_proveedor",
+          },
+          {
+            accion: "registrar_diagnostico",
+            etiqueta: "Registrar diagnóstico",
+            etapa_destino: null,
+          },
+          {
+            accion: "cambio_fisico",
+            etiqueta: "Autorizar cambio físico",
+          },
+          {
+            accion: "mover_articulo",
+            etiqueta: "Mover de ubicación",
+          },
+        ],
+      }),
+    );
+
+    expect(activo.acciones_disponibles).toEqual([
+      {
+        accion: "avanzar_articulo",
+        etiqueta: "Enviar a proveedor",
+        etapa_destino: "enviado_proveedor",
+      },
+      {
+        accion: "registrar_diagnostico",
+        etiqueta: "Registrar diagnóstico",
+      },
+      {
+        accion: "cambio_fisico",
+        etiqueta: "Autorizar cambio físico",
+      },
+      {
+        accion: "mover_articulo",
+        etiqueta: "Mover de ubicación",
+      },
+    ]);
+    expect("etapa_destino" in activo.acciones_disponibles[1]).toBe(false);
+
+    const cerrado = mapArticuloGarantia(
+      articuloDtoBase({
+        etapa: "entregado",
+        cerrado_en: "2026-12-03T18:00:00Z",
+        acciones_disponibles: [],
+      }),
+    );
+    expect(cerrado.acciones_disponibles).toEqual([]);
   });
 
   it("omite los campos opcionales nulos en artículo, garantía y evento", () => {
@@ -614,6 +674,34 @@ describe("dtoADominio (garantiasOficina)", () => {
     [
       "campo opcional de texto con número",
       () => mapArticuloGarantia(articuloDtoBase({ reemplaza_a: 42 })),
+    ],
+    [
+      "artículo sin acciones_disponibles como arreglo",
+      () => mapArticuloGarantia(articuloDtoBase({ acciones_disponibles: undefined })),
+    ],
+    [
+      "acción disponible sin etiqueta de texto",
+      () =>
+        mapArticuloGarantia(
+          articuloDtoBase({
+            acciones_disponibles: [{ accion: "cambio_fisico", etiqueta: 123 }],
+          }),
+        ),
+    ],
+    [
+      "acción disponible con etapa_destino numérica",
+      () =>
+        mapArticuloGarantia(
+          articuloDtoBase({
+            acciones_disponibles: [
+              {
+                accion: "avanzar_articulo",
+                etiqueta: "Avanzar",
+                etapa_destino: 99,
+              },
+            ],
+          }),
+        ),
     ],
     [
       "artículos de garantía no es arreglo",

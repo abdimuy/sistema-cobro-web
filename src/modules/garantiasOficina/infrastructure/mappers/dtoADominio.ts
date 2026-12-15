@@ -6,6 +6,7 @@ import type {
 } from "../../domain/catalogos";
 import { DomainError } from "../../domain/errors";
 import type {
+  AccionDisponibleGarantia,
   ArticuloGarantia,
   AuditoriaEntregaGarantia,
   CodigoEtiquetaGarantia,
@@ -140,6 +141,23 @@ function mapSiguientePasoOpcional(
     accion: texto(o.accion, `${prefijo}.accion`),
     etiqueta: texto(o.etiqueta, `${prefijo}.etiqueta`),
     ...(articulo_id !== undefined ? { articulo_id } : {}),
+    ...(etapa_destino !== undefined ? { etapa_destino } : {}),
+  };
+}
+
+function mapAccionDisponible(
+  raw: unknown,
+  prefijo: string,
+): AccionDisponibleGarantia {
+  const o = obj(raw, prefijo);
+  const etapa_destino = textoOpcional(
+    o.etapa_destino,
+    `${prefijo}.etapa_destino`,
+  );
+
+  return {
+    accion: texto(o.accion, `${prefijo}.accion`),
+    etiqueta: texto(o.etiqueta, `${prefijo}.etiqueta`),
     ...(etapa_destino !== undefined ? { etapa_destino } : {}),
   };
 }
@@ -310,6 +328,12 @@ export function mapArticuloGarantia(
     o.siguiente_paso,
     `${prefijo}.siguiente_paso`,
   );
+  const acciones_disponibles = lista(
+    o.acciones_disponibles,
+    `${prefijo}.acciones_disponibles`,
+  ).map((item, i) =>
+    mapAccionDisponible(item, `${prefijo}.acciones_disponibles[${i}]`),
+  );
 
   return {
     id: texto(o.id, `${prefijo}.id`),
@@ -329,6 +353,7 @@ export function mapArticuloGarantia(
     updated_at: texto(o.updated_at, `${prefijo}.updated_at`),
     ...(ruta_articulo !== undefined ? { ruta_articulo } : {}),
     ...(siguiente_paso !== undefined ? { siguiente_paso } : {}),
+    acciones_disponibles,
   };
 }
 

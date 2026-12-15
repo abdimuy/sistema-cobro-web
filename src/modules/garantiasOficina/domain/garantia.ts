@@ -66,11 +66,12 @@ export interface ContadoresGarantias {
   readonly vistas: readonly ContadorVistaGarantia[];
 }
 
-export interface FiltrosContadoresGarantias {
-  readonly q?: string;
-  readonly origen?: string;
-  readonly cliente_id?: number;
-  readonly mios?: boolean;
+export type FiltrosContadoresGarantias = Omit<FiltrosGarantias, "vista">;
+
+export interface AccionDisponibleGarantia {
+  readonly accion: string;
+  readonly etiqueta: string;
+  readonly etapa_destino?: string;
 }
 
 export interface ArticuloGarantia {
@@ -91,6 +92,7 @@ export interface ArticuloGarantia {
   readonly updated_at: string;
   readonly ruta_articulo?: RutaArticuloGarantia;
   readonly siguiente_paso?: SiguientePasoGarantia;
+  readonly acciones_disponibles: readonly AccionDisponibleGarantia[];
 }
 
 export interface Garantia {

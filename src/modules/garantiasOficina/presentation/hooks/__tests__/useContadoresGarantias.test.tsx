@@ -49,6 +49,56 @@ describe("useContadoresGarantias", () => {
     expect(port.obtenerContadoresCalls[0].signal).toBeInstanceOf(AbortSignal);
   });
 
+  it("reenvía estado, etapa, ubicacion, desde y hasta y vuelve a consultar al cambiarlos", async () => {
+    const port = new FakeGarantiasPort();
+    port.obtenerContadoresResponse = makeFakeContadoresGarantias({ todas: 9 });
+
+    const { result, rerender } = renderHook(
+      ({ estado, etapa }: { estado: string; etapa: string }) =>
+        useContadoresGarantias({
+          q: "Ropero",
+          estado,
+          origen: "cliente",
+          cliente_id: 24037,
+          etapa,
+          ubicacion: "taller",
+          desde: "2026-11-10T06:00:00Z",
+          hasta: "2026-11-16T06:00:00Z",
+          mios: false,
+        }),
+      {
+        initialProps: { estado: "en_proceso", etapa: "en_taller" },
+        wrapper: wrapperDe(port),
+      },
+    );
+
+    await waitFor(() => {
+      expect(result.current.cargando).toBe(false);
+    });
+
+    expect(port.obtenerContadoresCalls[0].filtros).toEqual({
+      q: "Ropero",
+      estado: "en_proceso",
+      origen: "cliente",
+      cliente_id: 24037,
+      etapa: "en_taller",
+      ubicacion: "taller",
+      desde: "2026-11-10T06:00:00Z",
+      hasta: "2026-11-16T06:00:00Z",
+      mios: false,
+    });
+
+    rerender({ estado: "listo_entrega", etapa: "listo_entrega" });
+
+    await waitFor(() => {
+      expect(port.obtenerContadoresCalls).toHaveLength(2);
+    });
+    expect(port.obtenerContadoresCalls[1].filtros).toMatchObject({
+      estado: "listo_entrega",
+      etapa: "listo_entrega",
+    });
+  });
+
   it("aborta petición anterior al cambiar filtros y oculta contadores mientras carga catálogo", async () => {
     let resolverCatalogos:
       | ((c: ReturnType<typeof makeFakeCatalogosGarantias>) => void)

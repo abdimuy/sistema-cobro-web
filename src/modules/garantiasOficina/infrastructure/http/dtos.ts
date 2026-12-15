@@ -77,6 +77,12 @@ export interface ContadoresGarantiasResponseDTO {
   readonly vistas: readonly ContadorVistaDTO[];
 }
 
+export interface AccionDisponibleDTO {
+  readonly accion: string;
+  readonly etiqueta: string;
+  readonly etapa_destino?: string | null;
+}
+
 export interface ArticuloDTO {
   readonly id: string;
   readonly garantia_id: string;
@@ -95,6 +101,7 @@ export interface ArticuloDTO {
   readonly updated_at: string;
   readonly ruta_articulo?: RutaArticuloDTO | null;
   readonly siguiente_paso?: SiguientePasoDTO | null;
+  readonly acciones_disponibles: readonly AccionDisponibleDTO[];
 }
 
 export interface GarantiaDTO {

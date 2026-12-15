@@ -32,6 +32,7 @@ const articuloBase: ArticuloGarantia = {
   ubicacion: "taller",
   created_at: "2026-11-13T10:00:00Z",
   updated_at: "2026-11-13T10:00:00Z",
+  acciones_disponibles: [],
 };
 
 function seleccionarOpcion(label: string, opcionLabel: string) {

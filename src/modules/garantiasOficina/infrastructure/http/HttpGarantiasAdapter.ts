@@ -218,17 +218,15 @@ export class HttpGarantiasAdapter implements GarantiasPort {
     signal?: AbortSignal,
   ): Promise<ContadoresGarantias> {
     try {
-      const busquedaLimpia = filtros.q?.trim();
+      const { q, mios, ...restoFiltros } = filtros;
+      const busquedaLimpia = q?.trim();
       const { data } = await this.client.get<ContadoresGarantiasResponseDTO>(
         "/garantias/contadores",
         {
           params: {
+            ...restoFiltros,
             ...(busquedaLimpia ? { q: busquedaLimpia } : {}),
-            ...(filtros.origen ? { origen: filtros.origen } : {}),
-            ...(filtros.cliente_id !== undefined
-              ? { cliente_id: filtros.cliente_id }
-              : {}),
-            ...(filtros.mios !== undefined ? { mios: filtros.mios } : {}),
+            ...(mios !== undefined ? { mios } : {}),
           },
           signal,
         },

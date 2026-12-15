@@ -135,8 +135,13 @@ describe("HttpGarantiasAdapter", () => {
 
     const contadores = await adapter.obtenerContadores({
       q: "  Martha  ",
+      estado: "en_proceso",
       origen: "cliente",
       cliente_id: 24037,
+      etapa: "en_taller",
+      ubicacion: "taller",
+      desde: "2026-11-10T06:00:00Z",
+      hasta: "2026-11-16T06:00:00Z",
       mios: true,
     });
     expect(contadores).toEqual(contadoresDto);
@@ -145,10 +150,24 @@ describe("HttpGarantiasAdapter", () => {
       expect.objectContaining({
         params: {
           q: "Martha",
+          estado: "en_proceso",
           origen: "cliente",
           cliente_id: 24037,
+          etapa: "en_taller",
+          ubicacion: "taller",
+          desde: "2026-11-10T06:00:00Z",
+          hasta: "2026-11-16T06:00:00Z",
           mios: true,
         },
+      }),
+    );
+
+    get.mockResolvedValueOnce({ data: contadoresDto });
+    await adapter.obtenerContadores({ q: "   " });
+    expect(get).toHaveBeenLastCalledWith(
+      "/garantias/contadores",
+      expect.objectContaining({
+        params: {},
       }),
     );
   });
@@ -196,6 +215,7 @@ describe("HttpGarantiasAdapter", () => {
               cerrado_en: "2026-11-20T17:30:00Z",
               created_at: "2026-11-10T10:00:00Z",
               updated_at: "2026-11-20T17:30:00Z",
+              acciones_disponibles: [],
             },
           ],
         },
@@ -219,6 +239,7 @@ describe("HttpGarantiasAdapter", () => {
     expect(resultado.items[0].articulos[0]).toMatchObject({
       articulo_id: 550,
       cerrado_en: "2026-11-20T17:30:00Z",
+      acciones_disponibles: [],
     });
     expect(resultado.items[0].articulos[0]).not.toHaveProperty("reemplaza_a");
   });
@@ -248,6 +269,12 @@ describe("HttpGarantiasAdapter", () => {
             ubicacion: "entregado",
             created_at: "2026-11-12T10:00:00Z",
             updated_at: "2026-11-15T12:00:00Z",
+            acciones_disponibles: [
+              {
+                accion: "registrar_desenlace",
+                etiqueta: "Registrar destino",
+              },
+            ],
           },
         ],
       },
@@ -289,6 +316,12 @@ describe("HttpGarantiasAdapter", () => {
     expect(resultado.garantia.articulos[0]).toMatchObject({
       reemplaza_a: "art-original",
       articulo_id: 777,
+      acciones_disponibles: [
+        {
+          accion: "registrar_desenlace",
+          etiqueta: "Registrar destino",
+        },
+      ],
     });
     expect(resultado.eventos[0]).toMatchObject({
       etapa_desde: "listo_entrega",
