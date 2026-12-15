@@ -1,4 +1,4 @@
-import { ChevronDown, Plus } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -6,7 +6,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Label } from "@/components/ui/label";
@@ -32,6 +31,7 @@ import {
   type TipoComandoArticulo,
 } from "../domain/comandos";
 import type {
+  AccionDisponibleGarantia,
   ArticuloGarantia,
   SiguientePasoGarantia,
 } from "../domain/garantia";
@@ -50,13 +50,6 @@ interface Props {
   onSuccess: () => void;
   onAgregarArticulo?: () => void;
 }
-
-const TIPOS_COMANDO: readonly TipoComandoArticulo[] = [
-  "diagnostico",
-  "dictamen",
-  "cambio-fisico",
-  "desenlace",
-];
 
 type PanelArticulo = "avanzar" | TipoComandoArticulo | null;
 
@@ -91,32 +84,27 @@ type RolDecisorComando = NonNullable<
 const TEXTOS_ACCION_COMANDO: Record<
   TipoComandoArticulo,
   {
-    menu: string;
     enviar: string;
     enviando: string;
     reintentar: string;
   }
 > = {
   diagnostico: {
-    menu: "Registrar diagnóstico",
     enviar: "Registrar diagnóstico",
     enviando: "Registrando...",
     reintentar: "Reintentar diagnóstico",
   },
   dictamen: {
-    menu: "Registrar dictamen",
     enviar: "Registrar dictamen",
     enviando: "Registrando...",
     reintentar: "Reintentar dictamen",
   },
   "cambio-fisico": {
-    menu: "Cambio físico",
     enviar: "Autorizar cambio físico",
     enviando: "Autorizando...",
     reintentar: "Reintentar cambio físico",
   },
   desenlace: {
-    menu: "Registrar destino",
     enviar: "Registrar destino",
     enviando: "Registrando...",
     reintentar: "Reintentar destino",
@@ -169,11 +157,102 @@ type AccionPrincipal =
     }
   | { readonly kind: "agregar-articulo"; readonly etiqueta: string };
 
+type AccionMenuArticulo =
+  | {
+      readonly key: string;
+      readonly kind: "avanzar";
+      readonly etapaDestino: string;
+      readonly etiqueta: string;
+    }
+  | {
+      readonly key: string;
+      readonly kind: "comando";
+      readonly tipo: TipoComandoArticulo;
+      readonly etiqueta: string;
+    };
+
+function mapearAccionDisponible(
+  item: AccionDisponibleGarantia,
+  puedeAvanzar: boolean,
+  permisos: readonly string[],
+): AccionMenuArticulo | null {
+  const etiqueta = item.etiqueta.trim();
+  if (!etiqueta) return null;
+
+  switch (item.accion) {
+    case "avanzar_articulo": {
+      const etapaDestino = item.etapa_destino?.trim() ?? "";
+      if (!puedeAvanzar || !etapaDestino) return null;
+      return {
+        key: `avanzar:${etapaDestino}`,
+        kind: "avanzar",
+        etapaDestino,
+        etiqueta,
+      };
+    }
+    case "registrar_diagnostico":
+      return puedeEjecutarComando(permisos, "diagnostico")
+        ? {
+            key: "comando:diagnostico",
+            kind: "comando",
+            tipo: "diagnostico",
+            etiqueta,
+          }
+        : null;
+    case "registrar_dictamen":
+      return puedeEjecutarComando(permisos, "dictamen")
+        ? {
+            key: "comando:dictamen",
+            kind: "comando",
+            tipo: "dictamen",
+            etiqueta,
+          }
+        : null;
+    case "cambio_fisico":
+      return puedeEjecutarComando(permisos, "cambio-fisico")
+        ? {
+            key: "comando:cambio-fisico",
+            kind: "comando",
+            tipo: "cambio-fisico",
+            etiqueta,
+          }
+        : null;
+    case "registrar_desenlace":
+      return puedeEjecutarComando(permisos, "desenlace")
+        ? {
+            key: "comando:desenlace",
+            kind: "comando",
+            tipo: "desenlace",
+            etiqueta,
+          }
+        : null;
+    default:
+      // Acciones aún sin comando en el escritorio (p. ej. no_devuelto, mover_articulo).
+      return null;
+  }
+}
+
+function coincideConAccionPrincipal(
+  item: AccionMenuArticulo,
+  accionPrincipal: AccionPrincipal | null,
+): boolean {
+  if (!accionPrincipal) return false;
+  if (item.kind === "avanzar") {
+    return (
+      accionPrincipal.kind === "avanzar-unico" &&
+      accionPrincipal.etapaDestino === item.etapaDestino
+    );
+  }
+  return (
+    accionPrincipal.kind === "comando" && accionPrincipal.tipo === item.tipo
+  );
+}
+
 function resolverAccionPrincipal(
   siguientePaso: SiguientePasoGarantia | undefined,
   puedeAvanzar: boolean,
   siguientes: readonly string[],
-  comandosDisponibles: readonly TipoComandoArticulo[],
+  permisos: readonly string[],
   puedeAgregar: boolean,
 ): AccionPrincipal | null {
   if (!siguientePaso) return null;
@@ -187,7 +266,7 @@ function resolverAccionPrincipal(
         etiqueta: siguientePaso.etiqueta,
       };
     case "registrar_diagnostico":
-      return comandosDisponibles.includes("diagnostico")
+      return puedeEjecutarComando(permisos, "diagnostico")
         ? {
             kind: "comando",
             tipo: "diagnostico",
@@ -195,15 +274,23 @@ function resolverAccionPrincipal(
           }
         : null;
     case "registrar_dictamen":
-      return comandosDisponibles.includes("dictamen")
+      return puedeEjecutarComando(permisos, "dictamen")
         ? {
             kind: "comando",
             tipo: "dictamen",
             etiqueta: siguientePaso.etiqueta,
           }
         : null;
+    case "cambio_fisico":
+      return puedeEjecutarComando(permisos, "cambio-fisico")
+        ? {
+            kind: "comando",
+            tipo: "cambio-fisico",
+            etiqueta: siguientePaso.etiqueta,
+          }
+        : null;
     case "registrar_desenlace":
-      return comandosDisponibles.includes("desenlace")
+      return puedeEjecutarComando(permisos, "desenlace")
         ? {
             kind: "comando",
             tipo: "desenlace",
@@ -218,7 +305,7 @@ function resolverAccionPrincipal(
           etiqueta: siguientePaso.etiqueta,
         };
       }
-      if (comandosDisponibles.includes("cambio-fisico")) {
+      if (puedeEjecutarComando(permisos, "cambio-fisico")) {
         return {
           kind: "comando",
           tipo: "cambio-fisico",
@@ -274,20 +361,16 @@ export function AccionesArticuloRow({
 
   const puedeAvanzar = permisos.includes("garantias:actualizar");
   const puedeCrear = permisos.includes("garantias:crear");
-  const articuloCerrado = Boolean(articulo.cerrado_en);
   const siguientes =
     transiciones
       .find((t) => t.origen === origen && t.etapa === articulo.etapa)
       ?.siguientes.filter((etapa) => etapa.trim().length > 0) ?? [];
-  const comandosDisponibles = articuloCerrado
-    ? []
-    : TIPOS_COMANDO.filter((tipo) => puedeEjecutarComando(permisos, tipo));
 
   const accionPrincipal = resolverAccionPrincipal(
     articulo.siguiente_paso,
     puedeAvanzar,
     siguientes,
-    comandosDisponibles,
+    permisos,
     puedeCrear && Boolean(onAgregarArticulo),
   );
 
@@ -300,28 +383,12 @@ export function AccionesArticuloRow({
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const puedeMostrarAvanzarEnMenu =
-    !articuloCerrado &&
-    puedeAvanzar &&
-    siguientes.length > 0 &&
-    accionPrincipal?.kind !== "avanzar-multiple" &&
-    !(accionPrincipal?.kind === "avanzar-unico" && siguientes.length === 1);
+  const accionesMenu = articulo.acciones_disponibles
+    .map((item) => mapearAccionDisponible(item, puedeAvanzar, permisos))
+    .filter((item): item is AccionMenuArticulo => item !== null)
+    .filter((item) => !coincideConAccionPrincipal(item, accionPrincipal));
 
-  const comandosEnMenu = comandosDisponibles.filter(
-    (tipo) =>
-      !(accionPrincipal?.kind === "comando" && accionPrincipal.tipo === tipo),
-  );
-
-  const puedeAgregarEnMenu =
-    !articuloCerrado &&
-    puedeCrear &&
-    Boolean(onAgregarArticulo) &&
-    accionPrincipal?.kind !== "agregar-articulo";
-
-  const hayMasAcciones =
-    puedeMostrarAvanzarEnMenu ||
-    comandosEnMenu.length > 0 ||
-    puedeAgregarEnMenu;
+  const hayMasAcciones = accionesMenu.length > 0;
 
   if (!accionPrincipal && !hayMasAcciones) {
     return null;
@@ -425,6 +492,15 @@ export function AccionesArticuloRow({
 
   function esDestinoPermitido(destino: string): boolean {
     if (siguientes.includes(destino)) return true;
+    if (
+      articulo.acciones_disponibles.some(
+        (a) =>
+          a.accion === "avanzar_articulo" &&
+          a.etapa_destino?.trim() === destino,
+      )
+    ) {
+      return true;
+    }
     const sp = articulo.siguiente_paso;
     return (
       Boolean(sp?.etapa_destino) &&
@@ -570,43 +646,19 @@ export function AccionesArticuloRow({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {puedeMostrarAvanzarEnMenu && (
+              {accionesMenu.map((item, index) => (
                 <DropdownMenuItem
+                  key={`${item.key}-${index}`}
                   onClick={() =>
-                    siguientes.length === 1
-                      ? enviarAvance(siguientes[0])
-                      : seleccionarPanel("avanzar")
+                    item.kind === "avanzar"
+                      ? enviarAvance(item.etapaDestino)
+                      : seleccionarPanel(item.tipo)
                   }
                   className="text-xs"
                 >
-                  {siguientes.length === 1
-                    ? `Mover a ${etiqueta("etapa", siguientes[0])}`
-                    : "Mover a otra etapa"}
-                </DropdownMenuItem>
-              )}
-              {comandosEnMenu.map((tipo) => (
-                <DropdownMenuItem
-                  key={tipo}
-                  onClick={() => seleccionarPanel(tipo)}
-                  className="text-xs"
-                >
-                  {TEXTOS_ACCION_COMANDO[tipo].menu}
+                  {item.etiqueta}
                 </DropdownMenuItem>
               ))}
-              {puedeAgregarEnMenu && onAgregarArticulo && (
-                <>
-                  {(puedeMostrarAvanzarEnMenu || comandosEnMenu.length > 0) && (
-                    <DropdownMenuSeparator />
-                  )}
-                  <DropdownMenuItem
-                    onClick={onAgregarArticulo}
-                    className="gap-1.5 text-xs"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Agregar artículo
-                  </DropdownMenuItem>
-                </>
-              )}
             </DropdownMenuContent>
           </DropdownMenu>
         )}

@@ -5,6 +5,7 @@ import type {
 } from "../domain/catalogos";
 import { esRangoFechasValido, rangoFiltroGarantias } from "../domain/fechas";
 import type {
+  FiltrosContadoresGarantias,
   FiltrosGarantias,
   Garantia,
   PaginaGarantias,
@@ -191,15 +192,27 @@ function BandejaGarantiasAutorizada({
     ],
   );
 
-  const filtrosContadores = useMemo(
+  const filtrosContadores: FiltrosContadoresGarantias = useMemo(
     () => ({
       ...(busquedaAplicada ? { q: busquedaAplicada } : {}),
+      ...(estado ? { estado } : {}),
       ...(origen ? { origen } : {}),
+      ...(etapa ? { etapa } : {}),
+      ...(ubicacion ? { ubicacion } : {}),
       ...(clienteIdAplicado !== undefined
         ? { cliente_id: clienteIdAplicado }
         : {}),
+      ...rangoFechasAplicado,
     }),
-    [busquedaAplicada, origen, clienteIdAplicado],
+    [
+      busquedaAplicada,
+      estado,
+      origen,
+      etapa,
+      ubicacion,
+      clienteIdAplicado,
+      rangoFechasAplicado,
+    ],
   );
 
   const { pagina, cargando, error } = useBandejaGarantias(
