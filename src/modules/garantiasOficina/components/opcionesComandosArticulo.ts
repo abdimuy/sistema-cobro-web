@@ -1,5 +1,6 @@
 import {
   obtenerDesenlacesRegistrables,
+  obtenerUbicacionesManuales,
   type CatalogosGarantias,
   type OpcionCatalogo,
   type OpcionDesenlace,
@@ -10,6 +11,7 @@ export interface FuenteOpcionesComandosArticulo {
   readonly dictamenes: readonly OpcionCatalogo[];
   readonly desenlacesRegistrables: readonly OpcionDesenlace[];
   readonly rolesDecisor: readonly OpcionCatalogo[];
+  readonly ubicacionesManuales?: readonly OpcionCatalogo[];
 }
 
 export interface OpcionesComandosArticulo {
@@ -17,6 +19,7 @@ export interface OpcionesComandosArticulo {
   readonly dictamenes: readonly OpcionCatalogo[];
   readonly desenlaces: readonly OpcionDesenlace[];
   readonly rolesDecisor: readonly OpcionCatalogo[];
+  readonly ubicacionesManuales: readonly OpcionCatalogo[];
 }
 
 const OPCIONES_VACIAS: OpcionesComandosArticulo = {
@@ -24,6 +27,7 @@ const OPCIONES_VACIAS: OpcionesComandosArticulo = {
   dictamenes: [],
   desenlaces: [],
   rolesDecisor: [],
+  ubicacionesManuales: [],
 };
 
 /**
@@ -43,6 +47,7 @@ export function obtenerOpcionesComandosArticulo(
       dictamenes: fuente.dictamenes,
       desenlaces: fuente.desenlacesRegistrables.filter((d) => d.registrable),
       rolesDecisor: fuente.rolesDecisor,
+      ubicacionesManuales: fuente.ubicacionesManuales ?? [],
     };
   }
 
@@ -51,5 +56,6 @@ export function obtenerOpcionesComandosArticulo(
     dictamenes: fuente.dictamenes,
     desenlaces: obtenerDesenlacesRegistrables(fuente),
     rolesDecisor: fuente.roles_decisor,
+    ubicacionesManuales: obtenerUbicacionesManuales(fuente),
   };
 }

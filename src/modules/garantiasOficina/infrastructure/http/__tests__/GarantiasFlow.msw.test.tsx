@@ -652,4 +652,87 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
       message: "No tienes permiso para realizar esta operación.",
     });
   });
+
+  it("envía mover y no-devuelto al API con el cuerpo e Idempotency-Key exactos", async () => {
+    const llamadas: Array<{
+      id: string;
+      articuloId: string;
+      comando: string;
+      body: Record<string, unknown>;
+      key: string | null;
+    }> = [];
+
+    server.use(
+      ...garantiasOficinaHandlers({
+        comandoArticulo: {
+          handler: ({ id, articuloId, comando, body, idempotencyKey }) => {
+            llamadas.push({
+              id,
+              articuloId,
+              comando,
+              body,
+              key: idempotencyKey,
+            });
+            return HttpResponse.json({ ok: true });
+          },
+        },
+      }),
+    );
+
+    const adapter = crearAdapter();
+    const idMover = nuevaIdentidadComando();
+    const idNoDevueltoSinRol = nuevaIdentidadComando();
+    const idNoDevueltoConRol = nuevaIdentidadComando();
+
+    await adapter.ejecutarComandoArticulo(
+      "gar-1",
+      "art-1",
+      { tipo: "mover", ubicacion: "almacen_revision" },
+      idMover,
+    );
+    await adapter.ejecutarComandoArticulo(
+      "gar-1",
+      "art-1",
+      { tipo: "no-devuelto" },
+      idNoDevueltoSinRol,
+    );
+    await adapter.ejecutarComandoArticulo(
+      "gar-1",
+      "art-1",
+      { tipo: "no-devuelto", rol_decisor: "oficina" },
+      idNoDevueltoConRol,
+    );
+
+    expect(llamadas).toEqual([
+      {
+        id: "gar-1",
+        articuloId: "art-1",
+        comando: "mover",
+        body: {
+          ubicacion: "almacen_revision",
+          device_created_at: idMover.deviceCreatedAt,
+        },
+        key: idMover.claveIdempotencia,
+      },
+      {
+        id: "gar-1",
+        articuloId: "art-1",
+        comando: "no-devuelto",
+        body: {
+          device_created_at: idNoDevueltoSinRol.deviceCreatedAt,
+        },
+        key: idNoDevueltoSinRol.claveIdempotencia,
+      },
+      {
+        id: "gar-1",
+        articuloId: "art-1",
+        comando: "no-devuelto",
+        body: {
+          rol_decisor: "oficina",
+          device_created_at: idNoDevueltoConRol.deviceCreatedAt,
+        },
+        key: idNoDevueltoConRol.claveIdempotencia,
+      },
+    ]);
+  });
 });

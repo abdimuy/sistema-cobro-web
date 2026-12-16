@@ -83,4 +83,71 @@ describe("Nuevos comandos de Garantías Oficina", () => {
       }),
     );
   });
+
+  it("mueve un artículo de ubicación con idempotencia", async () => {
+    const { adapter, post } = crearAdapter();
+
+    await adapter.ejecutarComandoArticulo(
+      "folio-1",
+      "articulo-1",
+      { tipo: "mover", ubicacion: "almacen_segunda_mano" },
+      identidad,
+    );
+
+    expect(post).toHaveBeenCalledWith(
+      "/garantias/folio-1/articulos/articulo-1/mover",
+      {
+        ubicacion: "almacen_segunda_mano",
+        device_created_at: identidad.deviceCreatedAt,
+      },
+      expect.objectContaining({
+        headers: {
+          "Idempotency-Key": identidad.claveIdempotencia,
+        },
+      }),
+    );
+  });
+
+  it("marca un artículo como no devuelto con rol_decisor opcional e idempotencia", async () => {
+    const { adapter, post } = crearAdapter();
+
+    await adapter.ejecutarComandoArticulo(
+      "folio-1",
+      "articulo-1",
+      { tipo: "no-devuelto" },
+      identidad,
+    );
+
+    expect(post).toHaveBeenLastCalledWith(
+      "/garantias/folio-1/articulos/articulo-1/no-devuelto",
+      {
+        device_created_at: identidad.deviceCreatedAt,
+      },
+      expect.objectContaining({
+        headers: {
+          "Idempotency-Key": identidad.claveIdempotencia,
+        },
+      }),
+    );
+
+    await adapter.ejecutarComandoArticulo(
+      "folio-1",
+      "articulo-1",
+      { tipo: "no-devuelto", rol_decisor: "oficina" },
+      identidad,
+    );
+
+    expect(post).toHaveBeenLastCalledWith(
+      "/garantias/folio-1/articulos/articulo-1/no-devuelto",
+      {
+        rol_decisor: "oficina",
+        device_created_at: identidad.deviceCreatedAt,
+      },
+      expect.objectContaining({
+        headers: {
+          "Idempotency-Key": identidad.claveIdempotencia,
+        },
+      }),
+    );
+  });
 });

@@ -3,6 +3,14 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -29,6 +37,7 @@ import {
   type IdentidadComando,
   type SolicitudComandoArticulo,
   type TipoComandoArticulo,
+  type UbicacionManualGarantia,
 } from "../domain/comandos";
 import type {
   AccionDisponibleGarantia,
@@ -109,6 +118,16 @@ const TEXTOS_ACCION_COMANDO: Record<
     enviando: "Registrando...",
     reintentar: "Reintentar destino",
   },
+  mover: {
+    enviar: "Mover de ubicación",
+    enviando: "Moviendo...",
+    reintentar: "Reintentar movimiento",
+  },
+  "no-devuelto": {
+    enviar: "Marcar no devuelto",
+    enviando: "Marcando...",
+    reintentar: "Reintentar no devuelto",
+  },
 };
 
 function esCodigoEnCatalogo(
@@ -134,6 +153,10 @@ function mismoComandoArticulo(
       return b.tipo === "dictamen" && a.dictamen === b.dictamen;
     case "cambio-fisico":
       return b.tipo === "cambio-fisico" && a.rol_decisor === b.rol_decisor;
+    case "mover":
+      return b.tipo === "mover" && a.ubicacion === b.ubicacion;
+    case "no-devuelto":
+      return b.tipo === "no-devuelto" && a.rol_decisor === b.rol_decisor;
     case "desenlace":
       return (
         b.tipo === "desenlace" &&
@@ -226,8 +249,25 @@ function mapearAccionDisponible(
             etiqueta,
           }
         : null;
+    case "mover_articulo":
+      return puedeEjecutarComando(permisos, "mover")
+        ? {
+            key: "comando:mover",
+            kind: "comando",
+            tipo: "mover",
+            etiqueta,
+          }
+        : null;
+    case "no_devuelto":
+      return puedeEjecutarComando(permisos, "no-devuelto")
+        ? {
+            key: "comando:no-devuelto",
+            kind: "comando",
+            tipo: "no-devuelto",
+            etiqueta,
+          }
+        : null;
     default:
-      // Acciones aún sin comando en el escritorio (p. ej. no_devuelto, mover_articulo).
       return null;
   }
 }
@@ -297,6 +337,22 @@ function resolverAccionPrincipal(
             etiqueta: siguientePaso.etiqueta,
           }
         : null;
+    case "mover_articulo":
+      return puedeEjecutarComando(permisos, "mover")
+        ? {
+            kind: "comando",
+            tipo: "mover",
+            etiqueta: siguientePaso.etiqueta,
+          }
+        : null;
+    case "no_devuelto":
+      return puedeEjecutarComando(permisos, "no-devuelto")
+        ? {
+            kind: "comando",
+            tipo: "no-devuelto",
+            etiqueta: siguientePaso.etiqueta,
+          }
+        : null;
     case "respuesta_cliente":
       if (puedeAvanzar && siguientePaso.etapa_destino) {
         return {
@@ -347,6 +403,7 @@ export function AccionesArticuloRow({
     dictamenes,
     desenlacesRegistrables,
     rolesDecisor,
+    ubicacionesManuales,
   } = useCatalogosGarantiasContext();
   const opcionesComandos = useMemo(
     () =>
@@ -355,8 +412,18 @@ export function AccionesArticuloRow({
         dictamenes,
         desenlacesRegistrables,
         rolesDecisor,
+        ubicacionesManuales,
       }),
-    [rutas, dictamenes, desenlacesRegistrables, rolesDecisor],
+    [rutas, dictamenes, desenlacesRegistrables, rolesDecisor, ubicacionesManuales],
+  );
+  const ubicacionesDestino = useMemo(
+    () =>
+      opcionesComandos.ubicacionesManuales.filter(
+        (opcion) =>
+          opcion.codigo.trim().length > 0 &&
+          opcion.codigo !== articulo.ubicacion,
+      ),
+    [opcionesComandos.ubicacionesManuales, articulo.ubicacion],
   );
 
   const puedeAvanzar = permisos.includes("garantias:actualizar");
@@ -380,6 +447,7 @@ export function AccionesArticuloRow({
   const [rol, setRol] = useState("");
   const [pendiente, setPendiente] =
     useState<OperacionArticuloPendiente | null>(null);
+  const [confirmandoNoDevuelto, setConfirmandoNoDevuelto] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -400,6 +468,7 @@ export function AccionesArticuloRow({
     setValor("");
     setRol("");
     setPendiente(null);
+    setConfirmandoNoDevuelto(false);
     setError(null);
   }
 
@@ -410,6 +479,7 @@ export function AccionesArticuloRow({
     setValor("");
     setRol("");
     setPendiente(null);
+    setConfirmandoNoDevuelto(false);
     setError(null);
   }
 
@@ -471,6 +541,19 @@ export function AccionesArticuloRow({
         }
         return { tipo, dictamen: valor as DictamenComando };
       case "cambio-fisico":
+        if (!esCodigoEnCatalogo(opcionesComandos.rolesDecisor, rol)) {
+          return null;
+        }
+        return { tipo, rol_decisor: rol as RolDecisorComando };
+      case "mover":
+        if (!esCodigoEnCatalogo(ubicacionesDestino, valor)) {
+          return null;
+        }
+        return { tipo, ubicacion: valor as UbicacionManualGarantia };
+      case "no-devuelto":
+        if (!rol) {
+          return { tipo };
+        }
         if (!esCodigoEnCatalogo(opcionesComandos.rolesDecisor, rol)) {
           return null;
         }
@@ -551,6 +634,24 @@ export function AccionesArticuloRow({
     });
   }
 
+  function manejarEnvioPanel(tipo: TipoComandoArticulo) {
+    if (!puedeEjecutarComando(permisos, tipo) || enviando) return;
+    const esReintentoNoDevuelto =
+      tipo === "no-devuelto" &&
+      pendiente?.tipo === "comando" &&
+      pendiente.comando.tipo === "no-devuelto" &&
+      Boolean(error);
+    if (tipo === "no-devuelto" && !esReintentoNoDevuelto) {
+      if (!construirComando("no-devuelto")) {
+        setError("Selecciona las opciones requeridas para continuar.");
+        return;
+      }
+      setConfirmandoNoDevuelto(true);
+      return;
+    }
+    enviarComando(tipo);
+  }
+
   const campoEtapaId = `articulo-etapa-${articulo.id}`;
   const campoValorId = `articulo-valor-${articulo.id}`;
   const campoRolId = `articulo-rol-${articulo.id}`;
@@ -570,14 +671,19 @@ export function AccionesArticuloRow({
               codigo: opcion.codigo,
               etiqueta: etiqueta("dictamen", opcion.codigo),
             }))
-        : panel === "desenlace"
-          ? opcionesComandos.desenlaces
-              .filter((opcion) => opcion.codigo.trim().length > 0)
-              .map((opcion) => ({
-                codigo: opcion.codigo,
-                etiqueta: etiqueta("desenlace", opcion.codigo),
-              }))
-          : [];
+        : panel === "mover"
+          ? ubicacionesDestino.map((opcion) => ({
+              codigo: opcion.codigo,
+              etiqueta: etiqueta("ubicacion", opcion.codigo),
+            }))
+          : panel === "desenlace"
+            ? opcionesComandos.desenlaces
+                .filter((opcion) => opcion.codigo.trim().length > 0)
+                .map((opcion) => ({
+                  codigo: opcion.codigo,
+                  etiqueta: etiqueta("desenlace", opcion.codigo),
+                }))
+            : [];
 
   return (
     <div className="mt-3 space-y-2 border-t pt-2.5">
@@ -724,15 +830,22 @@ export function AccionesArticuloRow({
 
       {panel && panel !== "avanzar" && (
         <div className="space-y-2 rounded border bg-muted/30 p-2.5">
+          {panel === "no-devuelto" && (
+            <p className="text-xs text-muted-foreground">
+              Este artículo pasará a espera de destino (standby) sin reemplazo.
+            </p>
+          )}
           <div className="grid gap-2 sm:grid-cols-2">
-            {panel !== "cambio-fisico" && (
+            {panel !== "cambio-fisico" && panel !== "no-devuelto" && (
               <div className="space-y-1">
                 <Label htmlFor={campoValorId} className="text-xs">
                   {panel === "diagnostico"
                     ? "A dónde va"
                     : panel === "dictamen"
                       ? "Dictamen"
-                      : "Destino del original"}
+                      : panel === "mover"
+                        ? "Nueva ubicación"
+                        : "Destino del original"}
                 </Label>
                 <Select
                   key={panel}
@@ -765,7 +878,8 @@ export function AccionesArticuloRow({
 
             {(panel === "diagnostico" ||
               panel === "cambio-fisico" ||
-              panel === "desenlace") && (
+              panel === "desenlace" ||
+              panel === "no-devuelto") && (
               <div className="space-y-1">
                 <Label htmlFor={campoRolId} className="text-xs">
                   Quién decide
@@ -785,7 +899,13 @@ export function AccionesArticuloRow({
                     id={campoRolId}
                     className="mt-1 h-8 bg-background text-xs"
                   >
-                    <SelectValue placeholder="Seleccionar rol" />
+                    <SelectValue
+                      placeholder={
+                        panel === "no-devuelto"
+                          ? "Seleccionar rol (opcional)"
+                          : "Seleccionar rol"
+                      }
+                    />
                   </SelectTrigger>
                   <SelectContent>
                     {opcionesComandos.rolesDecisor
@@ -806,7 +926,7 @@ export function AccionesArticuloRow({
               type="button"
               size="sm"
               disabled={enviando}
-              onClick={() => enviarComando(panel)}
+              onClick={() => manejarEnvioPanel(panel)}
             >
               {enviando
                 ? TEXTOS_ACCION_COMANDO[panel].enviando
@@ -828,6 +948,43 @@ export function AccionesArticuloRow({
           </div>
         </div>
       )}
+
+      <Dialog
+        open={confirmandoNoDevuelto}
+        onOpenChange={(abierto) => {
+          if (!enviando) setConfirmandoNoDevuelto(abierto);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Confirmar artículo no devuelto</DialogTitle>
+            <DialogDescription>
+              El artículo pasará a espera de destino (standby) sin reemplazo.
+              ¿Deseas continuar?
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={enviando}
+              onClick={() => setConfirmandoNoDevuelto(false)}
+            >
+              Volver
+            </Button>
+            <Button
+              type="button"
+              disabled={enviando}
+              onClick={() => {
+                setConfirmandoNoDevuelto(false);
+                enviarComando("no-devuelto");
+              }}
+            >
+              Confirmar no devuelto
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {pendiente?.tipo === "avanzar" && panel === null && error && (
         <div className="flex flex-wrap items-center gap-2">

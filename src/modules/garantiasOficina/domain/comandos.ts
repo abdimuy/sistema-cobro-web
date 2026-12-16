@@ -28,16 +28,30 @@ export interface SolicitudAvanzarArticulo {
   readonly etapa_destino: string;
 }
 
+export const UBICACIONES_MANUALES_GARANTIA = [
+  "en_transito",
+  "almacen_revision",
+  "taller",
+  "proveedor",
+  "almacen_segunda_mano",
+] as const;
+
+export type UbicacionManualGarantia =
+  (typeof UBICACIONES_MANUALES_GARANTIA)[number];
+
 export type TipoComandoArticulo =
   | "diagnostico"
   | "dictamen"
   | "cambio-fisico"
-  | "desenlace";
+  | "desenlace"
+  | "mover"
+  | "no-devuelto";
 
 export interface DatosComandoArticulo {
   readonly ruta?: "proveedor" | "taller";
   readonly dictamen?: "aceptada" | "rechazada" | "sin_falla";
   readonly rol_decisor?: "carpinteria" | "oficina" | "tecnica";
+  readonly ubicacion?: UbicacionManualGarantia;
   readonly desenlace?:
     | "reparado"
     | "reemplazado"
@@ -59,6 +73,14 @@ export type SolicitudComandoArticulo =
     }
   | {
       readonly tipo: "cambio-fisico";
+      readonly rol_decisor?: "carpinteria" | "oficina" | "tecnica";
+    }
+  | {
+      readonly tipo: "mover";
+      readonly ubicacion: UbicacionManualGarantia;
+    }
+  | {
+      readonly tipo: "no-devuelto";
       readonly rol_decisor?: "carpinteria" | "oficina" | "tecnica";
     }
   | {

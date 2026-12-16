@@ -4,6 +4,7 @@ import {
   ETIQUETA_DESCONOCIDA,
   obtenerDesenlacesRegistrables,
   obtenerEtiquetaCatalogo,
+  obtenerUbicacionesManuales,
   type ClaveCatalogoEtiquetas,
 } from "../catalogos";
 
@@ -67,5 +68,26 @@ describe("domain/catalogos", () => {
       { codigo: "merma", etiqueta: "Merma", registrable: true },
     ]);
     expect(obtenerDesenlacesRegistrables(null)).toEqual([]);
+  });
+
+  it("filtra únicamente las 5 ubicaciones manuales válidas y excluye la ubicación actual", () => {
+    const catalogos = makeFakeCatalogosGarantias();
+
+    expect(obtenerUbicacionesManuales(catalogos).map((u) => u.codigo)).toEqual([
+      "en_transito",
+      "almacen_revision",
+      "taller",
+      "proveedor",
+      "almacen_segunda_mano",
+    ]);
+    expect(
+      obtenerUbicacionesManuales(catalogos, "taller").map((u) => u.codigo),
+    ).toEqual([
+      "en_transito",
+      "almacen_revision",
+      "proveedor",
+      "almacen_segunda_mano",
+    ]);
+    expect(obtenerUbicacionesManuales(null)).toEqual([]);
   });
 });

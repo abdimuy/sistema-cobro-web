@@ -10,7 +10,9 @@ export type PermisoGarantia =
 const PERMISOS_COMANDO: Record<TipoComandoArticulo, PermisoGarantia> = {
   diagnostico: "garantias:actualizar",
   dictamen: "garantias:actualizar",
+  mover: "garantias:actualizar",
   "cambio-fisico": "garantias:autorizar",
+  "no-devuelto": "garantias:autorizar",
   desenlace: "garantias:autorizar",
 };
 

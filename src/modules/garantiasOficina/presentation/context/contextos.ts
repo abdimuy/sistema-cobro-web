@@ -28,6 +28,7 @@ export interface ValorGarantiasContext {
   readonly dictamenes: readonly OpcionCatalogo[];
   readonly desenlacesRegistrables: readonly OpcionDesenlace[];
   readonly rolesDecisor: readonly OpcionCatalogo[];
+  readonly ubicacionesManuales: readonly OpcionCatalogo[];
 }
 
 export const GarantiasContext = createContext<ValorGarantiasContext | null>(

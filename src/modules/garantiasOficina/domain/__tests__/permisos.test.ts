@@ -22,21 +22,25 @@ describe("Permisos de Garantías de oficina", () => {
     expect(puedeEjecutarComando(permisos, "desenlace")).toBe(false);
   });
 
-  it("actualizar permite diagnóstico, dictamen y listo", () => {
+  it("actualizar permite diagnóstico, dictamen, mover y listo", () => {
     const permisos = ["garantias:actualizar"];
 
     expect(puedeEjecutarComando(permisos, "diagnostico")).toBe(true);
     expect(puedeEjecutarComando(permisos, "dictamen")).toBe(true);
+    expect(puedeEjecutarComando(permisos, "mover")).toBe(true);
     expect(puedeListoEntrega(permisos)).toBe(true);
     expect(puedeEjecutarComando(permisos, "cambio-fisico")).toBe(false);
+    expect(puedeEjecutarComando(permisos, "no-devuelto")).toBe(false);
   });
 
-  it("autorizar permite cambio físico y desenlace", () => {
+  it("autorizar permite cambio físico, no devuelto y desenlace", () => {
     const permisos = ["garantias:autorizar"];
 
     expect(puedeEjecutarComando(permisos, "cambio-fisico")).toBe(true);
+    expect(puedeEjecutarComando(permisos, "no-devuelto")).toBe(true);
     expect(puedeEjecutarComando(permisos, "desenlace")).toBe(true);
     expect(puedeEjecutarComando(permisos, "diagnostico")).toBe(false);
+    expect(puedeEjecutarComando(permisos, "mover")).toBe(false);
   });
 
   it("cerrar sólo habilita las acciones de cierre", () => {

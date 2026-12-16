@@ -169,12 +169,12 @@ describe("AccionesArticuloRow", () => {
               etiqueta: "Cambio físico servidor",
             },
             {
-              accion: "no_devuelto",
-              etiqueta: "Marcar no devuelto",
-            },
-            {
               accion: "mover_articulo",
               etiqueta: "Mover de ubicación",
+            },
+            {
+              accion: "accion_futura",
+              etiqueta: "Acción futura desconocida",
             },
           ],
         }}
@@ -194,19 +194,19 @@ describe("AccionesArticuloRow", () => {
     expect(
       screen.queryByRole("menuitem", { name: "Enviar a proveedor" }),
     ).toBeNull();
-    // Oculta acciones sin permiso (garantias:autorizar) o sin soporte aún en escritorio.
+    // Oculta acciones sin permiso (garantias:autorizar) o desconocidas.
     expect(
       screen.queryByRole("menuitem", { name: "Cambio físico servidor" }),
     ).toBeNull();
     expect(
-      screen.queryByRole("menuitem", { name: "Marcar no devuelto" }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("menuitem", { name: "Mover de ubicación" }),
+      screen.queryByRole("menuitem", { name: "Acción futura desconocida" }),
     ).toBeNull();
     // Muestra únicamente las acciones permitidas con su etiqueta del servidor.
     expect(
       screen.getByRole("menuitem", { name: "Diagnóstico servidor" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Mover de ubicación" }),
     ).toBeInTheDocument();
 
     await user.click(
@@ -244,7 +244,7 @@ describe("AccionesArticuloRow", () => {
 
     segunda.unmount();
 
-    // Si solo trae acciones no soportadas aún (no_devuelto / mover_articulo), también se oculta.
+    // Si solo trae acciones no soportadas o sin permiso, también se oculta.
     renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
@@ -254,11 +254,11 @@ describe("AccionesArticuloRow", () => {
           etapa: "entregado",
           acciones_disponibles: [
             { accion: "no_devuelto", etiqueta: "Marcar no devuelto" },
-            { accion: "mover_articulo", etiqueta: "Mover de ubicación" },
+            { accion: "accion_futura", etiqueta: "Acción futura desconocida" },
           ],
         }}
         transiciones={[]}
-        permisos={["garantias:actualizar", "garantias:autorizar"]}
+        permisos={["garantias:actualizar"]}
         onSuccess={vi.fn()}
       />,
       { catalogos },
@@ -791,6 +791,16 @@ describe("AccionesArticuloRow", () => {
       botonEnviar: "Registrar destino",
       botonReintentar: "Reintentar destino",
     },
+    {
+      tipo: "mover",
+      botonPrincipal: "Mover de ubicación",
+      itemMenu: "Mover de ubicación",
+      campoLabel: "Nueva ubicación",
+      valorEtiqueta: "Proveedor",
+      requiereRol: false,
+      botonEnviar: "Mover de ubicación",
+      botonReintentar: "Reintentar movimiento",
+    },
   ] as const)(
     "conserva Idempotency-Key y deviceCreatedAt al reintentar comando $tipo tras 422",
     async ({
@@ -831,6 +841,7 @@ describe("AccionesArticuloRow", () => {
                 },
                 { accion: "cambio_fisico", etiqueta: "Cambio físico" },
                 { accion: "registrar_desenlace", etiqueta: "Registrar destino" },
+                { accion: "mover_articulo", etiqueta: "Mover de ubicación" },
               ],
             }}
             transiciones={[]}
@@ -874,4 +885,157 @@ describe("AccionesArticuloRow", () => {
       }
     },
   );
+
+  it("mover_articulo ofrece únicamente las ubicaciones manuales válidas distintas a la actual", async () => {
+    const user = userEvent.setup();
+    const { port } = renderConGarantias(
+      <AccionesArticuloRow
+        garantiaId="gar-1"
+        origen="piso"
+        articulo={{
+          ...articuloBase,
+          ubicacion: "taller",
+          acciones_disponibles: [
+            { accion: "mover_articulo", etiqueta: "Mover de ubicación" },
+          ],
+        }}
+        transiciones={[]}
+        permisos={["garantias:actualizar"]}
+        onSuccess={vi.fn()}
+      />,
+      { catalogos: makeFakeCatalogosGarantias() },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Más acciones" }));
+    await user.click(
+      screen.getByRole("menuitem", { name: "Mover de ubicación" }),
+    );
+    fireEvent.click(screen.getByRole("combobox", { name: "Nueva ubicación" }));
+
+    const opciones = screen
+      .getAllByRole("option")
+      .map((o) => o.textContent ?? "");
+
+    expect(opciones).toEqual([
+      "En tránsito",
+      "Almacén de revisión",
+      "Proveedor",
+      "Almacén de segunda mano",
+    ]);
+    expect(opciones).not.toContain("Taller");
+    expect(opciones).not.toContain("Domicilio del cliente");
+    expect(opciones).not.toContain("Entregado al cliente");
+    expect(opciones).not.toContain("Dado de baja");
+
+    fireEvent.click(screen.getByRole("option", { name: "Almacén de segunda mano" }));
+    fireEvent.click(ultimoBoton("Mover de ubicación"));
+
+    await waitFor(() => {
+      expect(port.ejecutarComandoArticuloCalls).toHaveLength(1);
+    });
+    expect(port.ejecutarComandoArticuloCalls[0].comando).toEqual({
+      tipo: "mover",
+      ubicacion: "almacen_segunda_mano",
+    });
+  });
+
+  it("no_devuelto pide confirmación antes de enviar, acepta rol_decisor opcional y conserva clave al reintentar 422", async () => {
+    const user = userEvent.setup();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
+      const port = new FakeGarantiasPort();
+      port.queueError(
+        "ejecutarComandoArticulo",
+        new DomainError("http_422", "Error de transición."),
+      );
+      const onSuccess = vi.fn();
+
+      renderConGarantias(
+        <AccionesArticuloRow
+          garantiaId="gar-1"
+          origen="cliente"
+          articulo={{
+            ...articuloBase,
+            etapa: "espera_respuesta_cliente",
+            acciones_disponibles: [
+              { accion: "no_devuelto", etiqueta: "Marcar no devuelto" },
+            ],
+          }}
+          transiciones={[]}
+          permisos={["garantias:autorizar"]}
+          onSuccess={onSuccess}
+        />,
+        { port, catalogos: makeFakeCatalogosGarantias() },
+      );
+
+      await user.click(screen.getByRole("button", { name: "Más acciones" }));
+      await user.click(
+        screen.getByRole("menuitem", { name: "Marcar no devuelto" }),
+      );
+
+      expect(
+        screen.getByText(/espera de destino \(standby\) sin reemplazo/i),
+      ).toBeInTheDocument();
+
+      // Primer clic abre el diálogo de confirmación sin enviar aún.
+      fireEvent.click(ultimoBoton("Marcar no devuelto"));
+      expect(
+        screen.getByText("Confirmar artículo no devuelto"),
+      ).toBeInTheDocument();
+      expect(port.ejecutarComandoArticuloCalls).toHaveLength(0);
+
+      // Volver cierra el diálogo sin disparar el comando.
+      fireEvent.click(screen.getByRole("button", { name: "Volver" }));
+      expect(port.ejecutarComandoArticuloCalls).toHaveLength(0);
+
+      // También permite confirmar sin seleccionar rol_decisor (opcional).
+      fireEvent.click(ultimoBoton("Marcar no devuelto"));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Confirmar no devuelto" }),
+      );
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Error de transición.",
+      );
+      expect(port.ejecutarComandoArticuloCalls).toHaveLength(1);
+      expect(port.ejecutarComandoArticuloCalls[0].comando).toEqual({
+        tipo: "no-devuelto",
+      });
+
+      // Reintento tras 422 conserva la misma clave y deviceCreatedAt.
+      vi.setSystemTime(new Date("2026-11-15T10:05:00.000Z"));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reintentar no devuelto" }),
+      );
+
+      await waitFor(() => {
+        expect(port.ejecutarComandoArticuloCalls).toHaveLength(2);
+        expect(onSuccess).toHaveBeenCalledTimes(1);
+      });
+      expect(port.ejecutarComandoArticuloCalls[1].identidad).toEqual(
+        port.ejecutarComandoArticuloCalls[0].identidad,
+      );
+
+      // Nuevo envío eligiendo rol_decisor opcional lo incluye en la solicitud.
+      await user.click(screen.getByRole("button", { name: "Más acciones" }));
+      await user.click(
+        screen.getByRole("menuitem", { name: "Marcar no devuelto" }),
+      );
+      seleccionarOpcion("Quién decide", "Oficina");
+      fireEvent.click(ultimoBoton("Marcar no devuelto"));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Confirmar no devuelto" }),
+      );
+
+      await waitFor(() => {
+        expect(port.ejecutarComandoArticuloCalls).toHaveLength(3);
+      });
+      expect(port.ejecutarComandoArticuloCalls[2].comando).toEqual({
+        tipo: "no-devuelto",
+        rol_decisor: "oficina",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

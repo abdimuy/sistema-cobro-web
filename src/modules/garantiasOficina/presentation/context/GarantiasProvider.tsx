@@ -3,6 +3,7 @@ import type { GarantiasPort } from "../../application/ports/GarantiasPort";
 import {
   obtenerDesenlacesRegistrables,
   obtenerEtiquetaCatalogo,
+  obtenerUbicacionesManuales,
   type CatalogosGarantias,
   type ClaveCatalogoEtiquetas,
 } from "../../domain/catalogos";
@@ -74,6 +75,10 @@ export function GarantiasProvider({
     () => catalogos?.roles_decisor ?? [],
     [catalogos],
   );
+  const ubicacionesManuales = useMemo(
+    () => obtenerUbicacionesManuales(catalogos),
+    [catalogos],
+  );
 
   const catalogosListos =
     catalogos !== null &&
@@ -96,6 +101,7 @@ export function GarantiasProvider({
       dictamenes,
       desenlacesRegistrables,
       rolesDecisor,
+      ubicacionesManuales,
     }),
     [
       port,
@@ -108,6 +114,7 @@ export function GarantiasProvider({
       dictamenes,
       desenlacesRegistrables,
       rolesDecisor,
+      ubicacionesManuales,
     ],
   );
 

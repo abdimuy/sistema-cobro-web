@@ -13,6 +13,7 @@ export type CatalogosGarantiasContextValue = Pick<
   | "dictamenes"
   | "desenlacesRegistrables"
   | "rolesDecisor"
+  | "ubicacionesManuales"
 >;
 
 export function useCatalogosGarantiasContext(): CatalogosGarantiasContextValue {
@@ -33,5 +34,6 @@ export function useCatalogosGarantiasContext(): CatalogosGarantiasContextValue {
     dictamenes: ctx.dictamenes,
     desenlacesRegistrables: ctx.desenlacesRegistrables,
     rolesDecisor: ctx.rolesDecisor,
+    ubicacionesManuales: ctx.ubicacionesManuales,
   };
 }

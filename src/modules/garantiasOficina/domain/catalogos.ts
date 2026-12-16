@@ -1,3 +1,5 @@
+import { UBICACIONES_MANUALES_GARANTIA } from "./comandos";
+
 export interface TransicionGarantia {
   readonly origen: string;
   readonly etapa: string;
@@ -127,4 +129,20 @@ export function obtenerDesenlacesRegistrables(
   catalogos: CatalogosGarantias | null,
 ): readonly OpcionDesenlace[] {
   return (catalogos?.desenlaces ?? []).filter((d) => d.registrable);
+}
+
+const CONJUNTO_UBICACIONES_MANUALES = new Set<string>(
+  UBICACIONES_MANUALES_GARANTIA,
+);
+
+export function obtenerUbicacionesManuales(
+  catalogos: CatalogosGarantias | null,
+  ubicacionActual?: string,
+): readonly OpcionCatalogo[] {
+  const actual = ubicacionActual?.trim();
+  return (catalogos?.ubicaciones_detalle ?? []).filter(
+    (u) =>
+      CONJUNTO_UBICACIONES_MANUALES.has(u.codigo) &&
+      (!actual || u.codigo !== actual),
+  );
 }
