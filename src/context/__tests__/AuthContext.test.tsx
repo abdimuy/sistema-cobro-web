@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   })),
   signInWithEmailAndPassword: vi.fn(),
   signOut: vi.fn(),
-  onAuthStateChanged: vi.fn((_auth: unknown, cb: (user: null) => void) => {
+  onAuthStateChanged: vi.fn((_auth: unknown, cb: (user: unknown) => void) => {
     cb(null);
     return () => {};
   }),
@@ -44,7 +44,7 @@ vi.mock("firebase/auth", () => ({
     mocks.signInWithEmailAndPassword(...args),
   signOut: (...args: unknown[]) => mocks.signOut(...args),
   onAuthStateChanged: (...args: unknown[]) =>
-    mocks.onAuthStateChanged(args[0], args[1] as (user: null) => void),
+    mocks.onAuthStateChanged(args[0], args[1] as (user: unknown) => void),
 }));
 
 vi.mock("firebase/firestore", () => ({
@@ -208,6 +208,45 @@ describe("AuthContext", () => {
     expect(result.current.isAuthenticated).toBe(false);
     expect(firebaseMod.auth.currentUser).toBeNull();
     expect(mocks.signOut).not.toHaveBeenCalled();
+  });
+
+  it("cierra sesión en onAuthStateChanged si el usuario persistido tiene isActive === false", async () => {
+    vi.stubEnv("VITE_AUTH_LOCAL", "false");
+    vi.resetModules();
+
+    mocks.onAuthStateChanged.mockImplementationOnce(
+      (_auth: unknown, cb: (user: unknown) => void) => {
+        void cb({ uid: "uid-persistido-inactivo", email: "inactivo@msp.com" });
+        return () => {};
+      },
+    );
+    mocks.getDoc.mockResolvedValue({
+      exists: () => true,
+      id: "uid-persistido-inactivo",
+      data: () => ({
+        EMAIL: "inactivo@msp.com",
+        ROL: "OPERADOR",
+        isActive: false,
+      }),
+    });
+
+    const { AuthProvider, useAuth } = await import("../AuthContext");
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <AuthProvider>{children}</AuthProvider>
+    );
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(mocks.getDoc).toHaveBeenCalledTimes(1);
+    expect(mocks.signOut).toHaveBeenCalledTimes(1);
+    expect(mocks.updateDoc).not.toHaveBeenCalled();
+    expect(result.current.isAuthenticated).toBe(false);
+    expect(result.current.user).toBeNull();
+    expect(result.current.userData).toBeNull();
+    expect(result.current.error).toBe(
+      "Usuario inactivo. Contacta al administrador.",
+    );
   });
 
   it("deriva el uid local dev-<slug> compatible con usuarios-prueba-local.sh", async () => {

@@ -322,11 +322,18 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
       port.agregarArticuloCalls[0].identidad,
     );
 
-    // Cuando todos los artículos están listos, Listo para entrega se habilita y conserva clave en 422.
+    // Cuando el servidor indica marcar_listo_entrega en siguiente_paso, se habilita y conserva clave en 422.
     port.obtenerResponse = makeFakeDetalleGarantia({
       garantia: {
         ...gEnProcesoNoListo,
         articulos: [makeFakeArticulo({ etapa: "listo_entrega" })],
+        seguimiento: makeFakeSeguimiento({
+          fase: 2,
+          siguiente_paso: {
+            accion: "marcar_listo_entrega",
+            etiqueta: "Marcar listo para entrega",
+          },
+        }),
       },
       eventos: [],
     });
@@ -649,5 +656,199 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
     expect(
       port.ejecutarComandoFolioCalls[2].identidad.claveIdempotencia,
     ).not.toBe(port.ejecutarComandoFolioCalls[1].identidad.claveIdempotencia);
+  });
+
+  it("GarantiaDetalleModal toma Listo para entrega, Iniciar proceso y Cancelar del contrato del servidor y exige descripción al agregar artículo", async () => {
+    const user = userEvent.setup();
+    const port = new FakeGarantiasPort();
+
+    // 1) Folio de piso con artículo en listo_entrega: servidor aún pide avanzar_articulo => botón deshabilitado.
+    port.obtenerResponse = makeFakeDetalleGarantia({
+      garantia: makeFakeGarantia({
+        id: "gar-reglas",
+        folio: "GA-2001",
+        origen: "piso",
+        estado: "en_proceso",
+        articulos: [
+          makeFakeArticulo({ etapa: "listo_entrega", ubicacion: "proveedor" }),
+        ],
+        seguimiento: makeFakeSeguimiento({
+          fase: 2,
+          siguiente_paso: {
+            accion: "avanzar_articulo",
+            etiqueta: "Reingresar a inventario",
+            etapa_destino: "reingresado_inventario",
+          },
+        }),
+      }),
+      eventos: [],
+    });
+
+    const { rerender } = render(
+      <GarantiasProvider port={port} catalogosIniciales={catalogos}>
+        <GarantiaDetalleModal
+          garantiaId="gar-reglas"
+          revision={0}
+          permisos={[
+            "garantias:leer",
+            "garantias:crear",
+            "garantias:actualizar",
+            "garantias:cerrar",
+          ]}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+        />
+      </GarantiasProvider>,
+    );
+
+    const botonListoPiso = await screen.findByRole("button", {
+      name: "Listo para entrega",
+    });
+    expect((botonListoPiso as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      screen.queryByRole("button", { name: "Cancelar garantía" }),
+    ).toBeNull();
+
+    // 2) Folio cuyo único artículo quedó en standby (no devuelto): servidor envía marcar_listo_entrega => botón habilitado.
+    port.obtenerResponse = makeFakeDetalleGarantia({
+      garantia: makeFakeGarantia({
+        id: "gar-reglas",
+        folio: "GA-2001",
+        origen: "cliente",
+        estado: "en_proceso",
+        articulos: [
+          makeFakeArticulo({ etapa: "standby", ubicacion: "almacen_revision" }),
+        ],
+        seguimiento: makeFakeSeguimiento({
+          fase: 2,
+          siguiente_paso: {
+            accion: "marcar_listo_entrega",
+            etiqueta: "Marcar listo para entrega",
+          },
+        }),
+      }),
+      eventos: [],
+    });
+
+    rerender(
+      <GarantiasProvider port={port} catalogosIniciales={catalogos}>
+        <GarantiaDetalleModal
+          garantiaId="gar-reglas"
+          revision={1}
+          permisos={[
+            "garantias:leer",
+            "garantias:crear",
+            "garantias:actualizar",
+            "garantias:cerrar",
+          ]}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+        />
+      </GarantiasProvider>,
+    );
+
+    await waitFor(() =>
+      expect(
+        (
+          screen.getByRole("button", {
+            name: "Listo para entrega",
+          }) as HTMLButtonElement
+        ).disabled,
+      ).toBe(false),
+    );
+    expect(
+      screen.getByRole("button", { name: "Cancelar garantía" }),
+    ).toBeInTheDocument();
+
+    // 3) Folio abierto sin artículos (siguiente_paso = agregar_articulo): no ofrece Iniciar proceso y exige descripción.
+    port.obtenerResponse = makeFakeDetalleGarantia({
+      garantia: makeFakeGarantia({
+        id: "gar-reglas",
+        folio: "GA-2001",
+        estado: "abierto",
+        articulos: [],
+        seguimiento: makeFakeSeguimiento({
+          fase: 1,
+          siguiente_paso: {
+            accion: "agregar_articulo",
+            etiqueta: "Agregar artículo",
+          },
+        }),
+      }),
+      eventos: [],
+    });
+
+    rerender(
+      <GarantiasProvider port={port} catalogosIniciales={catalogos}>
+        <GarantiaDetalleModal
+          garantiaId="gar-reglas"
+          revision={2}
+          permisos={[
+            "garantias:leer",
+            "garantias:crear",
+            "garantias:actualizar",
+            "garantias:cerrar",
+          ]}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+        />
+      </GarantiasProvider>,
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Iniciar proceso" }),
+      ).toBeNull(),
+    );
+
+    await user.click(screen.getByRole("button", { name: "Agregar artículo" }));
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Clave del artículo" }),
+      { target: { value: "MESA-01" } },
+    );
+    await user.click(screen.getByRole("button", { name: "Guardar artículo" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Revisa la clave y la descripción del artículo.",
+    );
+    expect(port.agregarArticuloCalls).toHaveLength(0);
+
+    // 4) Folio abierto con siguiente_paso = iniciar_proceso: sí muestra Iniciar proceso.
+    port.obtenerResponse = makeFakeDetalleGarantia({
+      garantia: makeFakeGarantia({
+        id: "gar-reglas",
+        folio: "GA-2001",
+        estado: "abierto",
+        articulos: [makeFakeArticulo()],
+        seguimiento: makeFakeSeguimiento({
+          fase: 1,
+          siguiente_paso: {
+            accion: "iniciar_proceso",
+            etiqueta: "Iniciar proceso",
+          },
+        }),
+      }),
+      eventos: [],
+    });
+
+    rerender(
+      <GarantiasProvider port={port} catalogosIniciales={catalogos}>
+        <GarantiaDetalleModal
+          garantiaId="gar-reglas"
+          revision={3}
+          permisos={[
+            "garantias:leer",
+            "garantias:crear",
+            "garantias:actualizar",
+            "garantias:cerrar",
+          ]}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+        />
+      </GarantiasProvider>,
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "Iniciar proceso" }),
+    ).toBeInTheDocument();
   });
 });

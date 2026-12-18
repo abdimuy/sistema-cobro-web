@@ -227,10 +227,31 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
       created_at: "2026-11-10T18:00:00Z",
       cerrado_en: "2026-12-03T18:00:00Z",
     });
+    const gEnProveedor = makeFakeGarantia({
+      id: "g-3",
+      folio: "GA-002760",
+      estado: "en_proceso",
+      origen: "cliente",
+      created_at: "2026-11-12T18:00:00Z",
+      articulos: [
+        {
+          id: "art-prov",
+          garantia_id: "g-3",
+          rol: "original",
+          clave: "SOF-01",
+          description: "Sofá en proveedor",
+          etapa: "enviado_proveedor",
+          ubicacion: "proveedor",
+          created_at: "2026-11-12T18:00:00Z",
+          updated_at: "2026-11-12T18:00:00Z",
+          acciones_disponibles: [],
+        },
+      ],
+    });
 
     renderConGarantias(
       <GarantiasTabla
-        items={[gAbierta, gCerrada]}
+        items={[gAbierta, gCerrada, gEnProveedor]}
         catalogos={catalogos}
         etiqueta={(cat, cod) =>
           cat === "estado"
@@ -283,6 +304,18 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
     // Folio cerrado => no ofrece Cancelar garantía.
     await user.click(
       screen.getByRole("button", { name: "Acciones del folio GA-002750" }),
+    );
+    expect(
+      screen.getByRole("menuitem", { name: "Ver detalle" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: "Cancelar garantía" }),
+    ).toBeNull();
+
+    // Folio en proceso con artículo en proveedor => no ofrece Cancelar garantía.
+    await user.keyboard("{Escape}");
+    await user.click(
+      screen.getByRole("button", { name: "Acciones del folio GA-002760" }),
     );
     expect(
       screen.getByRole("menuitem", { name: "Ver detalle" }),

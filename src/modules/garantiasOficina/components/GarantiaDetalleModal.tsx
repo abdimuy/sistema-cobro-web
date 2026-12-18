@@ -35,7 +35,11 @@ import type {
   Garantia,
   ImagenGarantia,
 } from "../domain/garantia";
-import { puedeCerrarGarantia, puedeListoEntrega } from "../domain/permisos";
+import {
+  puedeCancelarGarantia,
+  puedeCerrarGarantia,
+  puedeListoEntrega,
+} from "../domain/permisos";
 import { mensajeErrorGarantias } from "../infrastructure/mappers/errorMapper";
 import { useCatalogosGarantiasContext } from "../presentation/context/useCatalogosGarantiasContext";
 import { useGarantiasPort } from "../presentation/context/useGarantiasPort";
@@ -54,13 +58,6 @@ interface Props {
   onClose: () => void;
   onSuccess: () => void;
 }
-
-const ETAPAS_NO_DEVOLVER = new Set([
-  "standby",
-  "segunda_mano",
-  "desarmado",
-  "merma",
-]);
 
 function esImagenFirma(imagen: ImagenGarantia): boolean {
   const tipo =
@@ -213,7 +210,12 @@ export function GarantiaDetalleModal({
     if (!detalle || !puedeCrear || enviandoAgregar) return;
     const claveLimpia = claveArticulo.trim();
     const descripcionLimpia = descripcionArticulo.trim();
-    if (!claveLimpia || claveLimpia.length > 50 || descripcionArticulo.length > 500) {
+    if (
+      !claveLimpia ||
+      claveLimpia.length > 50 ||
+      !descripcionLimpia ||
+      descripcionLimpia.length > 500
+    ) {
       setErrorAgregar("Revisa la clave y la descripción del artículo.");
       return;
     }
@@ -294,16 +296,14 @@ export function GarantiaDetalleModal({
   const domicilio = garantia ? formatearDomicilio(garantia) : null;
   const diasAbierto = garantia ? diasAbiertoGarantia(garantia) : 0;
 
-  const articulosADevolver =
-    garantia?.articulos.filter((a) => !ETAPAS_NO_DEVOLVER.has(a.etapa)) ?? [];
-  const todosListosParaEntrega =
-    articulosADevolver.length > 0 &&
-    articulosADevolver.every(
-      (a) =>
-        a.etapa === "listo_entrega" ||
-        a.etapa === "entregado" ||
-        a.etapa === "reingresado_inventario",
-    );
+  const accionSiguienteFolio = garantia?.seguimiento?.siguiente_paso?.accion;
+  const puedeIniciarProceso =
+    puedeActualizar && accionSiguienteFolio === "iniciar_proceso";
+  const puedeMarcarListoEntrega =
+    puedeActualizar && accionSiguienteFolio === "marcar_listo_entrega";
+  const esCancelable = garantia
+    ? puedeCancelarGarantia(garantia, permisos)
+    : false;
 
   const esTerminal =
     garantia?.estado === "cerrado" || garantia?.estado === "cancelado";
@@ -932,20 +932,18 @@ export function GarantiaDetalleModal({
             {/* Barra de acciones inferior */}
             <footer className="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 bg-background px-6 py-3">
               <div>
-                {puedeCerrar &&
-                  (garantia.estado === "abierto" ||
-                    garantia.estado === "en_proceso") && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={enviandoFooter}
-                      onClick={() => setCancelarAbierto(true)}
-                      className="border border-red-500/30 text-red-600 hover:border-red-500/50 hover:bg-red-500/10 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
-                    >
-                      Cancelar garantía
-                    </Button>
-                  )}
+                {esCancelable && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={enviandoFooter}
+                    onClick={() => setCancelarAbierto(true)}
+                    className="border border-red-500/30 text-red-600 hover:border-red-500/50 hover:bg-red-500/10 hover:text-red-700 dark:text-red-400 dark:hover:text-red-300"
+                  >
+                    Cancelar garantía
+                  </Button>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -955,7 +953,7 @@ export function GarantiaDetalleModal({
                   </span>
                 )}
 
-                {garantia.estado === "abierto" && puedeActualizar && (
+                {garantia.estado === "abierto" && puedeIniciarProceso && (
                   <Button
                     type="button"
                     size="sm"
@@ -980,11 +978,11 @@ export function GarantiaDetalleModal({
                   <Button
                     type="button"
                     size="sm"
-                    disabled={enviandoFooter || !todosListosParaEntrega}
+                    disabled={enviandoFooter || !puedeMarcarListoEntrega}
                     title={
-                      todosListosParaEntrega
+                      puedeMarcarListoEntrega
                         ? undefined
-                        : "Todos los artículos a devolver deben estar listos para entrega"
+                        : "Completa los pasos pendientes de los artículos antes de marcar listo para entrega"
                     }
                     onClick={() => void ejecutarComandoFooter("listo-entrega")}
                   >

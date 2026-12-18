@@ -108,27 +108,8 @@ describe("Nuevos comandos de Garantías Oficina", () => {
     );
   });
 
-  it("marca un artículo como no devuelto con rol_decisor opcional e idempotencia", async () => {
+  it("marca un artículo como no devuelto con rol_decisor obligatorio e idempotencia", async () => {
     const { adapter, post } = crearAdapter();
-
-    await adapter.ejecutarComandoArticulo(
-      "folio-1",
-      "articulo-1",
-      { tipo: "no-devuelto" },
-      identidad,
-    );
-
-    expect(post).toHaveBeenLastCalledWith(
-      "/garantias/folio-1/articulos/articulo-1/no-devuelto",
-      {
-        device_created_at: identidad.deviceCreatedAt,
-      },
-      expect.objectContaining({
-        headers: {
-          "Idempotency-Key": identidad.claveIdempotencia,
-        },
-      }),
-    );
 
     await adapter.ejecutarComandoArticulo(
       "folio-1",
@@ -137,7 +118,8 @@ describe("Nuevos comandos de Garantías Oficina", () => {
       identidad,
     );
 
-    expect(post).toHaveBeenLastCalledWith(
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith(
       "/garantias/folio-1/articulos/articulo-1/no-devuelto",
       {
         rol_decisor: "oficina",

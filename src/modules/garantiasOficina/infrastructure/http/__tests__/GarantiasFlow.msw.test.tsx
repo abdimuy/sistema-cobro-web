@@ -6,7 +6,10 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { server } from "../../../../../test/msw/server";
 import { garantiasOficinaHandlers } from "../../../../../test/msw/handlers/garantiasOficina";
 import { DomainError } from "../../../domain/errors";
-import { nuevaIdentidadComando } from "../../../domain/comandos";
+import {
+  nuevaIdentidadComando,
+  type SolicitudComandoArticulo,
+} from "../../../domain/comandos";
 import { GarantiasProvider } from "../../../presentation/context/GarantiasProvider";
 import { useCatalogosGarantias } from "../../../presentation/hooks/useCatalogosGarantias";
 import { useContadoresGarantias } from "../../../presentation/hooks/useContadoresGarantias";
@@ -690,12 +693,16 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
       { tipo: "mover", ubicacion: "almacen_revision" },
       idMover,
     );
-    await adapter.ejecutarComandoArticulo(
-      "gar-1",
-      "art-1",
-      { tipo: "no-devuelto" },
-      idNoDevueltoSinRol,
-    );
+    await expect(
+      adapter.ejecutarComandoArticulo(
+        "gar-1",
+        "art-1",
+        { tipo: "no-devuelto" } as unknown as SolicitudComandoArticulo,
+        idNoDevueltoSinRol,
+      ),
+    ).rejects.toMatchObject({
+      code: "warranty_decision_role_required",
+    });
     await adapter.ejecutarComandoArticulo(
       "gar-1",
       "art-1",
@@ -713,15 +720,6 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
           device_created_at: idMover.deviceCreatedAt,
         },
         key: idMover.claveIdempotencia,
-      },
-      {
-        id: "gar-1",
-        articuloId: "art-1",
-        comando: "no-devuelto",
-        body: {
-          device_created_at: idNoDevueltoSinRol.deviceCreatedAt,
-        },
-        key: idNoDevueltoSinRol.claveIdempotencia,
       },
       {
         id: "gar-1",

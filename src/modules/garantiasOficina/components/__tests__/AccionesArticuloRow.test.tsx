@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   FakeGarantiasPort,
@@ -706,6 +706,18 @@ describe("AccionesArticuloRow", () => {
               etiqueta: "Elegir siguiente etapa",
               articulo_id: "art-1",
             },
+            acciones_disponibles: [
+              {
+                accion: "avanzar_articulo",
+                etiqueta: "Etapa inventada 1",
+                etapa_destino: "etapa_inv_1",
+              },
+              {
+                accion: "avanzar_articulo",
+                etiqueta: "Etapa inventada 2",
+                etapa_destino: "etapa_inv_2",
+              },
+            ],
           }}
           transiciones={[
             {
@@ -723,8 +735,9 @@ describe("AccionesArticuloRow", () => {
       await user.click(
         screen.getByRole("button", { name: "Elegir siguiente etapa" }),
       );
-      seleccionarOpcion("Siguiente etapa", "Etapa inventada 2");
-      fireEvent.click(screen.getByRole("button", { name: "Confirmar avance" }));
+      await user.click(
+        screen.getByRole("menuitem", { name: "Etapa inventada 2" }),
+      );
 
       expect(await screen.findByRole("alert")).toHaveTextContent(
         "Transición rechazada.",
@@ -748,6 +761,108 @@ describe("AccionesArticuloRow", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("respuesta_cliente sale únicamente de acciones_disponibles y no duplica opciones en Más acciones", async () => {
+    const user = userEvent.setup();
+    const port = new FakeGarantiasPort();
+
+    const { container, unmount } = renderConGarantias(
+      <AccionesArticuloRow
+        garantiaId="gar-1"
+        origen="cliente"
+        articulo={{
+          ...articuloBase,
+          etapa: "espera_respuesta_cliente",
+          siguiente_paso: {
+            accion: "respuesta_cliente",
+            etiqueta: "Registrar respuesta del cliente",
+            articulo_id: "art-1",
+          },
+          acciones_disponibles: [],
+        }}
+        transiciones={[
+          {
+            origen: "cliente",
+            etapa: "espera_respuesta_cliente",
+            siguientes: ["listo_entrega"],
+          },
+        ]}
+        permisos={["garantias:actualizar", "garantias:autorizar"]}
+        onSuccess={vi.fn()}
+      />,
+      { port, catalogos: makeFakeCatalogosGarantias() },
+    );
+
+    expect(container).toBeEmptyDOMElement();
+    unmount();
+
+    renderConGarantias(
+      <AccionesArticuloRow
+        garantiaId="gar-1"
+        origen="cliente"
+        articulo={{
+          ...articuloBase,
+          etapa: "espera_respuesta_cliente",
+          siguiente_paso: {
+            accion: "respuesta_cliente",
+            etiqueta: "Registrar respuesta del cliente",
+            articulo_id: "art-1",
+          },
+          acciones_disponibles: [
+            {
+              accion: "avanzar_articulo",
+              etiqueta: "Marcar listo para entrega",
+              etapa_destino: "listo_entrega",
+            },
+            {
+              accion: "cambio_fisico",
+              etiqueta: "Autorizar cambio físico",
+            },
+            {
+              accion: "no_devuelto",
+              etiqueta: "Marcar no devuelto",
+            },
+            {
+              accion: "mover_articulo",
+              etiqueta: "Mover de ubicación",
+            },
+          ],
+        }}
+        transiciones={[]}
+        permisos={["garantias:actualizar", "garantias:autorizar"]}
+        onSuccess={vi.fn()}
+      />,
+      { port, catalogos: makeFakeCatalogosGarantias() },
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: "Registrar respuesta del cliente" }),
+    );
+    expect(
+      screen.getByRole("menuitem", { name: "Marcar listo para entrega" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Autorizar cambio físico" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Marcar no devuelto" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: "Mover de ubicación" }),
+    ).toBeNull();
+
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "Más acciones" }));
+    expect(
+      screen.getByRole("menuitem", { name: "Mover de ubicación" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: "Autorizar cambio físico" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("menuitem", { name: "Marcar no devuelto" }),
+    ).toBeNull();
   });
 
   it.each([
@@ -939,7 +1054,7 @@ describe("AccionesArticuloRow", () => {
     });
   });
 
-  it("no_devuelto pide confirmación antes de enviar, acepta rol_decisor opcional y conserva clave al reintentar 422", async () => {
+  it("no_devuelto exige rol_decisor, pide confirmación antes de enviar y conserva clave al reintentar 422", async () => {
     const user = userEvent.setup();
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
@@ -975,21 +1090,36 @@ describe("AccionesArticuloRow", () => {
       );
 
       expect(
-        screen.getByText(/espera de destino \(standby\) sin reemplazo/i),
+        screen.getByText(/en espera de destino sin reemplazo/i),
       ).toBeInTheDocument();
+      expect(screen.queryByText(/standby/i)).toBeNull();
 
-      // Primer clic abre el diálogo de confirmación sin enviar aún.
+      // Sin rol_decisor no abre confirmación ni envía el comando.
       fireEvent.click(ultimoBoton("Marcar no devuelto"));
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Selecciona las opciones requeridas para continuar.",
+      );
+      expect(screen.queryByText("Confirmar artículo no devuelto")).toBeNull();
+      expect(port.ejecutarComandoArticuloCalls).toHaveLength(0);
+
+      // Seleccionando rol decisor abre diálogo de confirmación sin enviar aún.
+      seleccionarOpcion("Quién decide", "Oficina");
+      fireEvent.click(ultimoBoton("Marcar no devuelto"));
+      const dialogo = screen.getByRole("dialog");
       expect(
-        screen.getByText("Confirmar artículo no devuelto"),
+        within(dialogo).getByText("Confirmar artículo no devuelto"),
       ).toBeInTheDocument();
+      expect(
+        within(dialogo).getByText(/en espera de destino sin reemplazo/i),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/standby/i)).toBeNull();
       expect(port.ejecutarComandoArticuloCalls).toHaveLength(0);
 
       // Volver cierra el diálogo sin disparar el comando.
       fireEvent.click(screen.getByRole("button", { name: "Volver" }));
       expect(port.ejecutarComandoArticuloCalls).toHaveLength(0);
 
-      // También permite confirmar sin seleccionar rol_decisor (opcional).
+      // Confirmar envía el comando con rol_decisor obligatorio.
       fireEvent.click(ultimoBoton("Marcar no devuelto"));
       fireEvent.click(
         screen.getByRole("button", { name: "Confirmar no devuelto" }),
@@ -1000,6 +1130,7 @@ describe("AccionesArticuloRow", () => {
       expect(port.ejecutarComandoArticuloCalls).toHaveLength(1);
       expect(port.ejecutarComandoArticuloCalls[0].comando).toEqual({
         tipo: "no-devuelto",
+        rol_decisor: "oficina",
       });
 
       // Reintento tras 422 conserva la misma clave y deviceCreatedAt.
@@ -1015,25 +1146,6 @@ describe("AccionesArticuloRow", () => {
       expect(port.ejecutarComandoArticuloCalls[1].identidad).toEqual(
         port.ejecutarComandoArticuloCalls[0].identidad,
       );
-
-      // Nuevo envío eligiendo rol_decisor opcional lo incluye en la solicitud.
-      await user.click(screen.getByRole("button", { name: "Más acciones" }));
-      await user.click(
-        screen.getByRole("menuitem", { name: "Marcar no devuelto" }),
-      );
-      seleccionarOpcion("Quién decide", "Oficina");
-      fireEvent.click(ultimoBoton("Marcar no devuelto"));
-      fireEvent.click(
-        screen.getByRole("button", { name: "Confirmar no devuelto" }),
-      );
-
-      await waitFor(() => {
-        expect(port.ejecutarComandoArticuloCalls).toHaveLength(3);
-      });
-      expect(port.ejecutarComandoArticuloCalls[2].comando).toEqual({
-        tipo: "no-devuelto",
-        rol_decisor: "oficina",
-      });
     } finally {
       vi.useRealTimers();
     }

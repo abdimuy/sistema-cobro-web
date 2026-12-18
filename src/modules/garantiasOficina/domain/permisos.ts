@@ -1,4 +1,5 @@
 import type { TipoComandoArticulo } from "./comandos";
+import type { Garantia } from "./garantia";
 
 export type PermisoGarantia =
   | "garantias:leer"
@@ -39,4 +40,25 @@ export function puedeCerrarGarantia(
   permisos: readonly string[],
 ): boolean {
   return permisos.includes("garantias:cerrar");
+}
+
+export function tieneArticuloFueraDelTaller(
+  garantia: Pick<Garantia, "articulos">,
+): boolean {
+  return garantia.articulos.some(
+    (articulo) =>
+      articulo.ubicacion === "proveedor" ||
+      articulo.ubicacion === "en_transito",
+  );
+}
+
+export function puedeCancelarGarantia(
+  garantia: Pick<Garantia, "estado" | "articulos">,
+  permisos: readonly string[],
+): boolean {
+  return (
+    puedeCerrarGarantia(permisos) &&
+    (garantia.estado === "abierto" || garantia.estado === "en_proceso") &&
+    !tieneArticuloFueraDelTaller(garantia)
+  );
 }

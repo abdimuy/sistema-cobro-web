@@ -300,7 +300,24 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       if (user) {
         const userData = await fetchUserData(user);
 
-        if (userData?.DEVICE_PROTECTION_ENABLED) {
+        if (!userData || userData.isActive === false) {
+          await signOut(auth);
+          setState({
+            user: null,
+            userData: null,
+            loading: false,
+            error:
+              userData?.isActive === false
+                ? 'Usuario inactivo. Contacta al administrador.'
+                : null,
+            isAuthenticated: false,
+            deviceBlocked: false,
+            deviceInfo: null,
+          });
+          return;
+        }
+
+        if (userData.DEVICE_PROTECTION_ENABLED) {
           const { blocked, deviceInfo } = await checkDeviceAuthorization(
             userData,
             user.uid
@@ -321,15 +338,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           }
         }
 
-        if (userData) {
-          saveDesktopVersion(user.uid);
-        }
+        saveDesktopVersion(user.uid);
 
         setState(prev => ({
           ...prev,
           user,
           userData,
-          isAuthenticated: !!userData,
+          isAuthenticated: true,
           loading: false,
           deviceBlocked: false,
           deviceInfo: null,

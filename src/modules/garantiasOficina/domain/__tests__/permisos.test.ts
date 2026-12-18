@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { makeFakeArticulo } from "../../application/__tests__/fakeGarantiasPort";
 import {
+  puedeCancelarGarantia,
   puedeEjecutarComando,
   puedeLeerGarantias,
   puedeListoEntrega,
@@ -49,5 +51,55 @@ describe("Permisos de Garantías de oficina", () => {
     expect(puedeCerrarGarantia(permisos)).toBe(true);
     expect(puedeEjecutarComando(permisos, "dictamen")).toBe(false);
     expect(puedeListoEntrega(permisos)).toBe(false);
+  });
+
+  it("puedeCancelarGarantia bloquea folios con artículos en proveedor o en tránsito", () => {
+    const permisos = ["garantias:cerrar"];
+
+    expect(
+      puedeCancelarGarantia(
+        {
+          estado: "en_proceso",
+          articulos: [makeFakeArticulo({ ubicacion: "taller" })],
+        },
+        permisos,
+      ),
+    ).toBe(true);
+    expect(
+      puedeCancelarGarantia(
+        {
+          estado: "abierto",
+          articulos: [makeFakeArticulo({ ubicacion: "almacen_revision" })],
+        },
+        permisos,
+      ),
+    ).toBe(true);
+    expect(
+      puedeCancelarGarantia(
+        {
+          estado: "en_proceso",
+          articulos: [makeFakeArticulo({ ubicacion: "proveedor" })],
+        },
+        permisos,
+      ),
+    ).toBe(false);
+    expect(
+      puedeCancelarGarantia(
+        {
+          estado: "en_proceso",
+          articulos: [makeFakeArticulo({ ubicacion: "en_transito" })],
+        },
+        permisos,
+      ),
+    ).toBe(false);
+    expect(
+      puedeCancelarGarantia(
+        {
+          estado: "cerrado",
+          articulos: [makeFakeArticulo({ ubicacion: "taller" })],
+        },
+        permisos,
+      ),
+    ).toBe(false);
   });
 });

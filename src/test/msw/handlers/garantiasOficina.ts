@@ -229,6 +229,25 @@ function errorBusquedaDemasiadoLarga(url: URL) {
   );
 }
 
+function errorRolDecisorFaltante(
+  comando: string,
+  body: Record<string, unknown>,
+) {
+  if (comando !== "no-devuelto") return null;
+  const rol = typeof body.rol_decisor === "string" ? body.rol_decisor.trim() : "";
+  if (rol) return null;
+  return HttpResponse.json(
+    {
+      title: "Unprocessable Entity",
+      status: 422,
+      detail: "El rol decisor es obligatorio.",
+      code: "warranty_decision_role_required",
+      errors: [{ message: "code=warranty_decision_role_required" }],
+    },
+    { status: 422 },
+  );
+}
+
 export function garantiasOficinaHandlers(
   opts: GarantiasOficinaHandlerOptions = {},
 ) {
@@ -320,11 +339,14 @@ export function garantiasOficinaHandlers(
       async ({ params, request }) => {
         const body = (await request.json()) as Record<string, unknown>;
         const idempotencyKey = request.headers.get("Idempotency-Key");
+        const comando = String(params.comando);
+        const errorRol = errorRolDecisorFaltante(comando, body);
+        if (errorRol) return errorRol;
         if (o.comandoArticulo?.handler) {
           return o.comandoArticulo.handler({
             id: String(params.id),
             articuloId: String(params.aid),
-            comando: String(params.comando),
+            comando,
             body,
             idempotencyKey,
           });

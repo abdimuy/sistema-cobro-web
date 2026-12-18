@@ -23,7 +23,7 @@ import type {
 } from "../domain/catalogos";
 import { formatearFechaConAnioGarantia } from "../domain/fechas";
 import type { Garantia } from "../domain/garantia";
-import { puedeCerrarGarantia } from "../domain/permisos";
+import { puedeCancelarGarantia } from "../domain/permisos";
 import { FaseGarantiaCell } from "./FaseGarantiaCell";
 import {
   COLUMNAS_BANDEJA,
@@ -71,7 +71,6 @@ export function GarantiasTabla({
   const columnas = COLUMNAS_BANDEJA.filter((c) =>
     columnasVisibles.includes(c.id),
   );
-  const puedeCancelar = puedeCerrarGarantia(permisos);
   const paddingCelda = PADDING_DENSIDAD[densidad];
 
   return (
@@ -95,9 +94,7 @@ export function GarantiasTabla({
           <TableBody>
             {items.map((g) => {
               const resumen = construirResumenFilaBandeja(g, catalogos);
-              const esCancelable =
-                puedeCancelar &&
-                (g.estado === "abierto" || g.estado === "en_proceso");
+              const esCancelable = puedeCancelarGarantia(g, permisos);
               const origenEtiqueta = etiqueta("origen", g.origen);
 
               return (

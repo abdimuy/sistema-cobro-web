@@ -54,13 +54,13 @@ interface Props {
   garantiaId: string;
   origen: string;
   articulo: ArticuloGarantia;
-  transiciones: readonly TransicionGarantia[];
+  transiciones?: readonly TransicionGarantia[];
   permisos: readonly string[];
   onSuccess: () => void;
   onAgregarArticulo?: () => void;
 }
 
-type PanelArticulo = "avanzar" | TipoComandoArticulo | null;
+type PanelArticulo = TipoComandoArticulo | null;
 
 type OperacionArticuloPendiente =
   | {
@@ -172,7 +172,11 @@ type AccionPrincipal =
       readonly etapaDestino: string;
       readonly etiqueta: string;
     }
-  | { readonly kind: "avanzar-multiple"; readonly etiqueta: string }
+  | {
+      readonly kind: "respuesta-cliente";
+      readonly opciones: readonly AccionMenuArticulo[];
+      readonly etiqueta: string;
+    }
   | {
       readonly kind: "comando";
       readonly tipo: TipoComandoArticulo;
@@ -277,6 +281,9 @@ function coincideConAccionPrincipal(
   accionPrincipal: AccionPrincipal | null,
 ): boolean {
   if (!accionPrincipal) return false;
+  if (accionPrincipal.kind === "respuesta-cliente") {
+    return accionPrincipal.opciones.some((opcion) => opcion.key === item.key);
+  }
   if (item.kind === "avanzar") {
     return (
       accionPrincipal.kind === "avanzar-unico" &&
@@ -288,10 +295,18 @@ function coincideConAccionPrincipal(
   );
 }
 
+function esOpcionRespuestaCliente(item: AccionMenuArticulo): boolean {
+  return (
+    item.kind === "avanzar" ||
+    item.tipo === "cambio-fisico" ||
+    item.tipo === "no-devuelto"
+  );
+}
+
 function resolverAccionPrincipal(
   siguientePaso: SiguientePasoGarantia | undefined,
   puedeAvanzar: boolean,
-  siguientes: readonly string[],
+  accionesDisponiblesPermitidas: readonly AccionMenuArticulo[],
   permisos: readonly string[],
   puedeAgregar: boolean,
 ): AccionPrincipal | null {
@@ -353,28 +368,31 @@ function resolverAccionPrincipal(
             etiqueta: siguientePaso.etiqueta,
           }
         : null;
-    case "respuesta_cliente":
-      if (puedeAvanzar && siguientePaso.etapa_destino) {
-        return {
-          kind: "avanzar-unico",
-          etapaDestino: siguientePaso.etapa_destino,
-          etiqueta: siguientePaso.etiqueta,
-        };
+    case "respuesta_cliente": {
+      const opciones = accionesDisponiblesPermitidas.filter(
+        esOpcionRespuestaCliente,
+      );
+      if (opciones.length === 0) return null;
+      if (opciones.length === 1) {
+        const unica = opciones[0];
+        return unica.kind === "avanzar"
+          ? {
+              kind: "avanzar-unico",
+              etapaDestino: unica.etapaDestino,
+              etiqueta: siguientePaso.etiqueta,
+            }
+          : {
+              kind: "comando",
+              tipo: unica.tipo,
+              etiqueta: siguientePaso.etiqueta,
+            };
       }
-      if (puedeEjecutarComando(permisos, "cambio-fisico")) {
-        return {
-          kind: "comando",
-          tipo: "cambio-fisico",
-          etiqueta: siguientePaso.etiqueta,
-        };
-      }
-      if (puedeAvanzar && siguientes.length > 0) {
-        return {
-          kind: "avanzar-multiple",
-          etiqueta: siguientePaso.etiqueta,
-        };
-      }
-      return null;
+      return {
+        kind: "respuesta-cliente",
+        opciones,
+        etiqueta: siguientePaso.etiqueta,
+      };
+    }
     case "agregar_articulo":
       return puedeAgregar
         ? {
@@ -389,9 +407,7 @@ function resolverAccionPrincipal(
 
 export function AccionesArticuloRow({
   garantiaId,
-  origen,
   articulo,
-  transiciones,
   permisos,
   onSuccess,
   onAgregarArticulo,
@@ -428,21 +444,20 @@ export function AccionesArticuloRow({
 
   const puedeAvanzar = permisos.includes("garantias:actualizar");
   const puedeCrear = permisos.includes("garantias:crear");
-  const siguientes =
-    transiciones
-      .find((t) => t.origen === origen && t.etapa === articulo.etapa)
-      ?.siguientes.filter((etapa) => etapa.trim().length > 0) ?? [];
+
+  const accionesDisponiblesPermitidas = articulo.acciones_disponibles
+    .map((item) => mapearAccionDisponible(item, puedeAvanzar, permisos))
+    .filter((item): item is AccionMenuArticulo => item !== null);
 
   const accionPrincipal = resolverAccionPrincipal(
     articulo.siguiente_paso,
     puedeAvanzar,
-    siguientes,
+    accionesDisponiblesPermitidas,
     permisos,
     puedeCrear && Boolean(onAgregarArticulo),
   );
 
   const [panel, setPanel] = useState<PanelArticulo>(null);
-  const [etapaDestino, setEtapaDestino] = useState("");
   const [valor, setValor] = useState("");
   const [rol, setRol] = useState("");
   const [pendiente, setPendiente] =
@@ -451,10 +466,9 @@ export function AccionesArticuloRow({
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const accionesMenu = articulo.acciones_disponibles
-    .map((item) => mapearAccionDisponible(item, puedeAvanzar, permisos))
-    .filter((item): item is AccionMenuArticulo => item !== null)
-    .filter((item) => !coincideConAccionPrincipal(item, accionPrincipal));
+  const accionesMenu = accionesDisponiblesPermitidas.filter(
+    (item) => !coincideConAccionPrincipal(item, accionPrincipal),
+  );
 
   const hayMasAcciones = accionesMenu.length > 0;
 
@@ -464,7 +478,6 @@ export function AccionesArticuloRow({
 
   function reiniciarEstado() {
     setPanel(null);
-    setEtapaDestino("");
     setValor("");
     setRol("");
     setPendiente(null);
@@ -475,7 +488,6 @@ export function AccionesArticuloRow({
   function seleccionarPanel(nuevo: PanelArticulo) {
     if (enviando) return;
     setPanel((actual) => (actual === nuevo ? null : nuevo));
-    setEtapaDestino("");
     setValor("");
     setRol("");
     setPendiente(null);
@@ -551,9 +563,6 @@ export function AccionesArticuloRow({
         }
         return { tipo, ubicacion: valor as UbicacionManualGarantia };
       case "no-devuelto":
-        if (!rol) {
-          return { tipo };
-        }
         if (!esCodigoEnCatalogo(opcionesComandos.rolesDecisor, rol)) {
           return null;
         }
@@ -574,7 +583,6 @@ export function AccionesArticuloRow({
   }
 
   function esDestinoPermitido(destino: string): boolean {
-    if (siguientes.includes(destino)) return true;
     if (
       articulo.acciones_disponibles.some(
         (a) =>
@@ -587,9 +595,8 @@ export function AccionesArticuloRow({
     const sp = articulo.siguiente_paso;
     return (
       Boolean(sp?.etapa_destino) &&
-      (sp?.accion === "avanzar_articulo" ||
-        sp?.accion === "respuesta_cliente") &&
-      sp?.etapa_destino === destino
+      sp?.accion === "avanzar_articulo" &&
+      sp?.etapa_destino?.trim() === destino
     );
   }
 
@@ -652,7 +659,6 @@ export function AccionesArticuloRow({
     enviarComando(tipo);
   }
 
-  const campoEtapaId = `articulo-etapa-${articulo.id}`;
   const campoValorId = `articulo-valor-${articulo.id}`;
   const campoRolId = `articulo-rol-${articulo.id}`;
 
@@ -702,15 +708,35 @@ export function AccionesArticuloRow({
             </Button>
           )}
 
-          {accionPrincipal?.kind === "avanzar-multiple" && (
-            <Button
-              type="button"
-              size="sm"
-              disabled={enviando}
-              onClick={() => seleccionarPanel("avanzar")}
-            >
-              {accionPrincipal.etiqueta}
-            </Button>
+          {accionPrincipal?.kind === "respuesta-cliente" && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={enviando}
+                  className="gap-1.5"
+                >
+                  <span>{accionPrincipal.etiqueta}</span>
+                  <ChevronDown className="h-3 w-3 opacity-80" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                {accionPrincipal.opciones.map((item, index) => (
+                  <DropdownMenuItem
+                    key={`${item.key}-${index}`}
+                    onClick={() =>
+                      item.kind === "avanzar"
+                        ? enviarAvance(item.etapaDestino)
+                        : seleccionarPanel(item.tipo)
+                    }
+                    className="text-xs"
+                  >
+                    {item.etiqueta}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
           )}
 
           {accionPrincipal?.kind === "comando" && (
@@ -770,69 +796,11 @@ export function AccionesArticuloRow({
         )}
       </div>
 
-      {panel === "avanzar" && siguientes.length > 0 && (
-        <div className="space-y-2 rounded border bg-muted/30 p-2.5">
-          <div className="space-y-1">
-            <Label htmlFor={campoEtapaId} className="text-xs">
-              Siguiente etapa
-            </Label>
-            <Select
-              value={etapaDestino}
-              disabled={enviando}
-              onValueChange={(nuevoValor) => {
-                setEtapaDestino(nuevoValor);
-                if (pendiente?.tipo === "avanzar") {
-                  setPendiente(null);
-                  setError(null);
-                }
-              }}
-            >
-              <SelectTrigger
-                id={campoEtapaId}
-                className="mt-1 h-8 bg-background text-xs"
-              >
-                <SelectValue placeholder="Seleccionar etapa" />
-              </SelectTrigger>
-              <SelectContent>
-                {siguientes.map((etapa) => (
-                  <SelectItem key={etapa} value={etapa}>
-                    {etiqueta("etapa", etapa)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              disabled={enviando}
-              onClick={() => enviarAvance(etapaDestino)}
-            >
-              {enviando
-                ? "Avanzando..."
-                : pendiente?.tipo === "avanzar" && error
-                  ? "Reintentar avance"
-                  : "Confirmar avance"}
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={enviando}
-              onClick={reiniciarEstado}
-            >
-              Cerrar
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {panel && panel !== "avanzar" && (
+      {panel && (
         <div className="space-y-2 rounded border bg-muted/30 p-2.5">
           {panel === "no-devuelto" && (
             <p className="text-xs text-muted-foreground">
-              Este artículo pasará a espera de destino (standby) sin reemplazo.
+              Este artículo pasará a en espera de destino sin reemplazo.
             </p>
           )}
           <div className="grid gap-2 sm:grid-cols-2">
@@ -899,13 +867,7 @@ export function AccionesArticuloRow({
                     id={campoRolId}
                     className="mt-1 h-8 bg-background text-xs"
                   >
-                    <SelectValue
-                      placeholder={
-                        panel === "no-devuelto"
-                          ? "Seleccionar rol (opcional)"
-                          : "Seleccionar rol"
-                      }
-                    />
+                    <SelectValue placeholder="Seleccionar rol" />
                   </SelectTrigger>
                   <SelectContent>
                     {opcionesComandos.rolesDecisor
@@ -959,7 +921,7 @@ export function AccionesArticuloRow({
           <DialogHeader>
             <DialogTitle>Confirmar artículo no devuelto</DialogTitle>
             <DialogDescription>
-              El artículo pasará a espera de destino (standby) sin reemplazo.
+              El artículo pasará a en espera de destino sin reemplazo.
               ¿Deseas continuar?
             </DialogDescription>
           </DialogHeader>

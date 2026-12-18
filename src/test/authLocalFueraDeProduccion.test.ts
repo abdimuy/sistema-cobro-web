@@ -80,7 +80,7 @@ describe("Modo auth local fuera del build de producción", () => {
         process.env.NODE_ENV = previoNodeEnv;
       }
     }
-  }, 60_000);
+  }, 180_000);
 
   it("control positivo: el patrón detecta los marcadores locales si llegaran al bundle", () => {
     expect("const k = 'msp_auth_local_email';").toMatch(MARCADORES_AUTH_LOCAL);

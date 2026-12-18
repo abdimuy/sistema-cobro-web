@@ -81,7 +81,7 @@ export type SolicitudComandoArticulo =
     }
   | {
       readonly tipo: "no-devuelto";
-      readonly rol_decisor?: "carpinteria" | "oficina" | "tecnica";
+      readonly rol_decisor: "carpinteria" | "oficina" | "tecnica";
     }
   | {
       readonly tipo: "desenlace";
