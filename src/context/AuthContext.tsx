@@ -7,6 +7,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, updateDoc, Timestamp } from 'firebase/firestore';
 import { auth, db } from '../../firebase';
+import { crearUserDataLocal, obtenerAuthLocal } from '../lib/authLocal';
 import { AuthContextType, AuthState, UserData } from '../types/auth';
 import { USERS_COLLECTION } from '../constants/collections';
 import { ROLES } from '../constants/roles';
@@ -111,15 +112,34 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const login = async (email: string, password: string): Promise<void> => {
     try {
       setState(prev => ({ ...prev, loading: true, error: null }));
+
+      if (import.meta.env.DEV && import.meta.env.VITE_AUTH_LOCAL === 'true') {
+        const usuarioLocal = obtenerAuthLocal().iniciarSesion(email);
+        const userData = crearUserDataLocal(usuarioLocal);
+        setState(prev => ({
+          ...prev,
+          user: usuarioLocal as unknown as User,
+          userData,
+          isAuthenticated: true,
+          loading: false,
+          error: null,
+          deviceBlocked: false,
+          deviceInfo: null,
+        }));
+        return;
+      }
+
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const userData = await fetchUserData(userCredential.user);
 
       if (!userData) {
+        await signOut(auth);
         throw new Error('Usuario no encontrado en la base de datos');
       }
 
       // Verificar si el usuario está activo (campo opcional)
       if (userData.isActive === false) {
+        await signOut(auth);
         throw new Error('Usuario inactivo. Contacta al administrador.');
       }
 
@@ -157,11 +177,15 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         deviceBlocked: false,
         deviceInfo: null,
       }));
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const mensaje =
+        error instanceof Error && error.message
+          ? error.message
+          : 'Error al iniciar sesión';
       setState(prev => ({
         ...prev,
         loading: false,
-        error: error.message || 'Error al iniciar sesión',
+        error: mensaje,
       }));
       throw error;
     }
@@ -170,6 +194,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   // Logout
   const logout = async (): Promise<void> => {
     try {
+      if (import.meta.env.DEV && import.meta.env.VITE_AUTH_LOCAL === 'true') {
+        obtenerAuthLocal().cerrarSesion();
+        setState({
+          user: null,
+          userData: null,
+          loading: false,
+          error: null,
+          isAuthenticated: false,
+          deviceBlocked: false,
+          deviceInfo: null,
+        });
+        return;
+      }
+
       await signOut(auth);
       setState({
         user: null,
@@ -180,10 +218,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         deviceBlocked: false,
         deviceInfo: null,
       });
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const mensaje =
+        error instanceof Error && error.message
+          ? error.message
+          : 'Error al cerrar sesión';
       setState(prev => ({
         ...prev,
-        error: error.message || 'Error al cerrar sesión',
+        error: mensaje,
       }));
     }
   };
@@ -228,11 +270,54 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   // Monitorear cambios de autenticación
   useEffect(() => {
+    if (import.meta.env.DEV && import.meta.env.VITE_AUTH_LOCAL === 'true') {
+      const usuarioLocal = obtenerAuthLocal().restaurarSesion();
+      if (usuarioLocal) {
+        setState(prev => ({
+          ...prev,
+          user: usuarioLocal as unknown as User,
+          userData: crearUserDataLocal(usuarioLocal),
+          isAuthenticated: true,
+          loading: false,
+          deviceBlocked: false,
+          deviceInfo: null,
+        }));
+      } else {
+        setState({
+          user: null,
+          userData: null,
+          loading: false,
+          error: null,
+          isAuthenticated: false,
+          deviceBlocked: false,
+          deviceInfo: null,
+        });
+      }
+      return;
+    }
+
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
         const userData = await fetchUserData(user);
 
-        if (userData?.DEVICE_PROTECTION_ENABLED) {
+        if (!userData || userData.isActive === false) {
+          await signOut(auth);
+          setState({
+            user: null,
+            userData: null,
+            loading: false,
+            error:
+              userData?.isActive === false
+                ? 'Usuario inactivo. Contacta al administrador.'
+                : null,
+            isAuthenticated: false,
+            deviceBlocked: false,
+            deviceInfo: null,
+          });
+          return;
+        }
+
+        if (userData.DEVICE_PROTECTION_ENABLED) {
           const { blocked, deviceInfo } = await checkDeviceAuthorization(
             userData,
             user.uid
@@ -253,15 +338,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           }
         }
 
-        if (userData) {
-          saveDesktopVersion(user.uid);
-        }
+        saveDesktopVersion(user.uid);
 
         setState(prev => ({
           ...prev,
           user,
           userData,
-          isAuthenticated: !!userData,
+          isAuthenticated: true,
           loading: false,
           deviceBlocked: false,
           deviceInfo: null,
@@ -284,6 +367,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   // Listener: vigilar cambios de autorización de dispositivo en tiempo real
   useEffect(() => {
+    if (import.meta.env.DEV && import.meta.env.VITE_AUTH_LOCAL === 'true') return;
     if (!state.user) return;
 
     let currentDeviceId: string | null = state.deviceInfo?.deviceId ?? null;
@@ -317,7 +401,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
         const authorized = data.AUTHORIZED_DEVICES ?? [];
         const isAuthorized = authorized.some(
-          (d: any) => d.deviceId === currentDeviceId
+          (d: { deviceId: string }) => d.deviceId === currentDeviceId
         );
 
         setState(prev => {
