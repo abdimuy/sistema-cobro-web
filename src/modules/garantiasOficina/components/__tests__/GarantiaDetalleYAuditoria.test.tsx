@@ -245,6 +245,10 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
       folio: "GA-1001",
       estado: "en_proceso",
       articulos: [makeFakeArticulo({ etapa: "en_taller", ruta: "taller" })],
+      acciones_disponibles: [
+        { accion: "agregar_articulo", etiqueta: "Agregar artículo" },
+        { accion: "cancelar", etiqueta: "Cancelar garantía" },
+      ],
     });
     port.obtenerResponse = makeFakeDetalleGarantia({
       garantia: gEnProcesoNoListo,
@@ -322,11 +326,19 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
       port.agregarArticuloCalls[0].identidad,
     );
 
-    // Cuando el servidor indica marcar_listo_entrega en siguiente_paso, se habilita y conserva clave en 422.
+    // Cuando el servidor incluye marcar_listo_entrega en acciones_disponibles, se habilita y conserva clave en 422.
     port.obtenerResponse = makeFakeDetalleGarantia({
       garantia: {
         ...gEnProcesoNoListo,
         articulos: [makeFakeArticulo({ etapa: "listo_entrega" })],
+        acciones_disponibles: [
+          { accion: "agregar_articulo", etiqueta: "Agregar artículo" },
+          {
+            accion: "marcar_listo_entrega",
+            etiqueta: "Marcar listo para entrega",
+          },
+          { accion: "cancelar", etiqueta: "Cancelar garantía" },
+        ],
         seguimiento: makeFakeSeguimiento({
           fase: 2,
           siguiente_paso: {
@@ -391,6 +403,9 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
     const garantiaSinUbic = makeFakeGarantia({
       id: "gar-sin-ubic",
       estado: "entregado",
+      acciones_disponibles: [
+        { accion: "cerrar", etiqueta: "Cerrar garantía" },
+      ],
     });
     const { rerender } = render(
       <GarantiasProvider port={port} catalogosIniciales={catalogos}>
@@ -441,7 +456,13 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
     rerender(
       <GarantiasProvider port={port} catalogosIniciales={catalogos}>
         <GarantiaAuditoriaTab
-          garantia={makeFakeGarantia({ id: "gar-cerrar", estado: "entregado" })}
+          garantia={makeFakeGarantia({
+            id: "gar-cerrar",
+            estado: "entregado",
+            acciones_disponibles: [
+              { accion: "cerrar", etiqueta: "Cerrar garantía" },
+            ],
+          })}
           eventos={[]}
           auditoriaEntrega={makeFakeAuditoriaEntrega({
             resultado: "sin_desvio",
@@ -506,7 +527,13 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
     render(
       <GarantiasProvider port={port} catalogosIniciales={catalogos}>
         <GarantiaAuditoriaTab
-          garantia={makeFakeGarantia({ id: "gar-desvio", estado: "entregado" })}
+          garantia={makeFakeGarantia({
+            id: "gar-desvio",
+            estado: "entregado",
+            acciones_disponibles: [
+              { accion: "cerrar", etiqueta: "Cerrar garantía" },
+            ],
+          })}
           eventos={[]}
           auditoriaEntrega={makeFakeAuditoriaEntrega({
             resultado: "con_desvio",
@@ -658,11 +685,11 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
     ).not.toBe(port.ejecutarComandoFolioCalls[1].identidad.claveIdempotencia);
   });
 
-  it("GarantiaDetalleModal toma Listo para entrega, Iniciar proceso y Cancelar del contrato del servidor y exige descripción al agregar artículo", async () => {
+  it("GarantiaDetalleModal toma Agregar artículo, Listo para entrega, Iniciar proceso, Cerrar y Cancelar de acciones_disponibles del folio", async () => {
     const user = userEvent.setup();
     const port = new FakeGarantiasPort();
 
-    // 1) Folio de piso con artículo en listo_entrega: servidor aún pide avanzar_articulo => botón deshabilitado.
+    // 1) Folio de piso con artículo en listo_entrega y en proveedor: acciones_disponibles no trae marcar_listo_entrega ni cancelar.
     port.obtenerResponse = makeFakeDetalleGarantia({
       garantia: makeFakeGarantia({
         id: "gar-reglas",
@@ -671,6 +698,9 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
         estado: "en_proceso",
         articulos: [
           makeFakeArticulo({ etapa: "listo_entrega", ubicacion: "proveedor" }),
+        ],
+        acciones_disponibles: [
+          { accion: "agregar_articulo", etiqueta: "Agregar artículo" },
         ],
         seguimiento: makeFakeSeguimiento({
           fase: 2,
@@ -709,7 +739,8 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
       screen.queryByRole("button", { name: "Cancelar garantía" }),
     ).toBeNull();
 
-    // 2) Folio cuyo único artículo quedó en standby (no devuelto): servidor envía marcar_listo_entrega => botón habilitado.
+    // 2) Folio en proceso con artículo en standby (no devuelto):
+    //    siguiente_paso sugiere registrar_desenlace, pero acciones_disponibles del folio SÍ incluye marcar_listo_entrega y cancelar.
     port.obtenerResponse = makeFakeDetalleGarantia({
       garantia: makeFakeGarantia({
         id: "gar-reglas",
@@ -719,11 +750,20 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
         articulos: [
           makeFakeArticulo({ etapa: "standby", ubicacion: "almacen_revision" }),
         ],
+        acciones_disponibles: [
+          { accion: "agregar_articulo", etiqueta: "Agregar artículo" },
+          {
+            accion: "marcar_listo_entrega",
+            etiqueta: "Marcar listo para entrega",
+          },
+          { accion: "cancelar", etiqueta: "Cancelar garantía" },
+        ],
         seguimiento: makeFakeSeguimiento({
           fase: 2,
           siguiente_paso: {
-            accion: "marcar_listo_entrega",
-            etiqueta: "Marcar listo para entrega",
+            accion: "registrar_desenlace",
+            etiqueta: "Registrar destino",
+            articulo_id: "articulo-1",
           },
         }),
       }),
@@ -760,13 +800,17 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
       screen.getByRole("button", { name: "Cancelar garantía" }),
     ).toBeInTheDocument();
 
-    // 3) Folio abierto sin artículos (siguiente_paso = agregar_articulo): no ofrece Iniciar proceso y exige descripción.
+    // 3) Folio abierto sin artículos: acciones_disponibles solo trae agregar_articulo y cancelar (no iniciar_proceso).
     port.obtenerResponse = makeFakeDetalleGarantia({
       garantia: makeFakeGarantia({
         id: "gar-reglas",
         folio: "GA-2001",
         estado: "abierto",
         articulos: [],
+        acciones_disponibles: [
+          { accion: "agregar_articulo", etiqueta: "Agregar artículo" },
+          { accion: "cancelar", etiqueta: "Cancelar garantía" },
+        ],
         seguimiento: makeFakeSeguimiento({
           fase: 1,
           siguiente_paso: {
@@ -812,13 +856,18 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
     );
     expect(port.agregarArticuloCalls).toHaveLength(0);
 
-    // 4) Folio abierto con siguiente_paso = iniciar_proceso: sí muestra Iniciar proceso.
+    // 4) Folio abierto con iniciar_proceso en acciones_disponibles: sí muestra Iniciar proceso.
     port.obtenerResponse = makeFakeDetalleGarantia({
       garantia: makeFakeGarantia({
         id: "gar-reglas",
         folio: "GA-2001",
         estado: "abierto",
         articulos: [makeFakeArticulo()],
+        acciones_disponibles: [
+          { accion: "agregar_articulo", etiqueta: "Agregar artículo" },
+          { accion: "iniciar_proceso", etiqueta: "Iniciar proceso" },
+          { accion: "cancelar", etiqueta: "Cancelar garantía" },
+        ],
         seguimiento: makeFakeSeguimiento({
           fase: 1,
           siguiente_paso: {
@@ -850,5 +899,43 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
     expect(
       await screen.findByRole("button", { name: "Iniciar proceso" }),
     ).toBeInTheDocument();
+
+    // 5) Folio entregado sin "cerrar" en acciones_disponibles: oculta "Ir a cerrar garantía" y "Cerrar garantía".
+    port.obtenerResponse = makeFakeDetalleGarantia({
+      garantia: makeFakeGarantia({
+        id: "gar-reglas",
+        folio: "GA-2001",
+        estado: "entregado",
+        articulos: [makeFakeArticulo({ etapa: "entregado" })],
+        acciones_disponibles: [],
+      }),
+      eventos: [],
+    });
+
+    rerender(
+      <GarantiasProvider port={port} catalogosIniciales={catalogos}>
+        <GarantiaDetalleModal
+          garantiaId="gar-reglas"
+          revision={4}
+          permisos={[
+            "garantias:leer",
+            "garantias:crear",
+            "garantias:actualizar",
+            "garantias:cerrar",
+          ]}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+        />
+      </GarantiasProvider>,
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Ir a cerrar garantía" }),
+      ).toBeNull(),
+    );
+    await user.click(screen.getByRole("tab", { name: "Auditoría" }));
+    expect(screen.queryByRole("button", { name: "Cerrar garantía" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirmar cierre" })).toBeNull();
   });
 });

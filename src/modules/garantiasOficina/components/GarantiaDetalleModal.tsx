@@ -36,7 +36,6 @@ import type {
   ImagenGarantia,
 } from "../domain/garantia";
 import {
-  puedeCancelarGarantia,
   puedeCerrarGarantia,
   puedeListoEntrega,
 } from "../domain/permisos";
@@ -57,6 +56,15 @@ interface Props {
   permisos: readonly string[];
   onClose: () => void;
   onSuccess: () => void;
+}
+
+function tieneAccionFolio(
+  garantia: Garantia | null,
+  accion: string,
+): boolean {
+  return (
+    garantia?.acciones_disponibles.some((a) => a.accion === accion) ?? false
+  );
 }
 
 function esImagenFirma(imagen: ImagenGarantia): boolean {
@@ -296,14 +304,15 @@ export function GarantiaDetalleModal({
   const domicilio = garantia ? formatearDomicilio(garantia) : null;
   const diasAbierto = garantia ? diasAbiertoGarantia(garantia) : 0;
 
-  const accionSiguienteFolio = garantia?.seguimiento?.siguiente_paso?.accion;
+  const puedeAgregarArticulo =
+    puedeCrear && tieneAccionFolio(garantia, "agregar_articulo");
   const puedeIniciarProceso =
-    puedeActualizar && accionSiguienteFolio === "iniciar_proceso";
+    puedeActualizar && tieneAccionFolio(garantia, "iniciar_proceso");
   const puedeMarcarListoEntrega =
-    puedeActualizar && accionSiguienteFolio === "marcar_listo_entrega";
-  const esCancelable = garantia
-    ? puedeCancelarGarantia(garantia, permisos)
-    : false;
+    puedeActualizar && tieneAccionFolio(garantia, "marcar_listo_entrega");
+  const puedeCerrarFolio =
+    puedeCerrar && tieneAccionFolio(garantia, "cerrar");
+  const esCancelable = puedeCerrar && tieneAccionFolio(garantia, "cancelar");
 
   const esTerminal =
     garantia?.estado === "cerrado" || garantia?.estado === "cancelado";
@@ -530,7 +539,7 @@ export function GarantiaDetalleModal({
                     <h3 className="text-sm font-semibold">
                       Artículos del folio
                     </h3>
-                    {puedeCrear && !esTerminal && (
+                    {puedeAgregarArticulo && (
                       <Button
                         type="button"
                         variant="outline"
@@ -545,7 +554,7 @@ export function GarantiaDetalleModal({
                     )}
                   </div>
 
-                  {mostrarAgregar && puedeCrear && (
+                  {mostrarAgregar && puedeAgregarArticulo && (
                     <Card className="space-y-3 bg-muted/20 p-3">
                       <div className="grid gap-3 sm:grid-cols-2">
                         <div className="space-y-1">
@@ -732,13 +741,11 @@ export function GarantiaDetalleModal({
                           <AccionesArticuloRow
                             key={`articulo-${art.id}`}
                             garantiaId={garantia.id}
-                            origen={garantia.origen}
                             articulo={art}
-                            transiciones={catalogos?.transiciones ?? []}
                             permisos={permisos}
                             onSuccess={onSuccess}
                             onAgregarArticulo={
-                              puedeCrear && !esTerminal
+                              puedeAgregarArticulo
                                 ? () => setMostrarAgregar(true)
                                 : undefined
                             }
@@ -953,7 +960,7 @@ export function GarantiaDetalleModal({
                   </span>
                 )}
 
-                {garantia.estado === "abierto" && puedeIniciarProceso && (
+                {puedeIniciarProceso && (
                   <Button
                     type="button"
                     size="sm"
@@ -1000,7 +1007,7 @@ export function GarantiaDetalleModal({
                   </Button>
                 )}
 
-                {garantia.estado === "entregado" && puedeCerrar && (
+                {puedeCerrarFolio && (
                   <Button
                     type="button"
                     size="sm"

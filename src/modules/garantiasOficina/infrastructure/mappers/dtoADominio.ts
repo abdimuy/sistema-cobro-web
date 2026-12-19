@@ -402,6 +402,12 @@ export function mapGarantia(
   const articulos = lista(o.articulos, `${prefijo}.articulos`).map((item, i) =>
     mapArticuloGarantia(item, `${prefijo}.articulos[${i}]`),
   );
+  const acciones_disponibles = lista(
+    o.acciones_disponibles,
+    `${prefijo}.acciones_disponibles`,
+  ).map((item, i) =>
+    mapAccionDisponible(item, `${prefijo}.acciones_disponibles[${i}]`),
+  );
 
   return {
     id: texto(o.id, `${prefijo}.id`),
@@ -428,6 +434,7 @@ export function mapGarantia(
     updated_at: texto(o.updated_at, `${prefijo}.updated_at`),
     ...(seguimiento !== undefined ? { seguimiento } : {}),
     articulos,
+    acciones_disponibles,
   };
 }
 

@@ -241,7 +241,6 @@ function errorRolDecisorFaltante(
       title: "Unprocessable Entity",
       status: 422,
       detail: "El rol decisor es obligatorio.",
-      code: "warranty_decision_role_required",
       errors: [{ message: "code=warranty_decision_role_required" }],
     },
     { status: 422 },

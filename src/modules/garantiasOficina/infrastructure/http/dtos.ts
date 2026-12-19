@@ -129,6 +129,7 @@ export interface GarantiaDTO {
   readonly updated_at: string;
   readonly seguimiento?: SeguimientoDTO | null;
   readonly articulos: readonly ArticuloDTO[];
+  readonly acciones_disponibles: readonly AccionDisponibleDTO[];
 }
 
 export interface EventoDTO {

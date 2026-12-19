@@ -120,6 +120,7 @@ export interface Garantia {
   readonly updated_at: string;
   readonly seguimiento?: SeguimientoGarantia;
   readonly articulos: readonly ArticuloGarantia[];
+  readonly acciones_disponibles: readonly AccionDisponibleGarantia[];
 }
 
 export interface ImagenGarantia {

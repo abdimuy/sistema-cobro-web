@@ -49,8 +49,9 @@ export function GarantiaAuditoriaTab({
 }: Props) {
   const port = useGarantiasPort();
   const puedeCerrar = puedeCerrarGarantia(permisos);
-  const esTerminal =
-    garantia.estado === "cerrado" || garantia.estado === "cancelado";
+  const puedeCerrarFolio =
+    puedeCerrar &&
+    garantia.acciones_disponibles.some((a) => a.accion === "cerrar");
 
   const eventoCierre = eventos.find(
     (e) => e.tipo === "folio_cerrado" || e.tipo === "folio_cancelado",
@@ -59,9 +60,8 @@ export function GarantiaAuditoriaTab({
     Boolean(a.cerrado_en),
   );
 
-  const [panelCerrarAbierto, setPanelCerrarAbierto] = useState(
-    garantia.estado === "entregado" && puedeCerrar,
-  );
+  const [panelCerrarAbierto, setPanelCerrarAbierto] =
+    useState(puedeCerrarFolio);
   const [justificacion, setJustificacion] = useState("");
   const [forzarJustificacion422, setForzarJustificacion422] = useState(false);
   const [identidadCierre, setIdentidadCierre] =
@@ -86,7 +86,7 @@ export function GarantiaAuditoriaTab({
   }
 
   async function confirmarCierre() {
-    if (!puedeCerrar || esTerminal || enviando) return;
+    if (!puedeCerrarFolio || enviando) return;
     const texto = justificacion.trim();
     if (requiereJustificacion && !texto) {
       setError(
@@ -240,7 +240,7 @@ export function GarantiaAuditoriaTab({
       <Card className="space-y-3 p-4 text-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold">Cierre y auditoría</h3>
-          {puedeCerrar && !esTerminal && !panelCerrarAbierto && (
+          {puedeCerrarFolio && !panelCerrarAbierto && (
             <Button
               type="button"
               size="sm"
@@ -302,7 +302,7 @@ export function GarantiaAuditoriaTab({
           </div>
         )}
 
-        {panelCerrarAbierto && puedeCerrar && !esTerminal && (
+        {panelCerrarAbierto && puedeCerrarFolio && (
           <div className="space-y-2.5 rounded border bg-muted/30 p-3">
             <div className="space-y-1">
               <Label htmlFor={justificacionId} className="text-xs">

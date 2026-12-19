@@ -216,6 +216,10 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
       cliente_nombre: "José Luis Ramírez",
       ciudad: "Uruapan",
       created_at: "2026-11-15T18:00:00Z",
+      acciones_disponibles: [
+        { accion: "agregar_articulo", etiqueta: "Agregar artículo" },
+        { accion: "cancelar", etiqueta: "Cancelar garantía" },
+      ],
     });
     const gCerrada = makeFakeGarantia({
       id: "g-2",
@@ -226,6 +230,7 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
       ciudad: "Uruapan",
       created_at: "2026-11-10T18:00:00Z",
       cerrado_en: "2026-12-03T18:00:00Z",
+      acciones_disponibles: [],
     });
     const gEnProveedor = makeFakeGarantia({
       id: "g-3",
@@ -246,6 +251,9 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
           updated_at: "2026-11-12T18:00:00Z",
           acciones_disponibles: [],
         },
+      ],
+      acciones_disponibles: [
+        { accion: "agregar_articulo", etiqueta: "Agregar artículo" },
       ],
     });
 

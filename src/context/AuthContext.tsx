@@ -41,17 +41,25 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     deviceInfo: null,
   });
 
+  type FetchUserDataResult =
+    | { status: 'found'; userData: UserData }
+    | { status: 'not_found' }
+    | { status: 'error' };
+
   // Obtener datos del usuario desde Firestore
-  const fetchUserData = async (user: User): Promise<UserData | null> => {
+  const fetchUserData = async (user: User): Promise<FetchUserDataResult> => {
     try {
       const userDoc = await getDoc(doc(db, USERS_COLLECTION, user.uid));
       if (userDoc.exists()) {
-        return { ...userDoc.data(), ID: userDoc.id } as UserData;
+        return {
+          status: 'found',
+          userData: { ...userDoc.data(), ID: userDoc.id } as UserData,
+        };
       }
-      return null;
+      return { status: 'not_found' };
     } catch (error) {
       console.error('Error fetching user data:', error);
-      return null;
+      return { status: 'error' };
     }
   };
 
@@ -130,12 +138,20 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       }
 
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
-      const userData = await fetchUserData(userCredential.user);
+      const resultado = await fetchUserData(userCredential.user);
 
-      if (!userData) {
+      if (resultado.status === 'not_found') {
         await signOut(auth);
         throw new Error('Usuario no encontrado en la base de datos');
       }
+
+      if (resultado.status === 'error') {
+        throw new Error(
+          'No se pudieron cargar los datos del usuario. Verifica tu conexión e intenta de nuevo.'
+        );
+      }
+
+      const { userData } = resultado;
 
       // Verificar si el usuario está activo (campo opcional)
       if (userData.isActive === false) {
@@ -298,18 +314,42 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (user) {
-        const userData = await fetchUserData(user);
+        const resultado = await fetchUserData(user);
 
-        if (!userData || userData.isActive === false) {
+        if (resultado.status === 'not_found') {
           await signOut(auth);
           setState({
             user: null,
             userData: null,
             loading: false,
+            error: 'Usuario no encontrado en la base de datos',
+            isAuthenticated: false,
+            deviceBlocked: false,
+            deviceInfo: null,
+          });
+          return;
+        }
+
+        if (resultado.status === 'error') {
+          setState(prev => ({
+            ...prev,
+            user,
+            loading: false,
             error:
-              userData?.isActive === false
-                ? 'Usuario inactivo. Contacta al administrador.'
-                : null,
+              'No se pudo verificar tu perfil por un problema de conexión. Intenta de nuevo.',
+          }));
+          return;
+        }
+
+        const { userData } = resultado;
+
+        if (userData.isActive === false) {
+          await signOut(auth);
+          setState({
+            user: null,
+            userData: null,
+            loading: false,
+            error: 'Usuario inactivo. Contacta al administrador.',
             isAuthenticated: false,
             deviceBlocked: false,
             deviceInfo: null,
@@ -346,6 +386,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
           userData,
           isAuthenticated: true,
           loading: false,
+          error: null,
           deviceBlocked: false,
           deviceInfo: null,
         }));

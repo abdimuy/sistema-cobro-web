@@ -71,7 +71,6 @@ describe("AccionesArticuloRow", () => {
     const { port, unmount } = renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
-        origen="piso"
         articulo={{
           ...articuloBase,
           siguiente_paso: {
@@ -81,13 +80,6 @@ describe("AccionesArticuloRow", () => {
             etapa_destino: "etapa_inventada_fin",
           },
         }}
-        transiciones={[
-          {
-            origen: "piso",
-            etapa: "listo_entrega",
-            siguientes: ["etapa_inventada_fin"],
-          },
-        ]}
         permisos={["garantias:actualizar"]}
         onSuccess={onSuccess}
       />,
@@ -118,12 +110,10 @@ describe("AccionesArticuloRow", () => {
     renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
-        origen="piso"
         articulo={{
           ...articuloBase,
           cerrado_en: "2026-12-01T12:00:00Z",
         }}
-        transiciones={[]}
         permisos={["garantias:actualizar", "garantias:autorizar"]}
         onSuccess={vi.fn()}
       />,
@@ -139,7 +129,6 @@ describe("AccionesArticuloRow", () => {
     const { unmount, port } = renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
-        origen="cliente"
         articulo={{
           ...articuloBase,
           etapa: "en_revision",
@@ -178,7 +167,6 @@ describe("AccionesArticuloRow", () => {
             },
           ],
         }}
-        transiciones={[]}
         permisos={["garantias:actualizar"]}
         onSuccess={vi.fn()}
       />,
@@ -225,14 +213,12 @@ describe("AccionesArticuloRow", () => {
     const segunda = renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
-        origen="cliente"
         articulo={{
           ...articuloBase,
           etapa: "entregado",
           ubicacion: "entregado",
           acciones_disponibles: [],
         }}
-        transiciones={[]}
         permisos={["garantias:actualizar", "garantias:autorizar", "garantias:crear"]}
         onSuccess={vi.fn()}
         onAgregarArticulo={vi.fn()}
@@ -248,7 +234,6 @@ describe("AccionesArticuloRow", () => {
     renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
-        origen="cliente"
         articulo={{
           ...articuloBase,
           etapa: "entregado",
@@ -257,7 +242,6 @@ describe("AccionesArticuloRow", () => {
             { accion: "accion_futura", etiqueta: "Acción futura desconocida" },
           ],
         }}
-        transiciones={[]}
         permisos={["garantias:actualizar"]}
         onSuccess={vi.fn()}
       />,
@@ -277,7 +261,6 @@ describe("AccionesArticuloRow", () => {
     renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
-        origen="piso"
         articulo={{
           ...articuloBase,
           siguiente_paso: {
@@ -287,13 +270,6 @@ describe("AccionesArticuloRow", () => {
             etapa_destino: "etapa_inventada_fin",
           },
         }}
-        transiciones={[
-          {
-            origen: "piso",
-            etapa: "listo_entrega",
-            siguientes: ["etapa_inventada_fin"],
-          },
-        ]}
         permisos={["garantias:actualizar"]}
         onSuccess={vi.fn()}
       />,
@@ -339,7 +315,6 @@ describe("AccionesArticuloRow", () => {
     const { port } = renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
-        origen="piso"
         articulo={{
           ...articuloBase,
           etapa: "en_revision",
@@ -349,7 +324,6 @@ describe("AccionesArticuloRow", () => {
             articulo_id: "art-1",
           },
         }}
-        transiciones={[]}
         permisos={["garantias:actualizar"]}
         onSuccess={onSuccess}
       />,
@@ -393,7 +367,6 @@ describe("AccionesArticuloRow", () => {
     renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
-        origen="piso"
         articulo={{
           ...articuloBase,
           etapa: "standby",
@@ -403,7 +376,6 @@ describe("AccionesArticuloRow", () => {
             articulo_id: "art-1",
           },
         }}
-        transiciones={[]}
         permisos={["garantias:autorizar"]}
         onSuccess={vi.fn()}
       />,
@@ -437,14 +409,12 @@ describe("AccionesArticuloRow", () => {
     renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
-        origen="piso"
         articulo={{
           ...articuloBase,
           acciones_disponibles: [
             { accion: "cambio_fisico", etiqueta: "Cambio físico" },
           ],
         }}
-        transiciones={[]}
         permisos={["garantias:autorizar"]}
         onSuccess={vi.fn()}
       />,
@@ -479,7 +449,6 @@ describe("AccionesArticuloRow", () => {
     const { port } = renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
-        origen="piso"
         articulo={{
           ...articuloBase,
           etapa: "standby",
@@ -489,7 +458,6 @@ describe("AccionesArticuloRow", () => {
             articulo_id: "art-1",
           },
         }}
-        transiciones={[]}
         permisos={["garantias:autorizar"]}
         onSuccess={vi.fn()}
       />,
@@ -523,9 +491,7 @@ describe("AccionesArticuloRow", () => {
     const vistaConAutorizar = renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
-        origen="piso"
         articulo={articuloConAcciones}
-        transiciones={[]}
         permisos={["garantias:autorizar"]}
         onSuccess={vi.fn()}
       />,
@@ -554,9 +520,7 @@ describe("AccionesArticuloRow", () => {
     renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
-        origen="piso"
         articulo={articuloConAcciones}
-        transiciones={[]}
         permisos={["garantias:actualizar"]}
         onSuccess={vi.fn()}
       />,
@@ -585,7 +549,6 @@ describe("AccionesArticuloRow", () => {
     renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
-        origen="piso"
         articulo={{
           ...articuloBase,
           etapa: "en_revision",
@@ -596,7 +559,6 @@ describe("AccionesArticuloRow", () => {
           },
           acciones_disponibles: [],
         }}
-        transiciones={[]}
         permisos={["garantias:actualizar", "garantias:crear"]}
         onSuccess={vi.fn()}
         onAgregarArticulo={onAgregarArticulo}
@@ -626,7 +588,6 @@ describe("AccionesArticuloRow", () => {
       renderConGarantias(
         <AccionesArticuloRow
           garantiaId="gar-1"
-          origen="piso"
           articulo={{
             ...articuloBase,
             siguiente_paso: {
@@ -636,13 +597,6 @@ describe("AccionesArticuloRow", () => {
               etapa_destino: "etapa_inventada_fin",
             },
           }}
-          transiciones={[
-            {
-              origen: "piso",
-              etapa: "listo_entrega",
-              siguientes: ["etapa_inventada_fin"],
-            },
-          ]}
           permisos={["garantias:actualizar"]}
           onSuccess={onSuccess}
         />,
@@ -697,7 +651,6 @@ describe("AccionesArticuloRow", () => {
       renderConGarantias(
         <AccionesArticuloRow
           garantiaId="gar-1"
-          origen="cliente"
           articulo={{
             ...articuloBase,
             etapa: "etapa_inv_a",
@@ -719,13 +672,6 @@ describe("AccionesArticuloRow", () => {
               },
             ],
           }}
-          transiciones={[
-            {
-              origen: "cliente",
-              etapa: "etapa_inv_a",
-              siguientes: ["etapa_inv_1", "etapa_inv_2"],
-            },
-          ]}
           permisos={["garantias:actualizar"]}
           onSuccess={onSuccess}
         />,
@@ -770,7 +716,6 @@ describe("AccionesArticuloRow", () => {
     const { container, unmount } = renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
-        origen="cliente"
         articulo={{
           ...articuloBase,
           etapa: "espera_respuesta_cliente",
@@ -781,13 +726,6 @@ describe("AccionesArticuloRow", () => {
           },
           acciones_disponibles: [],
         }}
-        transiciones={[
-          {
-            origen: "cliente",
-            etapa: "espera_respuesta_cliente",
-            siguientes: ["listo_entrega"],
-          },
-        ]}
         permisos={["garantias:actualizar", "garantias:autorizar"]}
         onSuccess={vi.fn()}
       />,
@@ -800,7 +738,6 @@ describe("AccionesArticuloRow", () => {
     renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
-        origen="cliente"
         articulo={{
           ...articuloBase,
           etapa: "espera_respuesta_cliente",
@@ -829,7 +766,6 @@ describe("AccionesArticuloRow", () => {
             },
           ],
         }}
-        transiciones={[]}
         permisos={["garantias:actualizar", "garantias:autorizar"]}
         onSuccess={vi.fn()}
       />,
@@ -863,6 +799,89 @@ describe("AccionesArticuloRow", () => {
     expect(
       screen.queryByRole("menuitem", { name: "Marcar no devuelto" }),
     ).toBeNull();
+  });
+
+  it("respuesta_cliente con una sola opción permitida usa la etiqueta concreta de esa opción en el botón", async () => {
+    const user = userEvent.setup();
+    const portAvance = new FakeGarantiasPort();
+    const { unmount } = renderConGarantias(
+      <AccionesArticuloRow
+        garantiaId="gar-1"
+        articulo={{
+          ...articuloBase,
+          etapa: "espera_respuesta_cliente",
+          siguiente_paso: {
+            accion: "respuesta_cliente",
+            etiqueta: "Registrar respuesta del cliente",
+            articulo_id: "art-1",
+          },
+          acciones_disponibles: [
+            {
+              accion: "avanzar_articulo",
+              etiqueta: "Marcar listo para entrega",
+              etapa_destino: "listo_entrega",
+            },
+            {
+              accion: "cambio_fisico",
+              etiqueta: "Autorizar cambio físico",
+            },
+          ],
+        }}
+        permisos={["garantias:actualizar"]}
+        onSuccess={vi.fn()}
+      />,
+      { port: portAvance, catalogos: makeFakeCatalogosGarantias() },
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Registrar respuesta del cliente" }),
+    ).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "Marcar listo para entrega" }),
+    );
+    await waitFor(() => {
+      expect(portAvance.avanzarArticuloCalls).toHaveLength(1);
+    });
+    expect(portAvance.avanzarArticuloCalls[0].solicitud).toEqual({
+      etapa_destino: "listo_entrega",
+    });
+
+    unmount();
+
+    const portComando = new FakeGarantiasPort();
+    renderConGarantias(
+      <AccionesArticuloRow
+        garantiaId="gar-1"
+        articulo={{
+          ...articuloBase,
+          etapa: "espera_respuesta_cliente",
+          siguiente_paso: {
+            accion: "respuesta_cliente",
+            etiqueta: "Registrar respuesta del cliente",
+            articulo_id: "art-1",
+          },
+          acciones_disponibles: [
+            {
+              accion: "cambio_fisico",
+              etiqueta: "Autorizar cambio físico",
+            },
+          ],
+        }}
+        permisos={["garantias:autorizar"]}
+        onSuccess={vi.fn()}
+      />,
+      { port: portComando, catalogos: makeFakeCatalogosGarantias() },
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "Registrar respuesta del cliente" }),
+    ).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: "Autorizar cambio físico" }),
+    );
+    expect(
+      screen.getByRole("combobox", { name: "Quién decide" }),
+    ).toBeInTheDocument();
   });
 
   it.each([
@@ -942,7 +961,6 @@ describe("AccionesArticuloRow", () => {
         renderConGarantias(
           <AccionesArticuloRow
             garantiaId="gar-1"
-            origen="piso"
             articulo={{
               ...articuloBase,
               acciones_disponibles: [
@@ -959,7 +977,6 @@ describe("AccionesArticuloRow", () => {
                 { accion: "mover_articulo", etiqueta: "Mover de ubicación" },
               ],
             }}
-            transiciones={[]}
             permisos={["garantias:actualizar", "garantias:autorizar"]}
             onSuccess={onSuccess}
           />,
@@ -1006,7 +1023,6 @@ describe("AccionesArticuloRow", () => {
     const { port } = renderConGarantias(
       <AccionesArticuloRow
         garantiaId="gar-1"
-        origen="piso"
         articulo={{
           ...articuloBase,
           ubicacion: "taller",
@@ -1014,7 +1030,6 @@ describe("AccionesArticuloRow", () => {
             { accion: "mover_articulo", etiqueta: "Mover de ubicación" },
           ],
         }}
-        transiciones={[]}
         permisos={["garantias:actualizar"]}
         onSuccess={vi.fn()}
       />,
@@ -1069,7 +1084,6 @@ describe("AccionesArticuloRow", () => {
       renderConGarantias(
         <AccionesArticuloRow
           garantiaId="gar-1"
-          origen="cliente"
           articulo={{
             ...articuloBase,
             etapa: "espera_respuesta_cliente",
@@ -1077,7 +1091,6 @@ describe("AccionesArticuloRow", () => {
               { accion: "no_devuelto", etiqueta: "Marcar no devuelto" },
             ],
           }}
-          transiciones={[]}
           permisos={["garantias:autorizar"]}
           onSuccess={onSuccess}
         />,
@@ -1090,8 +1103,9 @@ describe("AccionesArticuloRow", () => {
       );
 
       expect(
-        screen.getByText(/en espera de destino sin reemplazo/i),
+        screen.getByText(/quedará en espera de destino sin reemplazo/i),
       ).toBeInTheDocument();
+      expect(screen.queryByText(/pasará a en/i)).toBeNull();
       expect(screen.queryByText(/standby/i)).toBeNull();
 
       // Sin rol_decisor no abre confirmación ni envía el comando.
@@ -1110,8 +1124,9 @@ describe("AccionesArticuloRow", () => {
         within(dialogo).getByText("Confirmar artículo no devuelto"),
       ).toBeInTheDocument();
       expect(
-        within(dialogo).getByText(/en espera de destino sin reemplazo/i),
+        within(dialogo).getByText(/quedará en espera de destino sin reemplazo/i),
       ).toBeInTheDocument();
+      expect(within(dialogo).queryByText(/pasará a en/i)).toBeNull();
       expect(screen.queryByText(/standby/i)).toBeNull();
       expect(port.ejecutarComandoArticuloCalls).toHaveLength(0);
 

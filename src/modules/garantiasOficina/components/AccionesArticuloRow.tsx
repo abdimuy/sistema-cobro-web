@@ -28,10 +28,7 @@ import {
   avanzarArticuloGarantia,
   ejecutarComandoArticuloGarantia,
 } from "../application/usecases/comandos";
-import type {
-  OpcionCatalogo,
-  TransicionGarantia,
-} from "../domain/catalogos";
+import type { OpcionCatalogo } from "../domain/catalogos";
 import {
   nuevaIdentidadComando,
   type IdentidadComando,
@@ -52,9 +49,7 @@ import { obtenerOpcionesComandosArticulo } from "./opcionesComandosArticulo";
 
 interface Props {
   garantiaId: string;
-  origen: string;
   articulo: ArticuloGarantia;
-  transiciones?: readonly TransicionGarantia[];
   permisos: readonly string[];
   onSuccess: () => void;
   onAgregarArticulo?: () => void;
@@ -379,12 +374,12 @@ function resolverAccionPrincipal(
           ? {
               kind: "avanzar-unico",
               etapaDestino: unica.etapaDestino,
-              etiqueta: siguientePaso.etiqueta,
+              etiqueta: unica.etiqueta,
             }
           : {
               kind: "comando",
               tipo: unica.tipo,
-              etiqueta: siguientePaso.etiqueta,
+              etiqueta: unica.etiqueta,
             };
       }
       return {
@@ -800,7 +795,7 @@ export function AccionesArticuloRow({
         <div className="space-y-2 rounded border bg-muted/30 p-2.5">
           {panel === "no-devuelto" && (
             <p className="text-xs text-muted-foreground">
-              Este artículo pasará a en espera de destino sin reemplazo.
+              Este artículo quedará en espera de destino sin reemplazo.
             </p>
           )}
           <div className="grid gap-2 sm:grid-cols-2">
@@ -921,7 +916,7 @@ export function AccionesArticuloRow({
           <DialogHeader>
             <DialogTitle>Confirmar artículo no devuelto</DialogTitle>
             <DialogDescription>
-              El artículo pasará a en espera de destino sin reemplazo.
+              El artículo quedará en espera de destino sin reemplazo.
               ¿Deseas continuar?
             </DialogDescription>
           </DialogHeader>

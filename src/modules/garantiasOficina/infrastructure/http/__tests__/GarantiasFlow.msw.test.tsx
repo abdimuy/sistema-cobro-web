@@ -226,6 +226,9 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
                     ],
                   },
                 ],
+                acciones_disponibles: [
+                  { accion: "agregar_articulo", etiqueta: "Agregar artículo" },
+                ],
               },
             ],
             next_cursor: "",
@@ -279,6 +282,11 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
     expect(result.current.bandeja.pagina?.items[0].seguimiento?.hitos).toHaveLength(
       3,
     );
+    expect(
+      result.current.bandeja.pagina?.items[0].acciones_disponibles,
+    ).toEqual([
+      { accion: "agregar_articulo", etiqueta: "Agregar artículo" },
+    ]);
     expect(
       result.current.bandeja.pagina?.items[0].articulos[0].acciones_disponibles,
     ).toEqual([
@@ -336,6 +344,10 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
                 created_at: "2026-12-01T10:00:00Z",
                 updated_at: "2026-12-01T10:00:00Z",
                 articulos: [],
+                acciones_disponibles: [
+                  { accion: "agregar_articulo", etiqueta: "Agregar artículo" },
+                  { accion: "cancelar", etiqueta: "Cancelar garantía" },
+                ],
               },
             ],
             next_cursor: "cursor-next",
@@ -447,6 +459,9 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
                   updated_at: "2026-11-20T17:50:00Z",
                   acciones_disponibles: [],
                 },
+              ],
+              acciones_disponibles: [
+                { accion: "cerrar", etiqueta: "Cerrar garantía" },
               ],
             },
             eventos: [

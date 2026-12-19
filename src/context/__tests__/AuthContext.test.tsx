@@ -249,6 +249,110 @@ describe("AuthContext", () => {
     );
   });
 
+  it("cierra sesión en onAuthStateChanged si falta el documento users/{uid}", async () => {
+    vi.stubEnv("VITE_AUTH_LOCAL", "false");
+    vi.resetModules();
+
+    mocks.onAuthStateChanged.mockImplementationOnce(
+      (_auth: unknown, cb: (user: unknown) => void) => {
+        void cb({ uid: "uid-persistido-sin-doc", email: "nadie@msp.com" });
+        return () => {};
+      },
+    );
+    mocks.getDoc.mockResolvedValue({
+      exists: () => false,
+    });
+
+    const { AuthProvider, useAuth } = await import("../AuthContext");
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <AuthProvider>{children}</AuthProvider>
+    );
+
+    const { result } = renderHook(() => useAuth(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+
+    expect(mocks.getDoc).toHaveBeenCalledTimes(1);
+    expect(mocks.signOut).toHaveBeenCalledTimes(1);
+    expect(mocks.updateDoc).not.toHaveBeenCalled();
+    expect(result.current.isAuthenticated).toBe(false);
+    expect(result.current.user).toBeNull();
+    expect(result.current.userData).toBeNull();
+    expect(result.current.error).toBe(
+      "Usuario no encontrado en la base de datos",
+    );
+  });
+
+  it("conserva la sesión y muestra aviso en onAuthStateChanged si falla la lectura de Firestore por red", async () => {
+    vi.stubEnv("VITE_AUTH_LOCAL", "false");
+    vi.resetModules();
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      mocks.onAuthStateChanged.mockImplementationOnce(
+        (_auth: unknown, cb: (user: unknown) => void) => {
+          void cb({ uid: "uid-red-caida", email: "activo@msp.com" });
+          return () => {};
+        },
+      );
+      mocks.getDoc.mockRejectedValue(new Error("network offline"));
+
+      const { AuthProvider, useAuth } = await import("../AuthContext");
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <AuthProvider>{children}</AuthProvider>
+      );
+
+      const { result } = renderHook(() => useAuth(), { wrapper });
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      expect(mocks.getDoc).toHaveBeenCalledTimes(1);
+      expect(mocks.signOut).not.toHaveBeenCalled();
+      expect(mocks.updateDoc).not.toHaveBeenCalled();
+      expect(result.current.user?.uid).toBe("uid-red-caida");
+      expect(result.current.error).toBe(
+        "No se pudo verificar tu perfil por un problema de conexión. Intenta de nuevo.",
+      );
+    } finally {
+      consoleSpy.mockRestore();
+    }
+  });
+
+  it("en login conserva la sesión sin llamar signOut si falla la lectura de Firestore por red", async () => {
+    vi.stubEnv("VITE_AUTH_LOCAL", "false");
+    vi.resetModules();
+    const consoleSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      mocks.signInWithEmailAndPassword.mockResolvedValue({
+        user: { uid: "uid-login-red", email: "activo@msp.com" },
+      });
+      mocks.getDoc.mockRejectedValue(new Error("network offline"));
+
+      const { AuthProvider, useAuth } = await import("../AuthContext");
+      const wrapper = ({ children }: { children: ReactNode }) => (
+        <AuthProvider>{children}</AuthProvider>
+      );
+
+      const { result } = renderHook(() => useAuth(), { wrapper });
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      let errorCapturado: unknown;
+      await act(async () => {
+        try {
+          await result.current.login("activo@msp.com", "123456");
+        } catch (error) {
+          errorCapturado = error;
+        }
+      });
+
+      expect((errorCapturado as Error).message).toBe(
+        "No se pudieron cargar los datos del usuario. Verifica tu conexión e intenta de nuevo.",
+      );
+      expect(mocks.signOut).not.toHaveBeenCalled();
+    } finally {
+      consoleSpy.mockRestore();
+    }
+  });
+
   it("deriva el uid local dev-<slug> compatible con usuarios-prueba-local.sh", async () => {
     const { derivarUidLocal, crearUsuarioLocal } = await import(
       "../../lib/authLocal"

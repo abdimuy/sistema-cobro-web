@@ -218,6 +218,7 @@ describe("HttpGarantiasAdapter", () => {
               acciones_disponibles: [],
             },
           ],
+          acciones_disponibles: [],
         },
       ],
       next_cursor: "cursor-2",
@@ -276,6 +277,9 @@ describe("HttpGarantiasAdapter", () => {
               },
             ],
           },
+        ],
+        acciones_disponibles: [
+          { accion: "cerrar", etiqueta: "Cerrar garantía" },
         ],
       },
       eventos: [

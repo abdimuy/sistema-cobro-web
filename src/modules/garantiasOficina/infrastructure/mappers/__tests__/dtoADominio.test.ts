@@ -51,6 +51,7 @@ function garantiaDtoBase(overrides: Record<string, unknown> = {}) {
     created_at: "2026-11-15T09:00:00Z",
     updated_at: "2026-11-15T09:00:00Z",
     articulos: [],
+    acciones_disponibles: [],
     ...overrides,
   };
 }
@@ -847,6 +848,15 @@ describe("dtoADominio (garantiasOficina)", () => {
         ),
     ],
     [
+      "garantia.acciones_disponibles ausente o no es arreglo",
+      () =>
+        mapGarantia(
+          garantiaDtoBase({
+            acciones_disponibles: undefined,
+          }),
+        ),
+    ],
+    [
       "auditoria_entrega sin booleano requiere_justificacion",
       () =>
         mapDetalleGarantia({
@@ -875,5 +885,30 @@ describe("dtoADominio (garantiasOficina)", () => {
         expect.stringContaining("respuesta inválida del servidor:"),
       );
     }
+  });
+
+  it("mapea acciones_disponibles a nivel folio con el contrato fe576785", () => {
+    const garantia = mapGarantia(
+      garantiaDtoBase({
+        estado: "en_proceso",
+        acciones_disponibles: [
+          { accion: "agregar_articulo", etiqueta: "Agregar artículo" },
+          {
+            accion: "marcar_listo_entrega",
+            etiqueta: "Marcar listo para entrega",
+          },
+          { accion: "cancelar", etiqueta: "Cancelar garantía" },
+        ],
+      }),
+    );
+
+    expect(garantia.acciones_disponibles).toEqual([
+      { accion: "agregar_articulo", etiqueta: "Agregar artículo" },
+      {
+        accion: "marcar_listo_entrega",
+        etiqueta: "Marcar listo para entrega",
+      },
+      { accion: "cancelar", etiqueta: "Cancelar garantía" },
+    ]);
   });
 });
