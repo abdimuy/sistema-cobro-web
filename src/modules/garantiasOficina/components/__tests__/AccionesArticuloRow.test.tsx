@@ -484,6 +484,7 @@ describe("AccionesArticuloRow", () => {
       acciones_disponibles: [
         { accion: "registrar_diagnostico", etiqueta: "Registrar diagnóstico" },
         { accion: "registrar_dictamen", etiqueta: "Registrar dictamen" },
+        { accion: "mover_articulo", etiqueta: "Mover de ubicación" },
         { accion: "cambio_fisico", etiqueta: "Cambio físico" },
         { accion: "registrar_desenlace", etiqueta: "Registrar destino" },
       ],
@@ -514,6 +515,9 @@ describe("AccionesArticuloRow", () => {
     expect(
       screen.queryByRole("menuitem", { name: "Registrar dictamen" }),
     ).toBeNull();
+    expect(
+      screen.queryByRole("menuitem", { name: "Mover de ubicación" }),
+    ).toBeNull();
 
     vistaConAutorizar.unmount();
 
@@ -533,6 +537,9 @@ describe("AccionesArticuloRow", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("menuitem", { name: "Registrar dictamen" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("menuitem", { name: "Mover de ubicación" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("menuitem", { name: "Cambio físico" }),
@@ -991,11 +998,21 @@ describe("AccionesArticuloRow", () => {
           seleccionarOpcion("Quién decide", "Oficina");
         }
         fireEvent.click(ultimoBoton(botonEnviar));
+        if (tipo === "desenlace") {
+          const dialogo = screen.getByRole("dialog");
+          expect(
+            within(dialogo).getByText("Confirmar destino del artículo"),
+          ).toBeInTheDocument();
+          fireEvent.click(
+            within(dialogo).getByRole("button", { name: "Confirmar destino" }),
+          );
+        }
 
         expect(await screen.findByRole("alert")).toHaveTextContent("Error 422.");
 
         vi.setSystemTime(new Date("2026-11-15T10:05:00.000Z"));
         fireEvent.click(screen.getByRole("button", { name: botonReintentar }));
+        expect(screen.queryByRole("dialog")).toBeNull();
 
         await waitFor(() => {
           expect(port.ejecutarComandoArticuloCalls).toHaveLength(2);
@@ -1160,6 +1177,248 @@ describe("AccionesArticuloRow", () => {
       });
       expect(port.ejecutarComandoArticuloCalls[1].identidad).toEqual(
         port.ejecutarComandoArticuloCalls[0].identidad,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("exige permiso garantias:actualizar para mostrar mover_articulo como siguiente_paso", () => {
+    const catalogos = makeFakeCatalogosGarantias();
+    const articuloConMover: ArticuloGarantia = {
+      ...articuloBase,
+      ubicacion: "taller",
+      siguiente_paso: {
+        accion: "mover_articulo",
+        etiqueta: "Mover de ubicación",
+        articulo_id: "art-1",
+      },
+      acciones_disponibles: [],
+    };
+
+    const sinPermiso = renderConGarantias(
+      <AccionesArticuloRow
+        garantiaId="gar-1"
+        articulo={articuloConMover}
+        permisos={["garantias:leer", "garantias:autorizar"]}
+        onSuccess={vi.fn()}
+      />,
+      { catalogos },
+    );
+    expect(
+      screen.queryByRole("button", { name: "Mover de ubicación" }),
+    ).toBeNull();
+    sinPermiso.unmount();
+
+    renderConGarantias(
+      <AccionesArticuloRow
+        garantiaId="gar-1"
+        articulo={articuloConMover}
+        permisos={["garantias:actualizar"]}
+        onSuccess={vi.fn()}
+      />,
+      { catalogos },
+    );
+    expect(
+      screen.getByRole("button", { name: "Mover de ubicación" }),
+    ).toBeInTheDocument();
+  });
+
+  it("desenlace pide confirmación irreversible antes de enviar y Volver cancela sin llamar al servidor", async () => {
+    const user = userEvent.setup();
+    const { port } = renderConGarantias(
+      <AccionesArticuloRow
+        garantiaId="gar-1"
+        articulo={{
+          ...articuloBase,
+          etapa: "standby",
+          siguiente_paso: {
+            accion: "registrar_desenlace",
+            etiqueta: "Registrar destino",
+            articulo_id: "art-1",
+          },
+        }}
+        permisos={["garantias:autorizar"]}
+        onSuccess={vi.fn()}
+      />,
+      { catalogos: makeFakeCatalogosGarantias() },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Registrar destino" }));
+    seleccionarOpcion("Destino del original", "Merma");
+    seleccionarOpcion("Quién decide", "Oficina");
+    fireEvent.click(ultimoBoton("Registrar destino"));
+
+    const dialogo = screen.getByRole("dialog");
+    expect(
+      within(dialogo).getByText("Confirmar destino del artículo"),
+    ).toBeInTheDocument();
+    expect(within(dialogo).getByText(/Merma/)).toBeInTheDocument();
+    expect(port.ejecutarComandoArticuloCalls).toHaveLength(0);
+
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Volver" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(port.ejecutarComandoArticuloCalls).toHaveLength(0);
+
+    fireEvent.click(ultimoBoton("Registrar destino"));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Confirmar destino",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(port.ejecutarComandoArticuloCalls).toHaveLength(1);
+    });
+    expect(port.ejecutarComandoArticuloCalls[0].comando).toEqual({
+      tipo: "desenlace",
+      desenlace: "merma",
+      rol_decisor: "oficina",
+    });
+  });
+
+  it("avance terminal reingresado_inventario pide confirmación, Volver cancela y Reintentar tras 422 conserva clave y fecha", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
+      const port = new FakeGarantiasPort();
+      port.queueError(
+        "avanzarArticulo",
+        new DomainError("http_422", "Reingreso rechazado."),
+      );
+      const onSuccess = vi.fn();
+
+      renderConGarantias(
+        <AccionesArticuloRow
+          garantiaId="gar-1"
+          articulo={{
+            ...articuloBase,
+            etapa: "listo_entrega",
+            siguiente_paso: {
+              accion: "avanzar_articulo",
+              etiqueta: "Reingresar a inventario",
+              articulo_id: "art-1",
+              etapa_destino: "reingresado_inventario",
+            },
+          }}
+          permisos={["garantias:actualizar"]}
+          onSuccess={onSuccess}
+        />,
+        { port, catalogos: makeFakeCatalogosGarantias() },
+      );
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reingresar a inventario" }),
+      );
+      const dialogo = screen.getByRole("dialog");
+      expect(
+        within(dialogo).getByText("Confirmar cierre del artículo"),
+      ).toBeInTheDocument();
+      expect(port.avanzarArticuloCalls).toHaveLength(0);
+
+      fireEvent.click(within(dialogo).getByRole("button", { name: "Volver" }));
+      expect(port.avanzarArticuloCalls).toHaveLength(0);
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reingresar a inventario" }),
+      );
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", {
+          name: "Confirmar avance",
+        }),
+      );
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Reingreso rechazado.",
+      );
+      expect(port.avanzarArticuloCalls).toHaveLength(1);
+      expect(port.avanzarArticuloCalls[0].solicitud).toEqual({
+        etapa_destino: "reingresado_inventario",
+      });
+
+      vi.setSystemTime(new Date("2026-11-15T10:05:00.000Z"));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Reintentar avance" }),
+      );
+      expect(screen.queryByRole("dialog")).toBeNull();
+
+      await waitFor(() => {
+        expect(port.avanzarArticuloCalls).toHaveLength(2);
+        expect(onSuccess).toHaveBeenCalledTimes(1);
+      });
+      expect(port.avanzarArticuloCalls[1].identidad).toEqual(
+        port.avanzarArticuloCalls[0].identidad,
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("genera nueva Idempotency-Key y deviceCreatedAt si el usuario cambia un campo tras 422", async () => {
+    const user = userEvent.setup();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-11-15T10:00:00.000Z"));
+      const port = new FakeGarantiasPort();
+      port.queueError(
+        "ejecutarComandoArticulo",
+        new DomainError("http_422", "Ruta inválida."),
+      );
+
+      renderConGarantias(
+        <AccionesArticuloRow
+          garantiaId="gar-1"
+          articulo={{
+            ...articuloBase,
+            etapa: "en_revision",
+            siguiente_paso: {
+              accion: "registrar_diagnostico",
+              etiqueta: "Registrar diagnóstico",
+              articulo_id: "art-1",
+            },
+          }}
+          permisos={["garantias:actualizar"]}
+          onSuccess={vi.fn()}
+        />,
+        { port, catalogos: makeFakeCatalogosGarantias() },
+      );
+
+      await user.click(
+        screen.getByRole("button", { name: "Registrar diagnóstico" }),
+      );
+      seleccionarOpcion("A dónde va", "Taller");
+      seleccionarOpcion("Quién decide", "Oficina");
+      fireEvent.click(ultimoBoton("Registrar diagnóstico"));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Ruta inválida.",
+      );
+      expect(port.ejecutarComandoArticuloCalls).toHaveLength(1);
+
+      vi.setSystemTime(new Date("2026-11-15T10:05:00.000Z"));
+      seleccionarOpcion("A dónde va", "Proveedor");
+      fireEvent.click(ultimoBoton("Registrar diagnóstico"));
+
+      await waitFor(() => {
+        expect(port.ejecutarComandoArticuloCalls).toHaveLength(2);
+      });
+
+      const [primera, segunda] = port.ejecutarComandoArticuloCalls;
+      expect(primera.comando).toEqual({
+        tipo: "diagnostico",
+        ruta: "taller",
+        rol_decisor: "oficina",
+      });
+      expect(segunda.comando).toEqual({
+        tipo: "diagnostico",
+        ruta: "proveedor",
+        rol_decisor: "oficina",
+      });
+      expect(segunda.identidad.claveIdempotencia).not.toBe(
+        primera.identidad.claveIdempotencia,
+      );
+      expect(segunda.identidad.deviceCreatedAt).toBe(
+        "2026-11-15T10:05:00.000Z",
       );
     } finally {
       vi.useRealTimers();

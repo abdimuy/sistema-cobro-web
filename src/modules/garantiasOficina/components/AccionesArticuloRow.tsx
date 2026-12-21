@@ -57,6 +57,24 @@ interface Props {
 
 type PanelArticulo = TipoComandoArticulo | null;
 
+const ETAPAS_CIERRE_ARTICULO = new Set(["reingresado_inventario", "entregado"]);
+
+type ConfirmacionArticuloPendiente =
+  | {
+      readonly tipo: "comando";
+      readonly comando: "no-devuelto" | "desenlace";
+      readonly titulo: string;
+      readonly descripcion: string;
+      readonly botonConfirmar: string;
+    }
+  | {
+      readonly tipo: "avanzar";
+      readonly etapaDestino: string;
+      readonly titulo: string;
+      readonly descripcion: string;
+      readonly botonConfirmar: string;
+    };
+
 type OperacionArticuloPendiente =
   | {
       tipo: "avanzar";
@@ -457,7 +475,8 @@ export function AccionesArticuloRow({
   const [rol, setRol] = useState("");
   const [pendiente, setPendiente] =
     useState<OperacionArticuloPendiente | null>(null);
-  const [confirmandoNoDevuelto, setConfirmandoNoDevuelto] = useState(false);
+  const [confirmacion, setConfirmacion] =
+    useState<ConfirmacionArticuloPendiente | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -476,7 +495,7 @@ export function AccionesArticuloRow({
     setValor("");
     setRol("");
     setPendiente(null);
-    setConfirmandoNoDevuelto(false);
+    setConfirmacion(null);
     setError(null);
   }
 
@@ -486,7 +505,7 @@ export function AccionesArticuloRow({
     setValor("");
     setRol("");
     setPendiente(null);
-    setConfirmandoNoDevuelto(false);
+    setConfirmacion(null);
     setError(null);
   }
 
@@ -615,6 +634,28 @@ export function AccionesArticuloRow({
     });
   }
 
+  function manejarAvance(destino: string) {
+    if (!puedeAvanzar || enviando || !esDestinoPermitido(destino)) {
+      if (!enviando) {
+        setError("Selecciona una etapa válida.");
+      }
+      return;
+    }
+
+    if (ETAPAS_CIERRE_ARTICULO.has(destino)) {
+      setConfirmacion({
+        tipo: "avanzar",
+        etapaDestino: destino,
+        titulo: "Confirmar cierre del artículo",
+        descripcion: `El artículo pasará a "${etiqueta("etapa", destino)}" y quedará cerrado sin vuelta atrás. ¿Deseas continuar?`,
+        botonConfirmar: "Confirmar avance",
+      });
+      return;
+    }
+
+    enviarAvance(destino);
+  }
+
   function enviarComando(tipo: TipoComandoArticulo) {
     if (!puedeEjecutarComando(permisos, tipo) || enviando) return;
     const comando = construirComando(tipo);
@@ -638,18 +679,37 @@ export function AccionesArticuloRow({
 
   function manejarEnvioPanel(tipo: TipoComandoArticulo) {
     if (!puedeEjecutarComando(permisos, tipo) || enviando) return;
-    const esReintentoNoDevuelto =
-      tipo === "no-devuelto" &&
-      pendiente?.tipo === "comando" &&
-      pendiente.comando.tipo === "no-devuelto" &&
-      Boolean(error);
-    if (tipo === "no-devuelto" && !esReintentoNoDevuelto) {
-      if (!construirComando("no-devuelto")) {
+    if (tipo === "no-devuelto" || tipo === "desenlace") {
+      const comando = construirComando(tipo);
+      if (!comando) {
         setError("Selecciona las opciones requeridas para continuar.");
         return;
       }
-      setConfirmandoNoDevuelto(true);
-      return;
+      const esReintento =
+        pendiente?.tipo === "comando" &&
+        Boolean(error) &&
+        mismoComandoArticulo(pendiente.comando, comando);
+      if (!esReintento) {
+        if (tipo === "no-devuelto") {
+          setConfirmacion({
+            tipo: "comando",
+            comando: "no-devuelto",
+            titulo: "Confirmar artículo no devuelto",
+            descripcion:
+              "El artículo quedará en espera de destino sin reemplazo. ¿Deseas continuar?",
+            botonConfirmar: "Confirmar no devuelto",
+          });
+        } else {
+          setConfirmacion({
+            tipo: "comando",
+            comando: "desenlace",
+            titulo: "Confirmar destino del artículo",
+            descripcion: `El artículo se cerrará definitivamente como "${etiqueta("desenlace", valor)}". Esta acción no se puede deshacer. ¿Deseas continuar?`,
+            botonConfirmar: "Confirmar destino",
+          });
+        }
+        return;
+      }
     }
     enviarComando(tipo);
   }
@@ -695,7 +755,7 @@ export function AccionesArticuloRow({
               type="button"
               size="sm"
               disabled={enviando}
-              onClick={() => enviarAvance(accionPrincipal.etapaDestino)}
+              onClick={() => manejarAvance(accionPrincipal.etapaDestino)}
             >
               {enviando && pendiente?.tipo === "avanzar"
                 ? "Avanzando..."
@@ -722,7 +782,7 @@ export function AccionesArticuloRow({
                     key={`${item.key}-${index}`}
                     onClick={() =>
                       item.kind === "avanzar"
-                        ? enviarAvance(item.etapaDestino)
+                        ? manejarAvance(item.etapaDestino)
                         : seleccionarPanel(item.tipo)
                     }
                     className="text-xs"
@@ -778,7 +838,7 @@ export function AccionesArticuloRow({
                   key={`${item.key}-${index}`}
                   onClick={() =>
                     item.kind === "avanzar"
-                      ? enviarAvance(item.etapaDestino)
+                      ? manejarAvance(item.etapaDestino)
                       : seleccionarPanel(item.tipo)
                   }
                   className="text-xs"
@@ -907,25 +967,22 @@ export function AccionesArticuloRow({
       )}
 
       <Dialog
-        open={confirmandoNoDevuelto}
+        open={confirmacion !== null}
         onOpenChange={(abierto) => {
-          if (!enviando) setConfirmandoNoDevuelto(abierto);
+          if (!abierto && !enviando) setConfirmacion(null);
         }}
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Confirmar artículo no devuelto</DialogTitle>
-            <DialogDescription>
-              El artículo quedará en espera de destino sin reemplazo.
-              ¿Deseas continuar?
-            </DialogDescription>
+            <DialogTitle>{confirmacion?.titulo}</DialogTitle>
+            <DialogDescription>{confirmacion?.descripcion}</DialogDescription>
           </DialogHeader>
           <DialogFooter className="gap-2 sm:gap-0">
             <Button
               type="button"
               variant="outline"
               disabled={enviando}
-              onClick={() => setConfirmandoNoDevuelto(false)}
+              onClick={() => setConfirmacion(null)}
             >
               Volver
             </Button>
@@ -933,11 +990,17 @@ export function AccionesArticuloRow({
               type="button"
               disabled={enviando}
               onClick={() => {
-                setConfirmandoNoDevuelto(false);
-                enviarComando("no-devuelto");
+                if (!confirmacion) return;
+                const accion = confirmacion;
+                setConfirmacion(null);
+                if (accion.tipo === "comando") {
+                  enviarComando(accion.comando);
+                } else {
+                  enviarAvance(accion.etapaDestino);
+                }
               }}
             >
-              Confirmar no devuelto
+              {confirmacion?.botonConfirmar}
             </Button>
           </DialogFooter>
         </DialogContent>
