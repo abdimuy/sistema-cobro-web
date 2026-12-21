@@ -1,5 +1,5 @@
 import { ChevronDown } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -57,7 +57,40 @@ interface Props {
 
 type PanelArticulo = TipoComandoArticulo | null;
 
-const ETAPAS_CIERRE_ARTICULO = new Set(["reingresado_inventario", "entregado"]);
+function obtenerPasoCierreDeAvance(
+  articulo: ArticuloGarantia,
+  destino: string,
+): { readonly etapaDestino: string; readonly etiqueta: string } | null {
+  const destinoLimpio = destino.trim();
+  const accionDisponible = articulo.acciones_disponibles.find(
+    (a) =>
+      a.accion === "avanzar_articulo" &&
+      a.etapa_destino?.trim() === destinoLimpio,
+  );
+  const etapaDisponible =
+    accionDisponible?.etapa_destino?.trim() ??
+    (articulo.siguiente_paso?.accion === "avanzar_articulo" &&
+    articulo.siguiente_paso.etapa_destino?.trim() === destinoLimpio
+      ? articulo.siguiente_paso.etapa_destino.trim()
+      : "");
+
+  if (!etapaDisponible) return null;
+
+  const pasos = articulo.ruta_articulo?.pasos;
+  if (!pasos || pasos.length === 0) return null;
+
+  const ultimoPaso = pasos[pasos.length - 1];
+  if (
+    ultimoPaso.estado === "pendiente" &&
+    ultimoPaso.codigo.trim() === etapaDisponible
+  ) {
+    return {
+      etapaDestino: etapaDisponible,
+      etiqueta: ultimoPaso.etiqueta.trim(),
+    };
+  }
+  return null;
+}
 
 type ConfirmacionArticuloPendiente =
   | {
@@ -478,6 +511,7 @@ export function AccionesArticuloRow({
   const [confirmacion, setConfirmacion] =
     useState<ConfirmacionArticuloPendiente | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const enviandoRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const accionesMenu = accionesDisponiblesPermitidas.filter(
@@ -510,7 +544,8 @@ export function AccionesArticuloRow({
   }
 
   async function ejecutar(operacion: OperacionArticuloPendiente) {
-    if (enviando) return;
+    if (enviandoRef.current || enviando) return;
+    enviandoRef.current = true;
     setPendiente(operacion);
     setEnviando(true);
     setError(null);
@@ -541,6 +576,7 @@ export function AccionesArticuloRow({
       setError(mensaje);
       toast.error(mensaje);
     } finally {
+      enviandoRef.current = false;
       setEnviando(false);
     }
   }
@@ -642,12 +678,15 @@ export function AccionesArticuloRow({
       return;
     }
 
-    if (ETAPAS_CIERRE_ARTICULO.has(destino)) {
+    const pasoCierre = obtenerPasoCierreDeAvance(articulo, destino);
+    if (pasoCierre) {
+      const nombreEtapa =
+        pasoCierre.etiqueta || etiqueta("etapa", pasoCierre.etapaDestino);
       setConfirmacion({
         tipo: "avanzar",
-        etapaDestino: destino,
+        etapaDestino: pasoCierre.etapaDestino,
         titulo: "Confirmar cierre del artículo",
-        descripcion: `El artículo pasará a "${etiqueta("etapa", destino)}" y quedará cerrado sin vuelta atrás. ¿Deseas continuar?`,
+        descripcion: `El artículo pasará a "${nombreEtapa}" y quedará cerrado sin vuelta atrás. ¿Deseas continuar?`,
         botonConfirmar: "Confirmar avance",
       });
       return;

@@ -1300,6 +1300,30 @@ describe("AccionesArticuloRow", () => {
               articulo_id: "art-1",
               etapa_destino: "reingresado_inventario",
             },
+            acciones_disponibles: [
+              {
+                accion: "avanzar_articulo",
+                etiqueta: "Reingresar a inventario",
+                etapa_destino: "reingresado_inventario",
+              },
+            ],
+            ruta_articulo: {
+              tipo: "reingreso",
+              tipo_etiqueta: "Reingreso a inventario",
+              pasos: [
+                {
+                  codigo: "listo_entrega",
+                  etiqueta: "Listo para entrega",
+                  fecha: "2026-11-15T09:00:00Z",
+                  estado: "actual",
+                },
+                {
+                  codigo: "reingresado_inventario",
+                  etiqueta: "Reingresado a inventario",
+                  estado: "pendiente",
+                },
+              ],
+            },
           }}
           permisos={["garantias:actualizar"]}
           onSuccess={onSuccess}
@@ -1423,5 +1447,163 @@ describe("AccionesArticuloRow", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("deriva la confirmación de cierre desde ruta_articulo y acciones_disponibles del servidor y evita doble envío", async () => {
+    const port = new FakeGarantiasPort();
+    let resolverAvance: (() => void) | undefined;
+    port.avanzarArticulo = async (garantiaId, articuloId, solicitud, identidad) => {
+      port.avanzarArticuloCalls.push({
+        garantiaId,
+        articuloId,
+        solicitud,
+        identidad,
+      });
+      await new Promise<void>((resolve) => {
+        resolverAvance = resolve;
+      });
+      return { ok: true };
+    };
+    const onSuccess = vi.fn();
+
+    const { unmount } = renderConGarantias(
+      <AccionesArticuloRow
+        garantiaId="gar-1"
+        articulo={{
+          ...articuloBase,
+          etapa: "listo_entrega",
+          siguiente_paso: {
+            accion: "avanzar_articulo",
+            etiqueta: "Cerrar con etapa servidor",
+            articulo_id: "art-1",
+            etapa_destino: "etapa_cierre_servidor",
+          },
+          acciones_disponibles: [
+            {
+              accion: "avanzar_articulo",
+              etiqueta: "Cerrar con etapa servidor",
+              etapa_destino: "etapa_cierre_servidor",
+            },
+          ],
+          ruta_articulo: {
+            tipo: "taller",
+            tipo_etiqueta: "Taller",
+            pasos: [
+              {
+                codigo: "listo_entrega",
+                etiqueta: "Listo para entrega",
+                fecha: "2026-11-15T09:00:00Z",
+                estado: "actual",
+              },
+              {
+                codigo: "etapa_cierre_servidor",
+                etiqueta: "Cierre dictado por servidor",
+                estado: "pendiente",
+              },
+            ],
+          },
+        }}
+        permisos={["garantias:actualizar"]}
+        onSuccess={onSuccess}
+      />,
+      { port, catalogos: makeFakeCatalogosGarantias() },
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Cerrar con etapa servidor" }),
+    );
+    const dialogo = screen.getByRole("dialog");
+    expect(
+      within(dialogo).getByText("Confirmar cierre del artículo"),
+    ).toBeInTheDocument();
+    expect(
+      within(dialogo).getByText(/Cierre dictado por servidor/),
+    ).toBeInTheDocument();
+    expect(port.avanzarArticuloCalls).toHaveLength(0);
+
+    const botonConfirmar = within(dialogo).getByRole("button", {
+      name: "Confirmar avance",
+    });
+    // Doble clic rápido antes del re-render debe disparar una sola llamada.
+    fireEvent.click(botonConfirmar);
+    fireEvent.click(botonConfirmar);
+
+    expect(port.avanzarArticuloCalls).toHaveLength(1);
+    expect(port.avanzarArticuloCalls[0].solicitud).toEqual({
+      etapa_destino: "etapa_cierre_servidor",
+    });
+
+    resolverAvance?.();
+    await waitFor(() => {
+      expect(onSuccess).toHaveBeenCalledTimes(1);
+    });
+    unmount();
+
+    // Un avance intermedio que no es el último paso pendiente se envía directo sin diálogo.
+    const portIntermedio = new FakeGarantiasPort();
+    const onSuccessIntermedio = vi.fn();
+    renderConGarantias(
+      <AccionesArticuloRow
+        garantiaId="gar-1"
+        articulo={{
+          ...articuloBase,
+          etapa: "en_taller",
+          siguiente_paso: {
+            accion: "avanzar_articulo",
+            etiqueta: "Marcar reparado",
+            articulo_id: "art-1",
+            etapa_destino: "reparado_taller",
+          },
+          acciones_disponibles: [
+            {
+              accion: "avanzar_articulo",
+              etiqueta: "Marcar reparado",
+              etapa_destino: "reparado_taller",
+            },
+          ],
+          ruta_articulo: {
+            tipo: "taller",
+            tipo_etiqueta: "Taller",
+            pasos: [
+              {
+                codigo: "en_taller",
+                etiqueta: "En taller",
+                fecha: "2026-11-15T09:00:00Z",
+                estado: "actual",
+              },
+              {
+                codigo: "reparado_taller",
+                etiqueta: "Reparado en taller",
+                estado: "pendiente",
+              },
+              {
+                codigo: "listo_entrega",
+                etiqueta: "Listo para entrega",
+                estado: "pendiente",
+              },
+              {
+                codigo: "entregado",
+                etiqueta: "Entregado",
+                estado: "pendiente",
+              },
+            ],
+          },
+        }}
+        permisos={["garantias:actualizar"]}
+        onSuccess={onSuccessIntermedio}
+      />,
+      { port: portIntermedio, catalogos: makeFakeCatalogosGarantias() },
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Marcar reparado" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await waitFor(() => {
+      expect(portIntermedio.avanzarArticuloCalls).toHaveLength(1);
+      expect(onSuccessIntermedio).toHaveBeenCalledTimes(1);
+    });
+    expect(portIntermedio.avanzarArticuloCalls[0].solicitud).toEqual({
+      etapa_destino: "reparado_taller",
+    });
   });
 });
