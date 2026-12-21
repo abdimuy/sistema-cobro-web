@@ -374,6 +374,23 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
     );
 
     await user.click(botonListo);
+    expect(
+      screen.getByText("Confirmar listo para entrega", {
+        selector: "h2",
+      }),
+    ).toBeInTheDocument();
+    expect(port.ejecutarComandoFolioCalls).toHaveLength(0);
+
+    await user.click(screen.getByRole("button", { name: "Volver" }));
+    expect(
+      screen.queryByRole("button", { name: "Confirmar listo para entrega" }),
+    ).toBeNull();
+    expect(port.ejecutarComandoFolioCalls).toHaveLength(0);
+
+    await user.click(botonListo);
+    await user.click(
+      screen.getByRole("button", { name: "Confirmar listo para entrega" }),
+    );
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Aún no puede avanzar.",
     );
@@ -382,6 +399,9 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
     await user.click(
       screen.getByRole("button", { name: "Reintentar listo para entrega" }),
     );
+    expect(
+      screen.queryByRole("button", { name: "Confirmar listo para entrega" }),
+    ).toBeNull();
     await waitFor(() =>
       expect(port.ejecutarComandoFolioCalls).toHaveLength(2),
     );
@@ -390,7 +410,7 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
     );
   });
 
-  it("GarantiaAuditoriaTab lee auditoria_entrega, muestra 'Sin ubicación' y reintenta 422 con misma clave", async () => {
+  it("GarantiaAuditoriaTab lee auditoria_entrega, muestra 'Sin ubicación', regenera clave al editar justificación tras 422 y la conserva al reintentar sin cambios", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-09T15:00:00.000Z"));
 
@@ -495,27 +515,67 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
       "La entrega requiere justificación de desvío.",
     );
 
-    // Tras 422 se vuelve obligatoria la justificación y al completarla mantiene clave y deviceCreatedAt.
+    // Tras 422 se vuelve obligatoria la justificación y al editarla se genera nueva clave y deviceCreatedAt.
     expect(
       screen.getByText("Justificación de desvío (requerida)"),
     ).toBeInTheDocument();
 
+    port.queueError(
+      "ejecutarComandoFolio",
+      new DomainError("http_500", "Error temporal al cerrar."),
+    );
     fireEvent.change(textarea, {
       target: { value: "Cliente pidió entrega en domicilio alterno." },
     });
     vi.setSystemTime(new Date("2026-12-09T15:05:00.000Z"));
+    await user.click(screen.getByRole("button", { name: "Confirmar cierre" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Error temporal al cerrar.",
+    );
+    expect(port.ejecutarComandoFolioCalls).toHaveLength(2);
+    expect(
+      port.ejecutarComandoFolioCalls[1].identidad.claveIdempotencia,
+    ).not.toBe(port.ejecutarComandoFolioCalls[0].identidad.claveIdempotencia);
+    expect(
+      port.ejecutarComandoFolioCalls[1].identidad.deviceCreatedAt,
+    ).not.toBe(port.ejecutarComandoFolioCalls[0].identidad.deviceCreatedAt);
+
+    // Reintentar sin editar conserva exactamente la misma clave y deviceCreatedAt.
+    port.queueError(
+      "ejecutarComandoFolio",
+      new DomainError("http_500", "Error temporal persistente."),
+    );
+    vi.setSystemTime(new Date("2026-12-09T15:07:00.000Z"));
     await user.click(screen.getByRole("button", { name: "Reintentar cierre" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Error temporal persistente.",
+    );
+    expect(port.ejecutarComandoFolioCalls).toHaveLength(3);
+    expect(port.ejecutarComandoFolioCalls[2].identidad).toEqual(
+      port.ejecutarComandoFolioCalls[1].identidad,
+    );
+
+    // Editar la justificación de nuevo genera otra clave y deviceCreatedAt.
+    fireEvent.change(textarea, {
+      target: { value: "Cliente confirmó entrega en domicilio alterno." },
+    });
+    vi.setSystemTime(new Date("2026-12-09T15:09:00.000Z"));
+    await user.click(screen.getByRole("button", { name: "Confirmar cierre" }));
 
     await waitFor(() => {
-      expect(port.ejecutarComandoFolioCalls).toHaveLength(2);
+      expect(port.ejecutarComandoFolioCalls).toHaveLength(4);
       expect(onSuccess).toHaveBeenCalledTimes(1);
     });
-    expect(port.ejecutarComandoFolioCalls[1].identidad).toEqual(
-      port.ejecutarComandoFolioCalls[0].identidad,
-    );
-    expect(port.ejecutarComandoFolioCalls[1].comando).toEqual({
+    expect(
+      port.ejecutarComandoFolioCalls[3].identidad.claveIdempotencia,
+    ).not.toBe(port.ejecutarComandoFolioCalls[2].identidad.claveIdempotencia);
+    expect(
+      port.ejecutarComandoFolioCalls[3].identidad.deviceCreatedAt,
+    ).not.toBe(port.ejecutarComandoFolioCalls[2].identidad.deviceCreatedAt);
+    expect(port.ejecutarComandoFolioCalls[3].comando).toEqual({
       tipo: "cerrar",
-      justificacion_desvio: "Cliente pidió entrega en domicilio alterno.",
+      justificacion_desvio: "Cliente confirmó entrega en domicilio alterno.",
     });
   });
 
@@ -645,6 +705,27 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
       port.ejecutarComandoFolioCalls[0].identidad,
     );
 
+    // Editar el motivo tras el fallo genera nueva Idempotency-Key y deviceCreatedAt.
+    port.queueError(
+      "ejecutarComandoFolio",
+      new DomainError("http_422", "Motivo insuficiente."),
+    );
+    fireEvent.change(textarea, {
+      target: { value: "Cliente cambió de opinión." },
+    });
+    vi.setSystemTime(new Date("2026-12-09T16:07:00.000Z"));
+    await user.click(screen.getByRole("button", { name: "Cancelar garantía" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Motivo insuficiente.",
+    );
+    expect(port.ejecutarComandoFolioCalls).toHaveLength(3);
+    expect(
+      port.ejecutarComandoFolioCalls[2].identidad.claveIdempotencia,
+    ).not.toBe(port.ejecutarComandoFolioCalls[1].identidad.claveIdempotencia);
+    expect(
+      port.ejecutarComandoFolioCalls[2].identidad.deviceCreatedAt,
+    ).not.toBe(port.ejecutarComandoFolioCalls[1].identidad.deviceCreatedAt);
+
     // Cerrar con "Volver" y reabrir genera una clave nueva.
     await user.click(screen.getByRole("button", { name: "Volver" }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -674,15 +755,15 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
 
     fireEvent.change(
       screen.getByRole("textbox", { name: "Motivo de cancelación" }),
-      { target: { value: "Cliente desistió de la garantía." } },
+      { target: { value: "Cliente cambió de opinión." } },
     );
     vi.setSystemTime(new Date("2026-12-09T16:10:00.000Z"));
     await user.click(screen.getByRole("button", { name: "Cancelar garantía" }));
 
-    await waitFor(() => expect(port.ejecutarComandoFolioCalls).toHaveLength(3));
+    await waitFor(() => expect(port.ejecutarComandoFolioCalls).toHaveLength(4));
     expect(
-      port.ejecutarComandoFolioCalls[2].identidad.claveIdempotencia,
-    ).not.toBe(port.ejecutarComandoFolioCalls[1].identidad.claveIdempotencia);
+      port.ejecutarComandoFolioCalls[3].identidad.claveIdempotencia,
+    ).not.toBe(port.ejecutarComandoFolioCalls[2].identidad.claveIdempotencia);
   });
 
   it("GarantiaDetalleModal toma Agregar artículo, Listo para entrega, Iniciar proceso, Cerrar y Cancelar de acciones_disponibles del folio", async () => {
@@ -937,5 +1018,142 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
     await user.click(screen.getByRole("tab", { name: "Auditoría" }));
     expect(screen.queryByRole("button", { name: "Cerrar garantía" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Confirmar cierre" })).toBeNull();
+  });
+
+  it("GarantiaDetalleModal mantiene el folio visible sin esqueleto al refrescar por revision y reinicia error del footer al cambiar de folio", async () => {
+    const user = userEvent.setup();
+    const port = new FakeGarantiasPort();
+    let resolverRefresco:
+      | ((valor: ReturnType<typeof makeFakeDetalleGarantia>) => void)
+      | undefined;
+
+    const detalleInicial = makeFakeDetalleGarantia({
+      garantia: makeFakeGarantia({
+        id: "gar-refresh-1",
+        folio: "GA-3001",
+        estado: "en_proceso",
+        cliente_nombre: "Cliente original",
+        acciones_disponibles: [
+          {
+            accion: "marcar_listo_entrega",
+            etiqueta: "Marcar listo para entrega",
+          },
+        ],
+      }),
+      eventos: [],
+    });
+
+    port.obtenerResponse = detalleInicial;
+
+    const { rerender } = render(
+      <GarantiasProvider port={port} catalogosIniciales={catalogos}>
+        <GarantiaDetalleModal
+          garantiaId="gar-refresh-1"
+          revision={0}
+          permisos={["garantias:leer", "garantias:actualizar"]}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+        />
+      </GarantiasProvider>,
+    );
+
+    expect(await screen.findByText("GA-3001")).toBeInTheDocument();
+    expect(screen.getByText("Cliente original")).toBeInTheDocument();
+
+    port.obtenerResponse = () =>
+      new Promise((resolve) => {
+        resolverRefresco = resolve;
+      });
+
+    rerender(
+      <GarantiasProvider port={port} catalogosIniciales={catalogos}>
+        <GarantiaDetalleModal
+          garantiaId="gar-refresh-1"
+          revision={1}
+          permisos={["garantias:leer", "garantias:actualizar"]}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+        />
+      </GarantiasProvider>,
+    );
+
+    expect(screen.getByText("GA-3001")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("status", { name: "Cargando detalle" }),
+    ).toBeNull();
+
+    resolverRefresco?.(
+      makeFakeDetalleGarantia({
+        garantia: makeFakeGarantia({
+          id: "gar-refresh-1",
+          folio: "GA-3001",
+          estado: "en_proceso",
+          cliente_nombre: "Cliente actualizado",
+          acciones_disponibles: [
+            {
+              accion: "marcar_listo_entrega",
+              etiqueta: "Marcar listo para entrega",
+            },
+          ],
+        }),
+        eventos: [],
+      }),
+    );
+
+    expect(await screen.findByText("Cliente actualizado")).toBeInTheDocument();
+
+    // Provocar error en footer de gar-refresh-1 y verificar que al cambiar garantiaId se reinicia.
+    port.queueError(
+      "ejecutarComandoFolio",
+      new DomainError("http_422", "Error en folio 1."),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Listo para entrega" }),
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Confirmar listo para entrega" }),
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Error en folio 1.",
+    );
+    expect(
+      screen.getByRole("button", { name: "Reintentar listo para entrega" }),
+    ).toBeInTheDocument();
+
+    port.obtenerResponse = makeFakeDetalleGarantia({
+      garantia: makeFakeGarantia({
+        id: "gar-refresh-2",
+        folio: "GA-3002",
+        estado: "en_proceso",
+        acciones_disponibles: [
+          {
+            accion: "marcar_listo_entrega",
+            etiqueta: "Marcar listo para entrega",
+          },
+        ],
+      }),
+      eventos: [],
+    });
+
+    rerender(
+      <GarantiasProvider port={port} catalogosIniciales={catalogos}>
+        <GarantiaDetalleModal
+          garantiaId="gar-refresh-2"
+          revision={1}
+          permisos={["garantias:leer", "garantias:actualizar"]}
+          onClose={vi.fn()}
+          onSuccess={vi.fn()}
+        />
+      </GarantiasProvider>,
+    );
+
+    expect(await screen.findByText("GA-3002")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Listo para entrega" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Reintentar listo para entrega" }),
+    ).toBeNull();
   });
 });

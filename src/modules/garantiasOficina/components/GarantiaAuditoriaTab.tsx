@@ -96,8 +96,7 @@ export function GarantiaAuditoriaTab({
     }
 
     const reutilizarClave =
-      identidadCierre !== null &&
-      (requiereJustificacion || justificacionEnviada === texto);
+      identidadCierre !== null && justificacionEnviada === texto;
     const identidadActual = reutilizarClave
       ? identidadCierre
       : nuevaIdentidadComando();
@@ -324,7 +323,7 @@ export function GarantiaAuditoriaTab({
                 disabled={enviando}
                 onChange={(e) => {
                   setJustificacion(e.target.value);
-                  if (!requiereJustificacion && identidadCierre) {
+                  if (identidadCierre) {
                     setIdentidadCierre(null);
                     setJustificacionEnviada(null);
                     setError(null);

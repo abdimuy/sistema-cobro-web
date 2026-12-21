@@ -112,9 +112,11 @@ export function useDetalleGarantia(id: string | null, revision = 0) {
   const [detalle, setDetalle] = useState<DetalleGarantia | null>(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const idAnteriorRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!id) {
+      idAnteriorRef.current = null;
       setDetalle(null);
       setError(null);
       setCargando(false);
@@ -122,7 +124,11 @@ export function useDetalleGarantia(id: string | null, revision = 0) {
     }
 
     const controller = new AbortController();
-    setDetalle(null);
+    const cambioDeId = idAnteriorRef.current !== id;
+    idAnteriorRef.current = id;
+    if (cambioDeId) {
+      setDetalle(null);
+    }
     setError(null);
     setCargando(true);
 

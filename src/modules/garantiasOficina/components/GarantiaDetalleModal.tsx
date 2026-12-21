@@ -1,5 +1,5 @@
 import { Copy, Loader2, Plus, RefreshCw, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,8 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -162,7 +164,7 @@ export function GarantiaDetalleModal({
   const port = useGarantiasPort();
   const { catalogos, etiqueta } = useCatalogosGarantiasContext();
   const [reintentoDetalle, setReintentoDetalle] = useState(0);
-  const { detalle, cargando, error } = useDetalleGarantia(
+  const { detalle, error } = useDetalleGarantia(
     garantiaId,
     revision + reintentoDetalle,
   );
@@ -190,6 +192,13 @@ export function GarantiaDetalleModal({
   } | null>(null);
   const [enviandoFooter, setEnviandoFooter] = useState(false);
   const [errorFooter, setErrorFooter] = useState<string | null>(null);
+  const [confirmandoListoEntrega, setConfirmandoListoEntrega] = useState(false);
+
+  useEffect(() => {
+    setComandoFooterPendiente(null);
+    setErrorFooter(null);
+    setConfirmandoListoEntrega(false);
+  }, [garantiaId]);
 
   const puedeCrear = permisos.includes("garantias:crear");
   const puedeActualizar = puedeListoEntrega(permisos);
@@ -341,7 +350,7 @@ export function GarantiaDetalleModal({
           garantía.
         </DialogDescription>
 
-        {cargando || !detalle || !garantia ? (
+        {!detalle || !garantia || detalle.garantia.id !== garantiaId ? (
           error ? (
             <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
               <p className="text-lg font-medium">
@@ -991,7 +1000,16 @@ export function GarantiaDetalleModal({
                         ? undefined
                         : "Completa los pasos pendientes de los artículos antes de marcar listo para entrega"
                     }
-                    onClick={() => void ejecutarComandoFooter("listo-entrega")}
+                    onClick={() => {
+                      if (
+                        comandoFooterPendiente?.tipo === "listo-entrega" &&
+                        Boolean(errorFooter)
+                      ) {
+                        void ejecutarComandoFooter("listo-entrega");
+                      } else {
+                        setConfirmandoListoEntrega(true);
+                      }
+                    }}
                   >
                     {enviandoFooter &&
                     comandoFooterPendiente?.tipo === "listo-entrega" && (
@@ -1037,6 +1055,45 @@ export function GarantiaDetalleModal({
               onOpenChange={setCancelarAbierto}
               onSuccess={onSuccess}
             />
+
+            <Dialog
+              open={confirmandoListoEntrega}
+              onOpenChange={(abierto) => {
+                if (!enviandoFooter) setConfirmandoListoEntrega(abierto);
+              }}
+            >
+              <DialogContent className="max-w-md">
+                <DialogHeader>
+                  <DialogTitle>Confirmar listo para entrega</DialogTitle>
+                  <DialogDescription>
+                    El folio {garantia.folio} pasará a estado &ldquo;Listo para
+                    entrega&rdquo;. Esta acción no se puede deshacer.
+                  </DialogDescription>
+                </DialogHeader>
+                <DialogFooter className="gap-2 sm:gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={enviandoFooter}
+                    onClick={() => setConfirmandoListoEntrega(false)}
+                  >
+                    Volver
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={enviandoFooter}
+                    onClick={() => {
+                      setConfirmandoListoEntrega(false);
+                      void ejecutarComandoFooter("listo-entrega");
+                    }}
+                  >
+                    Confirmar listo para entrega
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
           </div>
         )}
       </DialogContent>

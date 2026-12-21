@@ -316,6 +316,56 @@ describe("useDetalleGarantia", () => {
     });
   });
 
+  it("mantiene el detalle visible durante refresco por revisión y lo limpia al cambiar de id", async () => {
+    const port = new FakeGarantiasPort();
+    port.obtenerResponse = detalle;
+
+    const { result, rerender } = renderHook(
+      ({ id, revision }) => useDetalleGarantia(id, revision),
+      {
+        initialProps: { id: "garantia-1", revision: 0 },
+        wrapper: wrapperDe(port),
+      },
+    );
+
+    await waitFor(() => {
+      expect(result.current.detalle).toEqual(detalle);
+      expect(result.current.cargando).toBe(false);
+    });
+
+    let resolverRefresco: ((valor: typeof detalle) => void) | undefined;
+    port.obtenerResponse = () =>
+      new Promise((resolve) => {
+        resolverRefresco = resolve;
+      });
+
+    rerender({ id: "garantia-1", revision: 1 });
+
+    await waitFor(() => {
+      expect(result.current.cargando).toBe(true);
+    });
+    expect(result.current.detalle).toEqual(detalle);
+
+    const detalleActualizado = {
+      ...detalle,
+      garantia: { ...detalle.garantia, folio: "GA-0001-ACT" },
+    };
+    resolverRefresco?.(detalleActualizado);
+
+    await waitFor(() => {
+      expect(result.current.detalle).toEqual(detalleActualizado);
+      expect(result.current.cargando).toBe(false);
+    });
+
+    port.obtenerResponse = () => new Promise(() => {});
+    rerender({ id: "garantia-2", revision: 1 });
+
+    await waitFor(() => {
+      expect(result.current.detalle).toBeNull();
+      expect(result.current.cargando).toBe(true);
+    });
+  });
+
   it("cancela el detalle anterior al seleccionar otro folio", () => {
     const port = new FakeGarantiasPort();
     port.obtenerResponse = () => new Promise(() => {});

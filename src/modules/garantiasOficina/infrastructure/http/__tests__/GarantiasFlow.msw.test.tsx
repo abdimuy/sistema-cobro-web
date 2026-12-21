@@ -564,7 +564,7 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
     expect(llamadas).toBe(1);
   });
 
-  it("422 warranty_deviation_justification_required permite reenviar con justificación y la misma clave", async () => {
+  it("422 warranty_deviation_justification_required permite reenviar con justificación usando una nueva clave", async () => {
     const llamadas: Array<{
       body: Record<string, unknown>;
       key: string | null;
@@ -596,15 +596,21 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
     );
 
     const adapter = crearAdapter();
-    const identidad = nuevaIdentidadComando();
+    const identidadInicial = nuevaIdentidadComando();
 
     await expect(
-      adapter.ejecutarComandoFolio("gar-1", { tipo: "cerrar" }, identidad),
+      adapter.ejecutarComandoFolio(
+        "gar-1",
+        { tipo: "cerrar" },
+        identidadInicial,
+      ),
     ).rejects.toMatchObject({
       name: "DomainError",
       code: "warranty_deviation_justification_required",
       message: "Se requiere justificación de desvío.",
     });
+
+    const identidadConJustificacion = nuevaIdentidadComando();
 
     await expect(
       adapter.ejecutarComandoFolio(
@@ -613,13 +619,14 @@ describe("Garantías Oficina — flujo HTTP real con MSW", () => {
           tipo: "cerrar",
           justificacion_desvio: "Entrega en domicilio alterno",
         },
-        identidad,
+        identidadConJustificacion,
       ),
     ).resolves.toEqual({ ok: true });
 
     expect(llamadas).toHaveLength(2);
-    expect(llamadas[0].key).toBe(identidad.claveIdempotencia);
-    expect(llamadas[1].key).toBe(identidad.claveIdempotencia);
+    expect(llamadas[0].key).toBe(identidadInicial.claveIdempotencia);
+    expect(llamadas[1].key).toBe(identidadConJustificacion.claveIdempotencia);
+    expect(llamadas[1].key).not.toBe(llamadas[0].key);
     expect(llamadas[1].body.justificacion_desvio).toBe(
       "Entrega en domicilio alterno",
     );
