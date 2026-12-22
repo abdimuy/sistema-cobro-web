@@ -123,7 +123,6 @@ export const ROUTE_TO_MODULE: Record<string, string> = {
   '/sales': 'SALES',
   '/ventas-locales': 'VENTAS_LOCALES',
   '/garantias': 'GARANTIAS',
-  '/garantias/:id': 'GARANTIAS',
   '/asignacion-almacenes': 'ALMACENES',
   '/inventario-camionetas': 'INVENTARIO',
   '/almacenes/:almacenId/inventario': 'INVENTARIO',

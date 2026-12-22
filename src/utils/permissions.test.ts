@@ -141,6 +141,8 @@ describe("desktopModules (interruptores de la pantalla de usuarios)", () => {
     expect(desktopModules.map((m) => m.key)).toEqual(esperados);
     expect(desktopModules).toHaveLength(14);
     expect(desktopModules.map((m) => m.key)).toContain("DESEMPENO_COBRADORES");
+    expect(desktopModules.map((m) => m.key)).toContain("GARANTIAS");
+    expect(desktopModules.map((m) => m.key)).not.toContain("GARANTIAS_OFICINA");
   });
 
   it("cada interruptor corresponde a un módulo que la regla puede conceder", () => {

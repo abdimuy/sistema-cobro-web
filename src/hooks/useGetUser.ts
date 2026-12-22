@@ -9,7 +9,11 @@ const useGetUser = (uid: string | undefined) => {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    if (!uid) {
+    if (
+      !uid ||
+      (import.meta.env.DEV && import.meta.env.VITE_AUTH_LOCAL === "true") ||
+      !db
+    ) {
       setUser(null);
       setIsLoading(false);
       return;
