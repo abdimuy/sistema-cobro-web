@@ -1,5 +1,5 @@
 import { Loader2, MapPin } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -70,6 +70,7 @@ export function GarantiaAuditoriaTab({
     string | null
   >(null);
   const [enviando, setEnviando] = useState(false);
+  const enviandoRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const requiereJustificacion =
@@ -86,7 +87,7 @@ export function GarantiaAuditoriaTab({
   }
 
   async function confirmarCierre() {
-    if (!puedeCerrarFolio || enviando) return;
+    if (!puedeCerrarFolio || enviandoRef.current || enviando) return;
     const texto = justificacion.trim();
     if (requiereJustificacion && !texto) {
       setError(
@@ -101,6 +102,7 @@ export function GarantiaAuditoriaTab({
       ? identidadCierre
       : nuevaIdentidadComando();
 
+    enviandoRef.current = true;
     setIdentidadCierre(identidadActual);
     setJustificacionEnviada(texto);
     setEnviando(true);
@@ -132,6 +134,7 @@ export function GarantiaAuditoriaTab({
         setPanelCerrarAbierto(true);
       }
     } finally {
+      enviandoRef.current = false;
       setEnviando(false);
     }
   }

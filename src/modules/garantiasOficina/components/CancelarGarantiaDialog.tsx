@@ -1,5 +1,5 @@
 import { Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,6 +40,7 @@ export function CancelarGarantiaDialog({
   const [motivoEnviado, setMotivoEnviado] = useState<string | null>(null);
   const [identidad, setIdentidad] = useState<IdentidadComando | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const enviandoRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   function reiniciar() {
@@ -50,7 +51,7 @@ export function CancelarGarantiaDialog({
   }
 
   function manejarCambioAbierto(nuevoEstado: boolean) {
-    if (enviando) return;
+    if (enviandoRef.current || enviando) return;
     if (!nuevoEstado) {
       reiniciar();
     }
@@ -58,7 +59,7 @@ export function CancelarGarantiaDialog({
   }
 
   async function confirmarCancelacion() {
-    if (!garantiaId || enviando) return;
+    if (!garantiaId || enviandoRef.current || enviando) return;
     const motivoLimpio = motivo.trim();
     if (!motivoLimpio) {
       setError("La cancelación requiere un motivo.");
@@ -70,6 +71,7 @@ export function CancelarGarantiaDialog({
         ? identidad
         : nuevaIdentidadComando();
 
+    enviandoRef.current = true;
     setMotivoEnviado(motivoLimpio);
     setIdentidad(identidadActual);
     setEnviando(true);
@@ -91,6 +93,7 @@ export function CancelarGarantiaDialog({
       setError(mensaje);
       toast.error(mensaje);
     } finally {
+      enviandoRef.current = false;
       setEnviando(false);
     }
   }

@@ -1,5 +1,5 @@
 import { Copy, Loader2, Plus, RefreshCw, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -183,6 +183,7 @@ export function GarantiaDetalleModal({
   const [identidadAgregar, setIdentidadAgregar] =
     useState<IdentidadComando | null>(null);
   const [enviandoAgregar, setEnviandoAgregar] = useState(false);
+  const enviandoAgregarRef = useRef(false);
   const [errorAgregar, setErrorAgregar] = useState<string | null>(null);
 
   // Estado para botones directos del footer (iniciar-proceso / listo-entrega)
@@ -191,6 +192,7 @@ export function GarantiaDetalleModal({
     identidad: IdentidadComando;
   } | null>(null);
   const [enviandoFooter, setEnviandoFooter] = useState(false);
+  const enviandoFooterRef = useRef(false);
   const [errorFooter, setErrorFooter] = useState<string | null>(null);
   const [confirmandoListoEntrega, setConfirmandoListoEntrega] = useState(false);
 
@@ -224,7 +226,8 @@ export function GarantiaDetalleModal({
   }
 
   async function enviarAgregarArticulo() {
-    if (!detalle || !puedeCrear || enviandoAgregar) return;
+    if (!detalle || !puedeCrear || enviandoAgregarRef.current || enviandoAgregar)
+      return;
     const claveLimpia = claveArticulo.trim();
     const descripcionLimpia = descripcionArticulo.trim();
     if (
@@ -244,6 +247,7 @@ export function GarantiaDetalleModal({
         ? identidadAgregar
         : nuevaIdentidadComando();
 
+    enviandoAgregarRef.current = true;
     setDatosEnviadosAgregar({
       clave: claveLimpia,
       description: descripcionLimpia,
@@ -267,6 +271,7 @@ export function GarantiaDetalleModal({
       setErrorAgregar(mensaje);
       toast.error(mensaje);
     } finally {
+      enviandoAgregarRef.current = false;
       setEnviandoAgregar(false);
     }
   }
@@ -274,12 +279,19 @@ export function GarantiaDetalleModal({
   async function ejecutarComandoFooter(
     tipo: "iniciar-proceso" | "listo-entrega",
   ) {
-    if (!detalle || !puedeActualizar || enviandoFooter) return;
+    if (
+      !detalle ||
+      !puedeActualizar ||
+      enviandoFooterRef.current ||
+      enviandoFooter
+    )
+      return;
     const identidad =
       comandoFooterPendiente?.tipo === tipo
         ? comandoFooterPendiente.identidad
         : nuevaIdentidadComando();
 
+    enviandoFooterRef.current = true;
     setComandoFooterPendiente({ tipo, identidad });
     setEnviandoFooter(true);
     setErrorFooter(null);
@@ -300,6 +312,7 @@ export function GarantiaDetalleModal({
       setErrorFooter(mensaje);
       toast.error(mensaje);
     } finally {
+      enviandoFooterRef.current = false;
       setEnviandoFooter(false);
     }
   }

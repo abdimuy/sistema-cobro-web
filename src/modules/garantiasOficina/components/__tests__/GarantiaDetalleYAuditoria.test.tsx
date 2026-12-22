@@ -1156,4 +1156,143 @@ describe("Detalle modal, timelines, auditoría sin firma y diálogo cancelar", (
       screen.queryByRole("button", { name: "Reintentar listo para entrega" }),
     ).toBeNull();
   });
+
+  it("evita envíos duplicados ante doble clic rápido en confirmaciones de listo para entrega, cierre y cancelación", async () => {
+    // 1) Confirmar listo para entrega (GarantiaDetalleModal)
+    let resolverListo: ((valor: unknown) => void) | undefined;
+    const portListo = new FakeGarantiasPort();
+    const onSuccessListo = vi.fn();
+    portListo.obtenerResponse = makeFakeDetalleGarantia({
+      garantia: makeFakeGarantia({
+        id: "gar-dc-listo",
+        folio: "GA-4001",
+        estado: "en_proceso",
+        acciones_disponibles: [
+          {
+            accion: "marcar_listo_entrega",
+            etiqueta: "Marcar listo para entrega",
+          },
+        ],
+      }),
+      eventos: [],
+    });
+    portListo.ejecutarComandoFolioResponse = () =>
+      new Promise((resolve) => {
+        resolverListo = resolve;
+      });
+
+    const { unmount: unmountListo } = render(
+      <GarantiasProvider port={portListo} catalogosIniciales={catalogos}>
+        <GarantiaDetalleModal
+          garantiaId="gar-dc-listo"
+          revision={0}
+          permisos={["garantias:leer", "garantias:actualizar"]}
+          onClose={vi.fn()}
+          onSuccess={onSuccessListo}
+        />
+      </GarantiasProvider>,
+    );
+
+    const botonListo = await screen.findByRole("button", {
+      name: "Listo para entrega",
+    });
+    fireEvent.click(botonListo);
+    const botonConfirmarListo = screen.getByRole("button", {
+      name: "Confirmar listo para entrega",
+    });
+    fireEvent.click(botonConfirmarListo);
+    fireEvent.click(botonConfirmarListo);
+
+    expect(portListo.ejecutarComandoFolioCalls).toHaveLength(1);
+    resolverListo?.({ ok: true });
+    await waitFor(() => {
+      expect(onSuccessListo).toHaveBeenCalledTimes(1);
+    });
+    unmountListo();
+
+    // 2) Confirmar cierre (GarantiaAuditoriaTab)
+    let resolverCierre: ((valor: unknown) => void) | undefined;
+    const portCierre = new FakeGarantiasPort();
+    const onSuccessCierre = vi.fn();
+    portCierre.ejecutarComandoFolioResponse = () =>
+      new Promise((resolve) => {
+        resolverCierre = resolve;
+      });
+
+    const { unmount: unmountCierre } = render(
+      <GarantiasProvider port={portCierre} catalogosIniciales={catalogos}>
+        <GarantiaAuditoriaTab
+          garantia={makeFakeGarantia({
+            id: "gar-dc-cierre",
+            estado: "entregado",
+            acciones_disponibles: [
+              { accion: "cerrar", etiqueta: "Cerrar garantía" },
+            ],
+          })}
+          eventos={[]}
+          auditoriaEntrega={makeFakeAuditoriaEntrega({
+            resultado: "sin_desvio",
+            resultado_etiqueta: "Sin desvío",
+            requiere_justificacion: false,
+          })}
+          permisos={["garantias:cerrar"]}
+          etiqueta={(cat, cod) =>
+            cat === "auditoria_gps" ? "Sin desvío" : cod
+          }
+          domicilio="Av. Madero 420"
+          onSuccess={onSuccessCierre}
+        />
+      </GarantiasProvider>,
+    );
+
+    const botonConfirmarCierre = screen.getByRole("button", {
+      name: "Confirmar cierre",
+    });
+    fireEvent.click(botonConfirmarCierre);
+    fireEvent.click(botonConfirmarCierre);
+
+    expect(portCierre.ejecutarComandoFolioCalls).toHaveLength(1);
+    resolverCierre?.({ ok: true });
+    await waitFor(() => {
+      expect(onSuccessCierre).toHaveBeenCalledTimes(1);
+    });
+    unmountCierre();
+
+    // 3) Cancelar garantía (CancelarGarantiaDialog)
+    let resolverCancelar: ((valor: unknown) => void) | undefined;
+    const portCancelar = new FakeGarantiasPort();
+    const onSuccessCancelar = vi.fn();
+    portCancelar.ejecutarComandoFolioResponse = () =>
+      new Promise((resolve) => {
+        resolverCancelar = resolve;
+      });
+
+    render(
+      <GarantiasProvider port={portCancelar} catalogosIniciales={catalogos}>
+        <CancelarGarantiaDialog
+          garantiaId="gar-dc-cancel"
+          folio="GA-4003"
+          open
+          onOpenChange={vi.fn()}
+          onSuccess={onSuccessCancelar}
+        />
+      </GarantiasProvider>,
+    );
+
+    fireEvent.change(
+      screen.getByRole("textbox", { name: "Motivo de cancelación" }),
+      { target: { value: "Cliente solicitó cancelar." } },
+    );
+    const botonConfirmarCancelar = screen.getByRole("button", {
+      name: "Cancelar garantía",
+    });
+    fireEvent.click(botonConfirmarCancelar);
+    fireEvent.click(botonConfirmarCancelar);
+
+    expect(portCancelar.ejecutarComandoFolioCalls).toHaveLength(1);
+    resolverCancelar?.({ ok: true });
+    await waitFor(() => {
+      expect(onSuccessCancelar).toHaveBeenCalledTimes(1);
+    });
+  });
 });
