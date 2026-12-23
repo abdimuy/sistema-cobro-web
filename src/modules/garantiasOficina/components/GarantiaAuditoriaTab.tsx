@@ -11,6 +11,7 @@ import {
   nuevaIdentidadComando,
   type IdentidadComando,
 } from "../domain/comandos";
+import { formatearDistanciaGarantia } from "../domain/distancia";
 import { formatearFechaHoraGarantia } from "../domain/fechas";
 import type {
   AuditoriaEntregaGarantia,
@@ -223,7 +224,8 @@ export function GarantiaAuditoriaTab({
 
               {auditoriaEntrega.distancia_m !== undefined && (
                 <p>
-                  Distancia de entrega: {auditoriaEntrega.distancia_m} m
+                  Distancia de entrega:{" "}
+                  {formatearDistanciaGarantia(auditoriaEntrega.distancia_m)}{" "}
                   (ubicación aproximada)
                 </p>
               )}
