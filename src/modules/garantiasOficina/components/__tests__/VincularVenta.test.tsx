@@ -36,6 +36,15 @@ const ventas: VentasDeClienteGarantia = {
       articulos: [{ articulo_id: 1, nombre: "Sala", unidades: "1" }],
     },
     {
+      venta_id: 300,
+      folio: "V-300",
+      fecha: "2026-05-01",
+      estado_cuenta: { codigo: "liquidada", etiqueta: "Liquidada" },
+      vigencia_hasta: "2027-05-01",
+      garantia_vigente: true,
+      articulos: [],
+    },
+    {
       venta_id: 200,
       folio: "V-200",
       fecha: "2026-04-01",
@@ -183,8 +192,7 @@ describe("Venta por vincular (UI)", () => {
   it.each([
     ["warranty_sale_already_linked", "Este folio ya tiene una venta vinculada."],
     ["warranty_sale_not_of_client", "La venta no pertenece a este cliente."],
-    ["warranty_sale_has_open_folio", "Esa venta ya tiene una garantía abierta."],
-  ])("error %s se muestra y no refresca; reintento conserva la clave", async (codigo, mensaje) => {
+  ])("error %s: no refresca (salvo ya vinculada) y reintento con otra venta usa otra clave", async (codigo, mensaje) => {
     const user = userEvent.setup();
     const port = puertoConFolio();
     port.queueError("ejecutarComandoFolio", new DomainError(codigo, mensaje));
@@ -194,14 +202,108 @@ describe("Venta por vincular (UI)", () => {
     await user.click(await screen.findByRole("radio", { name: "Venta V-100" }));
     await user.click(screen.getByRole("button", { name: "Vincular" }));
 
+    if (codigo === "warranty_sale_already_linked") {
+      // Ya vinculada: cierra el diálogo y recarga.
+      await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+      expect(screen.queryByRole("radio", { name: "Venta V-100" })).toBeNull();
+      return;
+    }
     expect(await screen.findByRole("alert")).toHaveTextContent(mensaje);
     expect(onSuccess).not.toHaveBeenCalled();
 
+    // Misma venta: misma clave. Otra venta: clave distinta.
     await user.click(screen.getByRole("button", { name: "Vincular" }));
     await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
     expect(port.ejecutarComandoFolioCalls[1].identidad.claveIdempotencia).toBe(
       port.ejecutarComandoFolioCalls[0].identidad.claveIdempotencia,
     );
+  });
+
+  it("error de V-100 y se elige otra venta libre: la clave de idempotencia cambia", async () => {
+    const user = userEvent.setup();
+    const port = puertoConFolio();
+    port.queueError(
+      "ejecutarComandoFolio",
+      new DomainError("warranty_sale_not_of_client", "x"),
+    );
+    montar(port, ["garantias:leer", "garantias:crear"]);
+
+    await user.click(await screen.findByRole("button", { name: "Vincular venta" }));
+    await user.click(await screen.findByRole("radio", { name: "Venta V-100" }));
+    await user.click(screen.getByRole("button", { name: "Vincular" }));
+    await screen.findByRole("alert");
+    await user.click(screen.getByRole("radio", { name: "Venta V-300" }));
+    await user.click(screen.getByRole("button", { name: "Vincular" }));
+
+    await waitFor(() => expect(port.ejecutarComandoFolioCalls).toHaveLength(2));
+    const [a, b] = port.ejecutarComandoFolioCalls;
+    expect(b.comando).toEqual({ tipo: "vincular-venta", venta_id: 300 });
+    expect(b.identidad.claveIdempotencia).not.toBe(a.identidad.claveIdempotencia);
+  });
+
+  it("warranty_sale_already_linked cierra el diálogo y llama onSuccess", async () => {
+    const user = userEvent.setup();
+    const port = puertoConFolio();
+    port.queueError(
+      "ejecutarComandoFolio",
+      new DomainError("warranty_sale_already_linked", "ya"),
+    );
+    const onSuccess = montar(port, ["garantias:leer", "garantias:crear"]);
+    await user.click(await screen.findByRole("button", { name: "Vincular venta" }));
+    await user.click(await screen.findByRole("radio", { name: "Venta V-100" }));
+    await user.click(screen.getByRole("button", { name: "Vincular" }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("dialog", { name: /Vincular venta/ })).toBeNull();
+  });
+
+  it("warranty_sale_has_open_folio mantiene el diálogo, recarga ventas y la deja ocupada", async () => {
+    const user = userEvent.setup();
+    const port = puertoConFolio();
+    port.queueError(
+      "ejecutarComandoFolio",
+      new DomainError("warranty_sale_has_open_folio", "la venta ya tiene abierta la garantía G-123"),
+    );
+    const onSuccess = montar(port, ["garantias:leer", "garantias:crear"]);
+    await user.click(await screen.findByRole("button", { name: "Vincular venta" }));
+    await user.click(await screen.findByRole("radio", { name: "Venta V-100" }));
+
+    // La recarga ya trae V-100 ocupada.
+    port.listarVentasClienteResponse = {
+      ...ventas,
+      ventas: ventas.ventas.map((v) =>
+        v.venta_id === 100
+          ? { ...v, garantia_abierta: { id: "g-x", folio: "G-123" } }
+          : v,
+      ),
+    };
+    await user.click(screen.getByRole("button", { name: "Vincular" }));
+
+    await waitFor(() => expect(port.listarVentasClienteCalls).toHaveLength(2));
+    await waitFor(() =>
+      expect(screen.getByRole("radio", { name: "Venta V-100" })).toBeDisabled(),
+    );
+    expect(onSuccess).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "la venta ya tiene abierta la garantía G-123",
+    );
+  });
+
+  it("folio con venta: vigencia y cuenta sí se pintan (control positivo)", async () => {
+    montar(
+      puertoConFolio(
+        makeFakeGarantia({
+          id: "gar-pv",
+          folio: "GA-9",
+          venta_id: 100,
+          estado_cuenta: "liquidada",
+          vigencia_hasta: "2027-03-01",
+        }),
+      ),
+      ["garantias:leer"],
+    );
+    expect(await screen.findByText("Vigencia")).toBeInTheDocument();
+    expect(screen.getByText("Cuenta")).toBeInTheDocument();
+    expect(screen.getByText("Liquidada")).toBeInTheDocument();
   });
 });
 

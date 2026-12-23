@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { AxiosError, type AxiosInstance, type AxiosResponse } from "axios";
 import { vincularVentaGarantia } from "../../../application/usecases/comandos";
 import { mapGarantia, mapVentasDeCliente } from "../../mappers/dtoADominio";
-import { mensajeErrorGarantias } from "../../mappers/errorMapper";
 import { HttpGarantiasAdapter } from "../HttpGarantiasAdapter";
 
 const identidad = {
@@ -102,19 +101,46 @@ describe("vincular venta: mapeo", () => {
   });
 });
 
-describe("vincular venta: mensajes de error", () => {
-  function err(status: number, code: string, detail = "texto del servidor") {
+describe("vincular venta: mensajes de error (forma Huma real vía adaptador)", () => {
+  // Forma de msp-api garhttp/errores.go: huma.NewError(status, msg, {message:"code=<codigo>"}).
+  async function errorDe(status: number, code: string, detail: string) {
     const e = new AxiosError("fallo");
-    e.response = { status, data: { code, detail } } as AxiosResponse;
-    return e;
+    e.response = {
+      status,
+      data: {
+        title: "Unprocessable Entity",
+        status,
+        detail,
+        errors: [{ message: `code=${code}` }],
+      },
+    } as AxiosResponse;
+    const post = vi.fn().mockRejectedValue(e);
+    const adapter = new HttpGarantiasAdapter({ post } as unknown as AxiosInstance);
+    return vincularVentaGarantia(adapter, "g-1", 1, identidad).then(
+      () => {
+        throw new Error("debió fallar");
+      },
+      (err: unknown) => err as { code: string; message: string },
+    );
   }
 
   it.each([
     [422, "warranty_sale_already_linked", "Este folio ya tiene una venta vinculada."],
     [422, "warranty_sale_not_of_client", "La venta no pertenece a este cliente."],
-    [409, "warranty_sale_has_open_folio", "Esa venta ya tiene una garantía abierta."],
     [422, "warranty_sale_not_linked", "Vincula la venta antes de continuar."],
-  ])("%i %s", (status, code, esperado) => {
-    expect(mensajeErrorGarantias(err(status, code))).toBe(esperado);
+  ])("%i %s", async (status, code, esperado) => {
+    const err = await errorDe(status, code, "texto del servidor");
+    expect(err.code).toBe(code);
+    expect(err.message).toBe(esperado);
+  });
+
+  it("warranty_sale_has_open_folio conserva el texto del servidor con el folio", async () => {
+    const err = await errorDe(
+      409,
+      "warranty_sale_has_open_folio",
+      "la venta ya tiene abierta la garantía G-123",
+    );
+    expect(err.code).toBe("warranty_sale_has_open_folio");
+    expect(err.message).toBe("la venta ya tiene abierta la garantía G-123");
   });
 });

@@ -21,7 +21,7 @@ import {
   formatearFechaDiaGarantia,
 } from "../domain/fechas";
 import type { VentasDeClienteGarantia } from "../domain/garantia";
-import { mensajeErrorGarantias } from "../infrastructure/mappers/errorMapper";
+import { apperrorToDomainError } from "../infrastructure/mappers/errorMapper";
 import { useGarantiasPort } from "../presentation/context/useGarantiasPort";
 
 interface Props {
@@ -49,6 +49,7 @@ export function VincularVentaDialog({
   const [enviando, setEnviando] = useState(false);
   const enviandoRef = useRef(false);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
+  const [recarga, setRecarga] = useState(0);
   const [pendiente, setPendiente] = useState<{
     ventaId: number;
     identidad: IdentidadComando;
@@ -59,6 +60,10 @@ export function VincularVentaDialog({
     setSeleccion(null);
     setErrorEnvio(null);
     setPendiente(null);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
     setDatos(null);
     setErrorCarga(null);
     if (clienteId === undefined) {
@@ -71,13 +76,13 @@ export function VincularVentaDialog({
       .then((r) => setDatos(r))
       .catch((e: unknown) => {
         if (controlador.signal.aborted) return;
-        setErrorCarga(mensajeErrorGarantias(e));
+        setErrorCarga(apperrorToDomainError(e).message);
       })
       .finally(() => {
         if (!controlador.signal.aborted) setCargando(false);
       });
     return () => controlador.abort();
-  }, [open, clienteId, port]);
+  }, [open, clienteId, port, recarga]);
 
   async function confirmar() {
     if (seleccion === null || enviandoRef.current) return;
@@ -95,9 +100,21 @@ export function VincularVentaDialog({
       onOpenChange(false);
       onSuccess();
     } catch (e) {
-      const mensaje = mensajeErrorGarantias(e);
-      setErrorEnvio(mensaje);
+      const { code, message: mensaje } = apperrorToDomainError(e);
       toast.error(mensaje);
+      if (code === "warranty_sale_already_linked") {
+        // El folio ya quedó vinculado (p. ej. un intento previo con timeout):
+        // se cierra y se recarga detalle y bandeja.
+        onOpenChange(false);
+        onSuccess();
+      } else {
+        setErrorEnvio(mensaje);
+        if (code === "warranty_sale_has_open_folio") {
+          // Otra oficina abrió garantía sobre esa venta: se recarga el listado.
+          setSeleccion(null);
+          setRecarga((n) => n + 1);
+        }
+      }
     } finally {
       enviandoRef.current = false;
       setEnviando(false);
