@@ -80,7 +80,8 @@ export async function descargarImagenGarantia(
 export function listarVentasClienteGarantia(
   port: GarantiasPort,
   clienteId: number,
+  opciones?: { readonly folio?: string },
   signal?: AbortSignal,
 ): Promise<VentasDeClienteGarantia> {
-  return port.listarVentasCliente(clienteId, signal);
+  return port.listarVentasCliente(clienteId, opciones, signal);
 }

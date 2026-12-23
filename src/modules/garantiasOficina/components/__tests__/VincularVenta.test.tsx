@@ -145,9 +145,11 @@ describe("Venta por vincular (UI)", () => {
   });
 
   it.each([
-    ["con acción y permiso", true, ["garantias:leer", "garantias:crear"], true],
+    ["con acción y permisos", true, ["garantias:leer", "garantias:crear", "clientes:leer"], true],
     ["con acción sin permiso", true, ["garantias:leer"], false],
-    ["sin acción con permiso", false, ["garantias:leer", "garantias:crear"], false],
+    ["con acción, sin clientes:leer", true, ["garantias:leer", "garantias:crear"], false],
+    ["con acción, sin garantias:crear", true, ["garantias:leer", "clientes:leer"], false],
+    ["sin acción con permiso", false, ["garantias:leer", "garantias:crear", "clientes:leer"], false],
   ])("botón Vincular venta: %s", async (_n, conAccion, permisos, visible) => {
     const g = makeFakeGarantia({
       id: "gar-pv",
@@ -166,7 +168,7 @@ describe("Venta por vincular (UI)", () => {
   it("picker: deshabilita ventas con garantía abierta; confirmar envía payload y refresca", async () => {
     const user = userEvent.setup();
     const port = puertoConFolio();
-    const onSuccess = montar(port, ["garantias:leer", "garantias:crear"]);
+    const onSuccess = montar(port, ["garantias:leer", "garantias:crear", "clientes:leer"]);
 
     await user.click(await screen.findByRole("button", { name: "Vincular venta" }));
     const libre = await screen.findByRole("radio", { name: "Venta V-100" });
@@ -196,7 +198,7 @@ describe("Venta por vincular (UI)", () => {
     const user = userEvent.setup();
     const port = puertoConFolio();
     port.queueError("ejecutarComandoFolio", new DomainError(codigo, mensaje));
-    const onSuccess = montar(port, ["garantias:leer", "garantias:crear"]);
+    const onSuccess = montar(port, ["garantias:leer", "garantias:crear", "clientes:leer"]);
 
     await user.click(await screen.findByRole("button", { name: "Vincular venta" }));
     await user.click(await screen.findByRole("radio", { name: "Venta V-100" }));
@@ -226,7 +228,7 @@ describe("Venta por vincular (UI)", () => {
       "ejecutarComandoFolio",
       new DomainError("warranty_sale_not_of_client", "x"),
     );
-    montar(port, ["garantias:leer", "garantias:crear"]);
+    montar(port, ["garantias:leer", "garantias:crear", "clientes:leer"]);
 
     await user.click(await screen.findByRole("button", { name: "Vincular venta" }));
     await user.click(await screen.findByRole("radio", { name: "Venta V-100" }));
@@ -248,7 +250,7 @@ describe("Venta por vincular (UI)", () => {
       "ejecutarComandoFolio",
       new DomainError("warranty_sale_already_linked", "ya"),
     );
-    const onSuccess = montar(port, ["garantias:leer", "garantias:crear"]);
+    const onSuccess = montar(port, ["garantias:leer", "garantias:crear", "clientes:leer"]);
     await user.click(await screen.findByRole("button", { name: "Vincular venta" }));
     await user.click(await screen.findByRole("radio", { name: "Venta V-100" }));
     await user.click(screen.getByRole("button", { name: "Vincular" }));
@@ -263,7 +265,7 @@ describe("Venta por vincular (UI)", () => {
       "ejecutarComandoFolio",
       new DomainError("warranty_sale_has_open_folio", "la venta ya tiene abierta la garantía G-123"),
     );
-    const onSuccess = montar(port, ["garantias:leer", "garantias:crear"]);
+    const onSuccess = montar(port, ["garantias:leer", "garantias:crear", "clientes:leer"]);
     await user.click(await screen.findByRole("button", { name: "Vincular venta" }));
     await user.click(await screen.findByRole("radio", { name: "Venta V-100" }));
 
@@ -304,6 +306,64 @@ describe("Venta por vincular (UI)", () => {
     expect(await screen.findByText("Vigencia")).toBeInTheDocument();
     expect(screen.getByText("Cuenta")).toBeInTheDocument();
     expect(screen.getByText("Liquidada")).toBeInTheDocument();
+  });
+
+  it("con folio capturado: prellena la búsqueda y busca solo al abrir", async () => {
+    const user = userEvent.setup();
+    const port = puertoConFolio();
+    montar(port, ["garantias:leer", "garantias:crear", "clientes:leer"]);
+    await user.click(await screen.findByRole("button", { name: "Vincular venta" }));
+    const campo = await screen.findByRole("textbox", { name: "Buscar por folio" });
+    expect(campo).toHaveValue("X-55");
+    await screen.findByRole("radio", { name: "Venta V-100" });
+    expect(port.listarVentasClienteCalls).toHaveLength(1);
+    expect(port.listarVentasClienteCalls[0].folio).toBe("X-55");
+  });
+
+  it("sin folio capturado: lista reciente; búsqueda manual consulta con el folio y vaciar vuelve a la lista", async () => {
+    const user = userEvent.setup();
+    const port = puertoConFolio(
+      makeFakeGarantia({
+        id: "gar-pv",
+        folio: "GA-500",
+        venta_por_vincular: true,
+        acciones_disponibles: [{ accion: "vincular_venta", etiqueta: "Vincular venta" }],
+      }),
+    );
+    montar(port, ["garantias:leer", "garantias:crear", "clientes:leer"]);
+    await user.click(await screen.findByRole("button", { name: "Vincular venta" }));
+    const campo = await screen.findByRole("textbox", { name: "Buscar por folio" });
+    expect(campo).toHaveValue("");
+    await screen.findByRole("radio", { name: "Venta V-100" });
+    expect(port.listarVentasClienteCalls[0].folio).toBeUndefined();
+
+    await user.type(campo, "V-100");
+    await user.click(screen.getByRole("button", { name: "Buscar" }));
+    await waitFor(() => expect(port.listarVentasClienteCalls).toHaveLength(2));
+    expect(port.listarVentasClienteCalls[1].folio).toBe("V-100");
+
+    await user.clear(campo);
+    await user.click(screen.getByRole("button", { name: "Buscar" }));
+    await waitFor(() => expect(port.listarVentasClienteCalls).toHaveLength(3));
+    expect(port.listarVentasClienteCalls[2].folio).toBeUndefined();
+  });
+
+  it("búsqueda sin resultado muestra el aviso; la venta con garantía abierta sigue deshabilitada", async () => {
+    const user = userEvent.setup();
+    const port = puertoConFolio();
+    port.listarVentasClienteResponse = { ...ventas, ventas: [] };
+    montar(port, ["garantias:leer", "garantias:crear", "clientes:leer"]);
+    await user.click(await screen.findByRole("button", { name: "Vincular venta" }));
+    expect(
+      await screen.findByText("No se encontró esa venta del cliente"),
+    ).toBeInTheDocument();
+
+    port.listarVentasClienteResponse = {
+      ...ventas,
+      ventas: [ventas.ventas.find((v) => v.venta_id === 200)!],
+    };
+    await user.click(screen.getByRole("button", { name: "Buscar" }));
+    expect(await screen.findByRole("radio", { name: "Venta V-200" })).toBeDisabled();
   });
 });
 

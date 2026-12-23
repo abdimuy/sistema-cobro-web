@@ -259,11 +259,14 @@ export class HttpGarantiasAdapter implements GarantiasPort {
 
   async listarVentasCliente(
     clienteId: number,
+    opciones: { readonly folio?: string } = {},
     signal?: AbortSignal,
   ): Promise<VentasDeClienteGarantia> {
+    const folio = opciones.folio?.trim();
+    const consulta = folio ? `?folio=${encodeURIComponent(folio)}` : "";
     try {
       const { data } = await this.client.get<VentasDeClienteResponseDTO>(
-        `/garantias/clientes/${segmento(String(clienteId))}/ventas`,
+        `/garantias/clientes/${segmento(String(clienteId))}/ventas${consulta}`,
         { signal },
       );
       return mapVentasDeCliente(data);

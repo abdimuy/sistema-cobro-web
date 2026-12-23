@@ -362,7 +362,11 @@ export class FakeGarantiasPort implements GarantiasPort {
     cliente_nombre: "Cliente de prueba",
     ventas: [],
   };
-  listarVentasClienteCalls: Array<{ clienteId: number; signal?: AbortSignal }> =
+  listarVentasClienteCalls: Array<{
+    clienteId: number;
+    folio?: string;
+    signal?: AbortSignal;
+  }> =
     [];
 
   throwOnNext: Partial<Record<keyof GarantiasPort, unknown>> = {};
@@ -472,9 +476,14 @@ export class FakeGarantiasPort implements GarantiasPort {
 
   async listarVentasCliente(
     clienteId: number,
+    opciones: { readonly folio?: string } = {},
     signal?: AbortSignal,
   ): Promise<VentasDeClienteGarantia> {
-    this.listarVentasClienteCalls.push({ clienteId, signal });
+    this.listarVentasClienteCalls.push({
+      clienteId,
+      folio: opciones.folio,
+      signal,
+    });
     this.consumirError("listarVentasCliente");
     return resolver(this.listarVentasClienteResponse);
   }

@@ -2,6 +2,7 @@ import { Loader2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -28,15 +29,24 @@ interface Props {
   garantiaId: string;
   folio: string;
   clienteId: number | undefined;
+  folioCapturado?: string;
   open: boolean;
   onOpenChange: (abierto: boolean) => void;
   onSuccess: () => void;
 }
 
-export function VincularVentaDialog({
+export function VincularVentaDialog(props: Props) {
+  // El contenido se monta sólo abierto: el estado (búsqueda, selección)
+  // nace limpio en cada apertura.
+  if (!props.open) return null;
+  return <VincularVentaContenido {...props} />;
+}
+
+function VincularVentaContenido({
   garantiaId,
   folio,
   clienteId,
+  folioCapturado,
   open,
   onOpenChange,
   onSuccess,
@@ -50,20 +60,15 @@ export function VincularVentaDialog({
   const enviandoRef = useRef(false);
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null);
   const [recarga, setRecarga] = useState(0);
+  const capturado = folioCapturado?.trim() ?? "";
+  const [busqueda, setBusqueda] = useState(capturado);
+  const [folioActivo, setFolioActivo] = useState(capturado);
   const [pendiente, setPendiente] = useState<{
     ventaId: number;
     identidad: IdentidadComando;
   } | null>(null);
 
   useEffect(() => {
-    if (!open) return;
-    setSeleccion(null);
-    setErrorEnvio(null);
-    setPendiente(null);
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
     setDatos(null);
     setErrorCarga(null);
     if (clienteId === undefined) {
@@ -72,7 +77,12 @@ export function VincularVentaDialog({
     }
     const controlador = new AbortController();
     setCargando(true);
-    listarVentasClienteGarantia(port, clienteId, controlador.signal)
+    listarVentasClienteGarantia(
+      port,
+      clienteId,
+      folioActivo ? { folio: folioActivo } : {},
+      controlador.signal,
+    )
       .then((r) => setDatos(r))
       .catch((e: unknown) => {
         if (controlador.signal.aborted) return;
@@ -82,7 +92,14 @@ export function VincularVentaDialog({
         if (!controlador.signal.aborted) setCargando(false);
       });
     return () => controlador.abort();
-  }, [open, clienteId, port, recarga]);
+  }, [clienteId, port, recarga, folioActivo]);
+
+  function buscar() {
+    setSeleccion(null);
+    setErrorEnvio(null);
+    setFolioActivo(busqueda.trim());
+    setRecarga((n) => n + 1);
+  }
 
   async function confirmar() {
     if (seleccion === null || enviandoRef.current) return;
@@ -129,6 +146,25 @@ export function VincularVentaDialog({
           <DialogDescription>Folio {folio}</DialogDescription>
         </DialogHeader>
 
+        <form
+          className="flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            buscar();
+          }}
+        >
+          <Input
+            aria-label="Buscar por folio"
+            placeholder="Buscar por folio"
+            value={busqueda}
+            disabled={enviando}
+            onChange={(e) => setBusqueda(e.target.value)}
+          />
+          <Button type="submit" variant="outline" size="sm" disabled={enviando}>
+            Buscar
+          </Button>
+        </form>
+
         <div className="max-h-[50vh] space-y-2 overflow-y-auto">
           {cargando && (
             <p role="status" className="text-sm text-muted-foreground">
@@ -142,7 +178,9 @@ export function VincularVentaDialog({
           )}
           {datos && datos.ventas.length === 0 && (
             <p className="text-sm text-muted-foreground">
-              El cliente no tiene ventas.
+              {folioActivo
+                ? "No se encontró esa venta del cliente"
+                : "El cliente no tiene ventas."}
             </p>
           )}
           {datos?.ventas.map((v) => {

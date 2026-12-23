@@ -56,6 +56,28 @@ describe("vincular venta: comando", () => {
   });
 });
 
+describe("vincular venta: búsqueda por folio", () => {
+  it("codifica el folio en la query y recorta espacios", async () => {
+    const get = vi.fn().mockResolvedValue({
+      data: { cliente: { cliente_id: 7, nombre: "Ana" }, ventas: [] },
+    });
+    const adapter = new HttpGarantiasAdapter({ get } as unknown as AxiosInstance);
+    await adapter.listarVentasCliente(7, { folio: "  A/1 &x=2#ñ " });
+    expect(get.mock.calls[0][0]).toBe(
+      "/garantias/clientes/7/ventas?folio=A%2F1%20%26x%3D2%23%C3%B1",
+    );
+  });
+
+  it("folio vacío no agrega query", async () => {
+    const get = vi.fn().mockResolvedValue({
+      data: { cliente: { cliente_id: 7, nombre: "Ana" }, ventas: [] },
+    });
+    const adapter = new HttpGarantiasAdapter({ get } as unknown as AxiosInstance);
+    await adapter.listarVentasCliente(7, { folio: "   " });
+    expect(get.mock.calls[0][0]).toBe("/garantias/clientes/7/ventas");
+  });
+});
+
 describe("vincular venta: mapeo", () => {
   it("folio sin venta: nulos se leen sin romper y venta_por_vincular llega", () => {
     const g = mapGarantia(

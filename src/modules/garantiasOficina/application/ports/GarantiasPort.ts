@@ -67,6 +67,7 @@ export interface GarantiasPort {
 
   listarVentasCliente(
     clienteId: number,
+    opciones?: { readonly folio?: string },
     signal?: AbortSignal,
   ): Promise<VentasDeClienteGarantia>;
 

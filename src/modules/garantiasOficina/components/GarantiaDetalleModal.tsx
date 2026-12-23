@@ -1099,6 +1099,7 @@ export function GarantiaDetalleModal({
               garantiaId={garantia.id}
               folio={garantia.folio}
               clienteId={garantia.cliente_id}
+              folioCapturado={garantia.venta_folio_capturado}
               open={vincularAbierto}
               onOpenChange={setVincularAbierto}
               onSuccess={onSuccess}
