@@ -24,6 +24,7 @@ import type {
 import { formatearFechaConAnioGarantia } from "../domain/fechas";
 import type { Garantia } from "../domain/garantia";
 import { puedeCerrarGarantia } from "../domain/permisos";
+import { VentaPorVincularBadge } from "./VentaPorVincularBadge";
 import { FaseGarantiaCell } from "./FaseGarantiaCell";
 import {
   COLUMNAS_BANDEJA,
@@ -125,6 +126,9 @@ export function GarantiasTabla({
                             <p className="truncate text-[13px] font-medium text-foreground">
                               {resumen.clienteEtiqueta}
                             </p>
+                            {g.venta_por_vincular && (
+                              <VentaPorVincularBadge className="mt-0.5" />
+                            )}
                           </TableCell>
                         );
                       case "fecha":

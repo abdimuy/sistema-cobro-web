@@ -6,6 +6,7 @@ import type {
   FiltrosContadoresGarantias,
   FiltrosGarantias,
   PaginaGarantias,
+  VentasDeClienteGarantia,
 } from "../../domain/garantia";
 
 export interface PaginaSolicitada {
@@ -63,6 +64,11 @@ export interface GarantiasPort {
     id: string,
     signal?: AbortSignal,
   ): Promise<DetalleGarantia>;
+
+  listarVentasCliente(
+    clienteId: number,
+    signal?: AbortSignal,
+  ): Promise<VentasDeClienteGarantia>;
 
   descargarImagen(
     garantiaId: string,

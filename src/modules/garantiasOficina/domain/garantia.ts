@@ -102,6 +102,10 @@ export interface Garantia {
   readonly cliente_id?: number;
   readonly cliente_nombre?: string;
   readonly venta_id?: number;
+  /** Folio abierto sin venta enlazada (creado sin señal); la oficina la vincula. */
+  readonly venta_por_vincular: boolean;
+  /** Folio de venta que el teléfono capturó y no pudo resolverse. */
+  readonly venta_folio_capturado?: string;
   readonly estado_cuenta?: string;
   readonly estado: string;
   readonly description: string;
@@ -176,4 +180,33 @@ export interface FiltrosGarantias {
   readonly desde?: string;
   readonly hasta?: string;
   readonly mios?: boolean;
+}
+
+export interface ArticuloVendidoGarantia {
+  readonly articulo_id: number;
+  readonly clave?: string;
+  readonly nombre: string;
+  readonly unidades: string;
+}
+
+export interface FolioRefGarantia {
+  readonly id: string;
+  readonly folio: string;
+}
+
+export interface VentaParaGarantia {
+  readonly venta_id: number;
+  readonly folio: string;
+  readonly fecha: string;
+  readonly estado_cuenta: CodigoEtiquetaGarantia;
+  readonly vigencia_hasta: string;
+  readonly garantia_vigente: boolean;
+  readonly articulos: readonly ArticuloVendidoGarantia[];
+  readonly garantia_abierta?: FolioRefGarantia;
+}
+
+export interface VentasDeClienteGarantia {
+  readonly cliente_id: number;
+  readonly cliente_nombre: string;
+  readonly ventas: readonly VentaParaGarantia[];
 }

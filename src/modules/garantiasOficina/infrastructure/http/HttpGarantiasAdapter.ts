@@ -17,6 +17,7 @@ import type {
   FiltrosContadoresGarantias,
   FiltrosGarantias,
   PaginaGarantias,
+  VentasDeClienteGarantia,
 } from "../../domain/garantia";
 import type {
   CatalogosGarantiasDTO,
@@ -24,6 +25,7 @@ import type {
   ListarGarantiasResponseDTO,
   ObtenerGarantiaResponseDTO,
   UsuarioActualDTO,
+  VentasDeClienteResponseDTO,
 } from "./dtos";
 import {
   mapCatalogosGarantias,
@@ -31,6 +33,7 @@ import {
   mapDetalleGarantia,
   mapPaginaGarantias,
   mapPermisosUsuario,
+  mapVentasDeCliente,
 } from "../mappers/dtoADominio";
 import {
   apperrorToDomainError,
@@ -249,6 +252,21 @@ export class HttpGarantiasAdapter implements GarantiasPort {
       );
 
       return mapDetalleGarantia(data);
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
+  }
+
+  async listarVentasCliente(
+    clienteId: number,
+    signal?: AbortSignal,
+  ): Promise<VentasDeClienteGarantia> {
+    try {
+      const { data } = await this.client.get<VentasDeClienteResponseDTO>(
+        `/garantias/clientes/${segmento(String(clienteId))}/ventas`,
+        { signal },
+      );
+      return mapVentasDeCliente(data);
     } catch (e) {
       throw apperrorToDomainError(e);
     }

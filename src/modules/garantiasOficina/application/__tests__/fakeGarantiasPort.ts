@@ -19,6 +19,7 @@ import type {
   PaginaGarantias,
   RutaArticuloGarantia,
   SeguimientoGarantia,
+  VentasDeClienteGarantia,
 } from "../../domain/garantia";
 import type {
   GarantiasPort,
@@ -65,6 +66,7 @@ export function makeFakeGarantia(
     folio: "G-001",
     origen: "cliente",
     cliente_id: 15,
+    venta_por_vincular: false,
     estado: "abierto",
     description: "Garantía de prueba",
     abierto_por: "usuario-1",
@@ -355,6 +357,13 @@ export class FakeGarantiasPort implements GarantiasPort {
   avanzarArticuloResponse: Respuesta<unknown> = { ok: true };
   ejecutarComandoArticuloResponse: Respuesta<unknown> = { ok: true };
   ejecutarComandoFolioResponse: Respuesta<unknown> = { ok: true };
+  listarVentasClienteResponse: Respuesta<VentasDeClienteGarantia> = {
+    cliente_id: 15,
+    cliente_nombre: "Cliente de prueba",
+    ventas: [],
+  };
+  listarVentasClienteCalls: Array<{ clienteId: number; signal?: AbortSignal }> =
+    [];
 
   throwOnNext: Partial<Record<keyof GarantiasPort, unknown>> = {};
   private readonly throwQueue: Partial<
@@ -459,6 +468,15 @@ export class FakeGarantiasPort implements GarantiasPort {
     this.obtenerPermisosCalls.push({ signal });
     this.consumirError("obtenerPermisos");
     return resolver(this.obtenerPermisosResponse);
+  }
+
+  async listarVentasCliente(
+    clienteId: number,
+    signal?: AbortSignal,
+  ): Promise<VentasDeClienteGarantia> {
+    this.listarVentasClienteCalls.push({ clienteId, signal });
+    this.consumirError("listarVentasCliente");
+    return resolver(this.listarVentasClienteResponse);
   }
 
   async descargarImagen(

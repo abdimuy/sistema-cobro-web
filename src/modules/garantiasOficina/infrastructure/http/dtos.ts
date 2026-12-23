@@ -111,6 +111,8 @@ export interface GarantiaDTO {
   readonly cliente_id?: number | null;
   readonly cliente_nombre?: string | null;
   readonly venta_id?: number | null;
+  readonly venta_por_vincular?: boolean | null;
+  readonly venta_folio_capturado?: string | null;
   readonly estado_cuenta?: string | null;
   readonly estado: string;
   readonly description: string;
@@ -204,4 +206,26 @@ export interface CatalogosGarantiasDTO {
 
 export interface UsuarioActualDTO {
   readonly permisos: readonly string[];
+}
+
+export interface VentasDeClienteResponseDTO {
+  readonly cliente: {
+    readonly cliente_id: number;
+    readonly nombre: string;
+  };
+  readonly ventas: readonly {
+    readonly venta_id: number;
+    readonly folio: string;
+    readonly fecha: string;
+    readonly estado_cuenta: CodigoEtiquetaDTO;
+    readonly vigencia_hasta: string;
+    readonly garantia_vigente: boolean;
+    readonly articulos: readonly {
+      readonly articulo_id: number;
+      readonly clave?: string | null;
+      readonly nombre: string;
+      readonly unidades: string;
+    }[];
+    readonly garantia_abierta?: { readonly id: string; readonly folio: string } | null;
+  }[];
 }

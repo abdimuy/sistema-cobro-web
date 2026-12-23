@@ -109,4 +109,8 @@ export type SolicitudComandoFolio =
   | {
       readonly tipo: "cerrar";
       readonly justificacion_desvio?: string;
+    }
+  | {
+      readonly tipo: "vincular-venta";
+      readonly venta_id: number;
     };

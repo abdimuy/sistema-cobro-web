@@ -40,3 +40,9 @@ export function puedeCerrarGarantia(
 ): boolean {
   return permisos.includes("garantias:cerrar");
 }
+
+export function puedeVincularVenta(
+  permisos: readonly string[],
+): boolean {
+  return permisos.includes("garantias:crear");
+}

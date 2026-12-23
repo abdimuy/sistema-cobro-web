@@ -33,6 +33,7 @@ const detalle = makeFakeDetalleGarantia({
     id: "garantia-1",
     folio: "G-001",
     origen: "cliente",
+    venta_por_vincular: false,
     estado: "abierto",
     description: "Garantía de prueba",
     abierto_por: "usuario-1",

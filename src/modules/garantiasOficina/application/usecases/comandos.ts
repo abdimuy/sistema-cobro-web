@@ -62,3 +62,18 @@ export function ejecutarComandoFolioGarantia(
 ): Promise<unknown> {
   return port.ejecutarComandoFolio(garantiaId, comando, identidad, signal);
 }
+
+export function vincularVentaGarantia(
+  port: GarantiasPort,
+  garantiaId: string,
+  ventaId: number,
+  identidad: IdentidadComando,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  return port.ejecutarComandoFolio(
+    garantiaId,
+    { tipo: "vincular-venta", venta_id: ventaId },
+    identidad,
+    signal,
+  );
+}

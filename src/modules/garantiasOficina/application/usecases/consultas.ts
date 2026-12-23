@@ -6,6 +6,7 @@ import type {
   FiltrosContadoresGarantias,
   FiltrosGarantias,
   PaginaGarantias,
+  VentasDeClienteGarantia,
 } from "../../domain/garantia";
 import type {
   GarantiasPort,
@@ -74,4 +75,12 @@ export async function descargarImagenGarantia(
     );
   }
   return blob;
+}
+
+export function listarVentasClienteGarantia(
+  port: GarantiasPort,
+  clienteId: number,
+  signal?: AbortSignal,
+): Promise<VentasDeClienteGarantia> {
+  return port.listarVentasCliente(clienteId, signal);
 }

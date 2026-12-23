@@ -26,6 +26,7 @@ import {
   nuevaIdentidadComando,
   type IdentidadComando,
 } from "../domain/comandos";
+import { formatearDistanciaGarantia } from "../domain/distancia";
 import { diasAbiertoGarantia } from "../domain/fase";
 import {
   formatearFechaDiaGarantia,
@@ -40,6 +41,7 @@ import type {
 import {
   puedeCerrarGarantia,
   puedeListoEntrega,
+  puedeVincularVenta,
 } from "../domain/permisos";
 import { mensajeErrorGarantias } from "../infrastructure/mappers/errorMapper";
 import { useCatalogosGarantiasContext } from "../presentation/context/useCatalogosGarantiasContext";
@@ -50,6 +52,8 @@ import { CancelarGarantiaDialog } from "./CancelarGarantiaDialog";
 import { GarantiaAuditoriaTab } from "./GarantiaAuditoriaTab";
 import { GarantiaWorkflowTimeline } from "./GarantiaWorkflowTimeline";
 import { RutaArticuloTimeline } from "./RutaArticuloTimeline";
+import { VentaPorVincularBadge } from "./VentaPorVincularBadge";
+import { VincularVentaDialog } from "./VincularVentaDialog";
 import { VisorImagenGarantia } from "./VisorImagenGarantia";
 
 interface Props {
@@ -171,6 +175,7 @@ export function GarantiaDetalleModal({
 
   const [pestanaActiva, setPestanaActiva] = useState("articulos");
   const [cancelarAbierto, setCancelarAbierto] = useState(false);
+  const [vincularAbierto, setVincularAbierto] = useState(false);
 
   // Estado del formulario inline "Agregar artículo"
   const [mostrarAgregar, setMostrarAgregar] = useState(false);
@@ -200,6 +205,7 @@ export function GarantiaDetalleModal({
     setComandoFooterPendiente(null);
     setErrorFooter(null);
     setConfirmandoListoEntrega(false);
+    setVincularAbierto(false);
   }, [garantiaId]);
 
   const puedeCrear = permisos.includes("garantias:crear");
@@ -334,6 +340,8 @@ export function GarantiaDetalleModal({
     puedeActualizar && tieneAccionFolio(garantia, "marcar_listo_entrega");
   const puedeCerrarFolio =
     puedeCerrar && tieneAccionFolio(garantia, "cerrar");
+  const puedeVincular =
+    puedeVincularVenta(permisos) && tieneAccionFolio(garantia, "vincular_venta");
   const esCancelable = puedeCerrar && tieneAccionFolio(garantia, "cancelar");
 
   const esTerminal =
@@ -424,6 +432,7 @@ export function GarantiaDetalleModal({
                   />
                   {etiqueta("estado", garantia.estado)}
                 </span>
+                {garantia.venta_por_vincular && <VentaPorVincularBadge />}
               </div>
 
               <Button
@@ -457,6 +466,11 @@ export function GarantiaDetalleModal({
                         abierto
                       </span>
                     </div>
+                    {garantia.venta_folio_capturado && (
+                      <p className="text-xs text-muted-foreground">
+                        Folio capturado: {garantia.venta_folio_capturado}
+                      </p>
+                    )}
                     <h2 className="text-2xl font-semibold tracking-tight text-foreground">
                       {garantia.cliente_nombre?.trim() ||
                         (garantia.cliente_id !== undefined
@@ -842,7 +856,9 @@ export function GarantiaDetalleModal({
                             {evento.distancia_entrega_m !== undefined && (
                               <p className="text-foreground">
                                 Distancia de entrega:{" "}
-                                {evento.distancia_entrega_m} m
+                                {formatearDistanciaGarantia(
+                                  evento.distancia_entrega_m,
+                                )}
                               </p>
                             )}
                             {evento.auditoria_gps && (
@@ -1038,6 +1054,16 @@ export function GarantiaDetalleModal({
                   </Button>
                 )}
 
+                {puedeVincular && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    onClick={() => setVincularAbierto(true)}
+                  >
+                    Vincular venta
+                  </Button>
+                )}
+
                 {puedeCerrarFolio && (
                   <Button
                     type="button"
@@ -1066,6 +1092,15 @@ export function GarantiaDetalleModal({
               folio={garantia.folio}
               open={cancelarAbierto}
               onOpenChange={setCancelarAbierto}
+              onSuccess={onSuccess}
+            />
+
+            <VincularVentaDialog
+              garantiaId={garantia.id}
+              folio={garantia.folio}
+              clienteId={garantia.cliente_id}
+              open={vincularAbierto}
+              onOpenChange={setVincularAbierto}
               onSuccess={onSuccess}
             />
 

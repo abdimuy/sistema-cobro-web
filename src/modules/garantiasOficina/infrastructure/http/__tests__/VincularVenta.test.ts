@@ -1,0 +1,120 @@
+import { describe, expect, it, vi } from "vitest";
+import { AxiosError, type AxiosInstance, type AxiosResponse } from "axios";
+import { vincularVentaGarantia } from "../../../application/usecases/comandos";
+import { mapGarantia, mapVentasDeCliente } from "../../mappers/dtoADominio";
+import { mensajeErrorGarantias } from "../../mappers/errorMapper";
+import { HttpGarantiasAdapter } from "../HttpGarantiasAdapter";
+
+const identidad = {
+  claveIdempotencia: "22222222-2222-4222-8222-222222222222",
+  deviceCreatedAt: "2026-12-22T15:00:00.000Z",
+};
+
+function folioCrudo(extra: Record<string, unknown> = {}) {
+  return {
+    id: "g-1",
+    folio: "G-010",
+    origen: "cliente",
+    estado: "abierto",
+    description: "x",
+    abierto_por: "u",
+    created_at: "2026-12-22T10:00:00Z",
+    updated_at: "2026-12-22T10:00:00Z",
+    articulos: [],
+    acciones_disponibles: [],
+    ...extra,
+  };
+}
+
+describe("vincular venta: comando", () => {
+  it("POST /garantias/{id}/vincular-venta con venta_id, device_created_at y Idempotency-Key", async () => {
+    const post = vi.fn().mockResolvedValue({ data: { ok: true } });
+    const adapter = new HttpGarantiasAdapter({ post } as unknown as AxiosInstance);
+    const port = adapter;
+
+    await vincularVentaGarantia(port, "g 1", 4321, identidad);
+
+    expect(post).toHaveBeenCalledWith(
+      "/garantias/g%201/vincular-venta",
+      { venta_id: 4321, device_created_at: identidad.deviceCreatedAt },
+      expect.objectContaining({
+        headers: { "Idempotency-Key": identidad.claveIdempotencia },
+      }),
+    );
+  });
+
+  it("lista las ventas del cliente por GET /garantias/clientes/{id}/ventas", async () => {
+    const get = vi.fn().mockResolvedValue({
+      data: { cliente: { cliente_id: 7, nombre: "Ana" }, ventas: [] },
+    });
+    const adapter = new HttpGarantiasAdapter({ get } as unknown as AxiosInstance);
+    const r = await adapter.listarVentasCliente(7);
+    expect(get).toHaveBeenCalledWith(
+      "/garantias/clientes/7/ventas",
+      expect.anything(),
+    );
+    expect(r.cliente_nombre).toBe("Ana");
+  });
+});
+
+describe("vincular venta: mapeo", () => {
+  it("folio sin venta: nulos se leen sin romper y venta_por_vincular llega", () => {
+    const g = mapGarantia(
+      folioCrudo({
+        venta_por_vincular: true,
+        venta_folio_capturado: "A-123",
+        venta_id: null,
+        estado_cuenta: null,
+        vigencia_hasta: null,
+      }),
+    );
+    expect(g.venta_por_vincular).toBe(true);
+    expect(g.venta_folio_capturado).toBe("A-123");
+    expect(g.venta_id).toBeUndefined();
+    expect(g.estado_cuenta).toBeUndefined();
+    expect(g.vigencia_hasta).toBeUndefined();
+  });
+
+  it("sin el campo, venta_por_vincular es false", () => {
+    expect(mapGarantia(folioCrudo()).venta_por_vincular).toBe(false);
+  });
+
+  it("mapea ventas del cliente con garantia_abierta", () => {
+    const r = mapVentasDeCliente({
+      cliente: { cliente_id: 7, nombre: "Ana" },
+      ventas: [
+        {
+          venta_id: 1,
+          folio: "V-1",
+          fecha: "2026-01-02",
+          estado_cuenta: { codigo: "liquidada", etiqueta: "Liquidada" },
+          vigencia_hasta: "2027-01-02",
+          garantia_vigente: true,
+          articulos: [
+            { articulo_id: 5, nombre: "Sala", unidades: "1" },
+          ],
+          garantia_abierta: { id: "g-9", folio: "G-009" },
+        },
+      ],
+    });
+    expect(r.ventas[0].garantia_abierta).toEqual({ id: "g-9", folio: "G-009" });
+    expect(r.ventas[0].articulos[0].nombre).toBe("Sala");
+  });
+});
+
+describe("vincular venta: mensajes de error", () => {
+  function err(status: number, code: string, detail = "texto del servidor") {
+    const e = new AxiosError("fallo");
+    e.response = { status, data: { code, detail } } as AxiosResponse;
+    return e;
+  }
+
+  it.each([
+    [422, "warranty_sale_already_linked", "Este folio ya tiene una venta vinculada."],
+    [422, "warranty_sale_not_of_client", "La venta no pertenece a este cliente."],
+    [409, "warranty_sale_has_open_folio", "Esa venta ya tiene una garantía abierta."],
+    [422, "warranty_sale_not_linked", "Vincula la venta antes de continuar."],
+  ])("%i %s", (status, code, esperado) => {
+    expect(mensajeErrorGarantias(err(status, code))).toBe(esperado);
+  });
+});

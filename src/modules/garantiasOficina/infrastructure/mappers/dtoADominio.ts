@@ -23,6 +23,7 @@ import type {
   RutaArticuloGarantia,
   SeguimientoGarantia,
   SiguientePasoGarantia,
+  VentasDeClienteGarantia,
 } from "../../domain/garantia";
 
 type Obj = Record<string, unknown>;
@@ -372,6 +373,14 @@ export function mapGarantia(
     `${prefijo}.cliente_nombre`,
   );
   const venta_id = numeroOpcional(o.venta_id, `${prefijo}.venta_id`);
+  const venta_por_vincular =
+    o.venta_por_vincular === undefined || o.venta_por_vincular === null
+      ? false
+      : booleano(o.venta_por_vincular, `${prefijo}.venta_por_vincular`);
+  const venta_folio_capturado = textoOpcional(
+    o.venta_folio_capturado,
+    `${prefijo}.venta_folio_capturado`,
+  );
   const estado_cuenta = textoOpcional(
     o.estado_cuenta,
     `${prefijo}.estado_cuenta`,
@@ -416,6 +425,8 @@ export function mapGarantia(
     ...(cliente_id !== undefined ? { cliente_id } : {}),
     ...(cliente_nombre !== undefined ? { cliente_nombre } : {}),
     ...(venta_id !== undefined ? { venta_id } : {}),
+    venta_por_vincular,
+    ...(venta_folio_capturado !== undefined ? { venta_folio_capturado } : {}),
     ...(estado_cuenta !== undefined ? { estado_cuenta } : {}),
     estado: texto(o.estado, `${prefijo}.estado`),
     description: texto(o.description, `${prefijo}.description`),
@@ -644,4 +655,61 @@ export function mapPermisosUsuario(raw: unknown): readonly string[] {
     );
   }
   return permisos;
+}
+
+/** Convierte la respuesta de GET /garantias/clientes/{id}/ventas. */
+export function mapVentasDeCliente(raw: unknown): VentasDeClienteGarantia {
+  const o = obj(raw, "ventas_cliente");
+  const cliente = obj(o.cliente, "ventas_cliente.cliente");
+  const ventas = lista(o.ventas, "ventas_cliente.ventas").map((item, i) => {
+    const prefijo = `ventas_cliente.ventas[${i}]`;
+    const v = obj(item, prefijo);
+    const estado = obj(v.estado_cuenta, `${prefijo}.estado_cuenta`);
+    const clave = (a: Obj, p: string) => textoOpcional(a.clave, `${p}.clave`);
+    const articulos = lista(v.articulos ?? [], `${prefijo}.articulos`).map(
+      (art, j) => {
+        const ap = `${prefijo}.articulos[${j}]`;
+        const a = obj(art, ap);
+        const c = clave(a, ap);
+        return {
+          articulo_id: numero(a.articulo_id, `${ap}.articulo_id`),
+          ...(c !== undefined ? { clave: c } : {}),
+          nombre: texto(a.nombre, `${ap}.nombre`),
+          unidades: texto(a.unidades, `${ap}.unidades`),
+        };
+      },
+    );
+    const abierta =
+      v.garantia_abierta === undefined || v.garantia_abierta === null
+        ? undefined
+        : obj(v.garantia_abierta, `${prefijo}.garantia_abierta`);
+    return {
+      venta_id: numero(v.venta_id, `${prefijo}.venta_id`),
+      folio: texto(v.folio, `${prefijo}.folio`),
+      fecha: texto(v.fecha, `${prefijo}.fecha`),
+      estado_cuenta: {
+        codigo: texto(estado.codigo, `${prefijo}.estado_cuenta.codigo`),
+        etiqueta: texto(estado.etiqueta, `${prefijo}.estado_cuenta.etiqueta`),
+      },
+      vigencia_hasta: texto(v.vigencia_hasta, `${prefijo}.vigencia_hasta`),
+      garantia_vigente: booleano(
+        v.garantia_vigente,
+        `${prefijo}.garantia_vigente`,
+      ),
+      articulos,
+      ...(abierta !== undefined
+        ? {
+            garantia_abierta: {
+              id: texto(abierta.id, `${prefijo}.garantia_abierta.id`),
+              folio: texto(abierta.folio, `${prefijo}.garantia_abierta.folio`),
+            },
+          }
+        : {}),
+    };
+  });
+  return {
+    cliente_id: numero(cliente.cliente_id, "ventas_cliente.cliente.cliente_id"),
+    cliente_nombre: texto(cliente.nombre, "ventas_cliente.cliente.nombre"),
+    ventas,
+  };
 }

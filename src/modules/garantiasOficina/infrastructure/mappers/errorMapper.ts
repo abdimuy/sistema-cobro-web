@@ -13,6 +13,14 @@ const MENSAJES_POR_CODIGO: Record<string, string> = {
   warranty_search_too_long: "La búsqueda no puede tener más de 60 caracteres.",
 };
 
+// Códigos cuyo mensaje se fija aquí y gana sobre el detalle del servidor.
+const MENSAJES_PRIORITARIOS: Record<string, string> = {
+  warranty_sale_already_linked: "Este folio ya tiene una venta vinculada.",
+  warranty_sale_not_of_client: "La venta no pertenece a este cliente.",
+  warranty_sale_has_open_folio: "Esa venta ya tiene una garantía abierta.",
+  warranty_sale_not_linked: "Vincula la venta antes de continuar.",
+};
+
 const DETALLES_EN_ESPANOL: Record<string, string> = {
   "validation failed": "Revisa los datos ingresados e intenta de nuevo.",
   "bad request": "La solicitud tiene datos inválidos. Revísalos e intenta de nuevo.",
@@ -94,6 +102,7 @@ export function apperrorToDomainError(error: unknown): DomainError {
 
     const rawDetalle = primerTexto(data, ["detail", "message"]);
     const message =
+      MENSAJES_PRIORITARIOS[code] ??
       (rawDetalle && !esDetalleTecnicoGenerico(rawDetalle)
         ? rawDetalle
         : null) ??
