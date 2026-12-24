@@ -20,6 +20,8 @@ interface Props {
   // hay un Cliente cacheado en esta sesión — nunca es texto tecleado por el
   // usuario. Pásalo como undefined si el API no lo resolvió.
   nombreVinculado?: string;
+  /** Texto del disparador sin cliente elegido. */
+  placeholder?: string;
 }
 
 const saldoFormatter = new Intl.NumberFormat("es-MX", {
@@ -38,7 +40,12 @@ function formatSaldo(saldo: string): string | null {
 // clientes directory). Async twin of SeleccionarZonaCombobox: shouldFilter
 // is off on <Command> and the query drives useBuscarClientesMicrosip
 // (debounced, stale-request-safe) instead of filtering an in-memory list.
-export const SeleccionarClienteMicrosipCombobox = ({ value, onChange, nombreVinculado }: Props) => {
+export const SeleccionarClienteMicrosipCombobox = ({
+  value,
+  onChange,
+  nombreVinculado,
+  placeholder = "Vincular cliente Microsip",
+}: Props) => {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   // Cache of the last picked Cliente so the trigger can show a name instead
@@ -77,7 +84,7 @@ export const SeleccionarClienteMicrosipCombobox = ({ value, onChange, nombreVinc
           >
             <span className={cn("truncate", value === null && "text-muted-foreground")}>
               {value === null ? (
-                "Vincular cliente Microsip"
+                placeholder
               ) : (
                 (() => {
                   // NUNCA mostrar el nombre tecleado por el usuario aquí: ese fue

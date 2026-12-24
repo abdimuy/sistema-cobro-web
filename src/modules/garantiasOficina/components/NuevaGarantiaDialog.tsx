@@ -334,6 +334,7 @@ function NuevaGarantiaContenido({
               <div className="space-y-1.5">
                 <Label className="text-xs">Cliente</Label>
                 <SeleccionarClienteMicrosipCombobox
+                  placeholder="Buscar cliente"
                   value={clienteId}
                   onChange={(id) => {
                     setClienteId(id);
