@@ -1122,7 +1122,7 @@ export function GarantiaDetalleModal({
                 <DialogHeader>
                   <DialogTitle>Confirmar listo para entrega</DialogTitle>
                   <DialogDescription>
-                    El folio {garantia.folio} pasará a estado &ldquo;Listo para
+                    La garantía {garantia.folio} pasará a estado &ldquo;Listo para
                     entrega&rdquo;. Esta acción no se puede deshacer.
                   </DialogDescription>
                 </DialogHeader>
