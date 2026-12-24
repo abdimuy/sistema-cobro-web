@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from "react";
 import { Link } from "react-router-dom";
+import { propsAbrirFila } from "@/lib/abrirFila";
 import { Garantia } from "../../modules/garantias/Garantias";
 import GarantiaStatusBadge from "./GarantiaStatusBadge";
 import getVenta from "../../services/api/getVenta";
@@ -50,6 +51,7 @@ const GarantiaCard: React.FC<GarantiaCardProps> = ({
     <Link
       ref={cardRef}
       to={`/garantias/${garantia.ID}`}
+      {...propsAbrirFila(`/garantias/${garantia.ID}`, () => {})}
       className="block bg-card rounded-xl border border-border px-5 py-4 transition-all hover:shadow-md hover:border-foreground/10"
     >
       {/* Row 1: Status + ID + Date + Client + Zone */}

@@ -9,6 +9,7 @@ import { transformers, supportedEvents } from '../services/notifications/notific
 import { showNativeNotification } from '../services/notifications/nativeNotification';
 import { SSE_NOTIFICATIONS_URL } from '../constants/api';
 import { enable as enableAutostart } from '@tauri-apps/plugin-autostart';
+import { esVentanaPrincipal } from '../lib/ventanas';
 import { renderToastContent } from '../components/notifications/NotificationToast';
 
 const MAX_NOTIFICATIONS = 50;
@@ -33,17 +34,22 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   const sseRef = useRef<SSEClient | null>(null);
   const isFirstLoad = useRef(true);
 
+  // Sólo la ventana principal conecta SSE y toca la bandeja del sistema.
+  const principal = esVentanaPrincipal();
+
   const unreadCount = notifications.filter((n) => !n.read).length;
 
   // Enable autostart once on mount
   useEffect(() => {
+    if (!principal) return;
     enableAutostart().catch(() => {});
-  }, []);
+  }, [principal]);
 
   // Update tray tooltip with unread count
   useEffect(() => {
+    if (!principal) return;
     invoke('update_tray_badge', { count: unreadCount }).catch(() => {});
-  }, [unreadCount]);
+  }, [unreadCount, principal]);
 
   const handleSSEEvent = useCallback(
     (eventType: string, payload: unknown) => {
@@ -65,6 +71,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   );
 
   useEffect(() => {
+    if (!principal) return;
     if (!isAuthenticated || !userData) {
       // Cleanup on logout
       if (sseRef.current) {
@@ -96,7 +103,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       client.disconnect();
       sseRef.current = null;
     };
-  }, [isAuthenticated, userData, handleSSEEvent]);
+  }, [isAuthenticated, userData, handleSSEEvent, principal]);
 
   const markAsRead = useCallback((id: string) => {
     setNotifications((prev) =>
@@ -113,7 +120,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   }, []);
 
   const reconnect = useCallback(() => {
-    if (!userData) return;
+    if (!principal || !userData) return;
     if (sseRef.current) {
       sseRef.current.disconnect();
       sseRef.current = null;
@@ -134,7 +141,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
 
     client.connect();
     sseRef.current = client;
-  }, [userData, handleSSEEvent]);
+  }, [userData, handleSSEEvent, principal]);
 
   // Reconectar SSE cuando cambia el doc del usuario en Firestore
   useEffect(() => {

@@ -1,6 +1,7 @@
 import axios, { AxiosInstance } from "axios";
 import { URL_API_V2 } from "../../constants/api";
 import { auth } from "../../../firebase";
+import { cubrirInstancia } from "@/lib/cambiosEntreVentanas";
 
 export interface CancelacionV2 { at: string; by: string; by_nombre?: string; reason: string }
 export interface AprobacionV2 { at: string; by: string; by_nombre?: string }
@@ -55,6 +56,7 @@ export interface VentaV2 {
 export const ventaV2Http: AxiosInstance = axios.create({
   baseURL: `${URL_API_V2}/v2`,
 });
+cubrirInstancia(ventaV2Http);
 
 ventaV2Http.interceptors.request.use(async (config) => {
   const token = await auth.currentUser?.getIdToken();

@@ -4,7 +4,8 @@
   "description": "enables the default permissions",
   "windows": [
     "main",
-    "splashscreen"
+    "splashscreen",
+    "ventana-*"
   ],
   "permissions": [
     "core:default",
