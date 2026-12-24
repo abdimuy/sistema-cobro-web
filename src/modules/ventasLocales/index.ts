@@ -16,6 +16,9 @@ export { default as VentaImagenLightbox } from "./components/detalle/VentaImagen
 export type { ImagenDeVisor } from "./components/detalle/VentaImagenLightbox";
 export type { FuenteImagen } from "./components/detalle/fuenteImagen";
 
+// Buscador de clientes de Microsip (Garantías: abrir la de un cliente).
+export { SeleccionarClienteMicrosipCombobox } from "./components/EditarVentaModal/piezas/SeleccionarClienteMicrosipCombobox";
+
 // Diálogo de confirmación (Bandeja, Configuración, Usuarios y roles).
 export { ConfirmActionDialog } from "./components/detalle/ConfirmActionDialog";
 

@@ -1,5 +1,7 @@
 import type {
+  GarantiaAbierta,
   IdentidadComando,
+  SolicitudAbrirGarantia,
   SolicitudAgregarArticulo,
   SolicitudAvanzarArticulo,
   SolicitudComandoArticulo,
@@ -76,4 +78,13 @@ export function vincularVentaGarantia(
     identidad,
     signal,
   );
+}
+
+export function abrirGarantia(
+  port: GarantiasPort,
+  solicitud: SolicitudAbrirGarantia,
+  identidad: IdentidadComando,
+  signal?: AbortSignal,
+): Promise<GarantiaAbierta> {
+  return port.abrirGarantia(solicitud, identidad, signal);
 }

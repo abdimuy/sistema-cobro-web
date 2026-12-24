@@ -1,5 +1,7 @@
 import type {
+  GarantiaAbierta,
   IdentidadComando,
+  SolicitudAbrirGarantia,
   SolicitudAgregarArticulo,
   SolicitudAvanzarArticulo,
   SolicitudComandoArticulo,
@@ -31,6 +33,7 @@ import {
   mapCatalogosGarantias,
   mapContadoresGarantias,
   mapDetalleGarantia,
+  mapGarantiaAbierta,
   mapPaginaGarantias,
   mapPermisosUsuario,
   mapVentasDeCliente,
@@ -46,6 +49,32 @@ function segmento(id: string): string {
 
 export class HttpGarantiasAdapter implements GarantiasPort {
   constructor(private readonly client: AxiosInstance) {}
+
+  async abrirGarantia(
+    solicitud: SolicitudAbrirGarantia,
+    identidad: IdentidadComando,
+    signal?: AbortSignal,
+  ): Promise<GarantiaAbierta> {
+    let data: unknown;
+    try {
+      ({ data } = await this.client.post<unknown>(
+        "/garantias",
+        {
+          ...solicitud,
+          device_created_at: identidad.deviceCreatedAt,
+        },
+        {
+          headers: {
+            "Idempotency-Key": identidad.claveIdempotencia,
+          },
+          signal,
+        },
+      ));
+    } catch (e) {
+      throw apperrorToDomainError(e);
+    }
+    return mapGarantiaAbierta(data);
+  }
 
   async agregarArticulo(
     garantiaId: string,

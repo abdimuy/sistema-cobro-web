@@ -48,3 +48,16 @@ export function puedeVincularVenta(
     permisos.includes("garantias:crear") && permisos.includes("clientes:leer")
   );
 }
+
+export function puedeAbrirGarantia(
+  permisos: readonly string[],
+): boolean {
+  return permisos.includes("garantias:crear");
+}
+
+/** El mueble de un cliente también pide `clientes:leer` (ventas y domicilio). */
+export function puedeAbrirGarantiaDeCliente(
+  permisos: readonly string[],
+): boolean {
+  return puedeVincularVenta(permisos);
+}

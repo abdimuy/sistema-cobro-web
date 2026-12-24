@@ -1,4 +1,4 @@
-import type { IdentidadComando, SolicitudComandoArticulo, SolicitudComandoFolio, SolicitudAgregarArticulo, SolicitudAvanzarArticulo } from "../../domain/comandos";
+import type { GarantiaAbierta, IdentidadComando, SolicitudAbrirGarantia, SolicitudComandoArticulo, SolicitudComandoFolio, SolicitudAgregarArticulo, SolicitudAvanzarArticulo } from "../../domain/comandos";
 import type { CatalogosGarantias } from "../../domain/catalogos";
 import type {
   ContadoresGarantias,
@@ -15,6 +15,12 @@ export interface PaginaSolicitada {
 }
 
 export interface GarantiasPort {
+  abrirGarantia(
+    solicitud: SolicitudAbrirGarantia,
+    identidad: IdentidadComando,
+    signal?: AbortSignal,
+  ): Promise<GarantiaAbierta>;
+
   agregarArticulo(
     garantiaId: string,
     solicitud: SolicitudAgregarArticulo,

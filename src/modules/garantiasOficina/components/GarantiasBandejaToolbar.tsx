@@ -2,6 +2,7 @@ import {
   Check,
   ChevronDown,
   Filter,
+  Plus,
   RefreshCw,
   Rows2,
   Rows3,
@@ -98,6 +99,8 @@ interface Props {
   onDensidadChange: (densidad: DensidadBandeja) => void;
   columnasVisibles: readonly ColumnaGarantiaId[];
   onColumnasVisiblesChange: (columnas: ColumnaGarantiaId[]) => void;
+  /** Sin permiso de abrir garantías no llega y el botón no se muestra. */
+  onNuevaGarantia?: () => void;
 }
 
 export function GarantiasBandejaToolbar({
@@ -137,6 +140,7 @@ export function GarantiasBandejaToolbar({
   onDensidadChange,
   columnasVisibles,
   onColumnasVisiblesChange,
+  onNuevaGarantia,
 }: Props) {
   const opcionesVistas = contadores?.vistas ?? [];
   const vistaActual =
@@ -165,22 +169,35 @@ export function GarantiasBandejaToolbar({
       <div className="px-4 sm:px-6 lg:px-8">
         <div className="flex h-14 items-center justify-between gap-3">
           <h1 className="text-lg font-semibold text-foreground">Garantías</h1>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onActualizar}
-            disabled={cargandoBandeja || cargandoCatalogos}
-            className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-          >
-            <RefreshCw
-              className={cn(
-                "h-3.5 w-3.5",
-                (cargandoBandeja || cargandoCatalogos) && "animate-spin",
-              )}
-            />
-            <span>Actualizar</span>
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={onActualizar}
+              disabled={cargandoBandeja || cargandoCatalogos}
+              className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <RefreshCw
+                className={cn(
+                  "h-3.5 w-3.5",
+                  (cargandoBandeja || cargandoCatalogos) && "animate-spin",
+                )}
+              />
+              <span>Actualizar</span>
+            </Button>
+            {onNuevaGarantia && (
+              <Button
+                type="button"
+                size="sm"
+                onClick={onNuevaGarantia}
+                className="h-8 gap-1.5 text-xs"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Nueva garantía</span>
+              </Button>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-col gap-3 pb-4 lg:flex-row lg:items-center">

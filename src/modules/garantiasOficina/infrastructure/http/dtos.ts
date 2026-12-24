@@ -212,6 +212,7 @@ export interface VentasDeClienteResponseDTO {
   readonly cliente: {
     readonly cliente_id: number;
     readonly nombre: string;
+    readonly domicilio?: { readonly calle?: string | null } | null;
   };
   readonly ventas: readonly {
     readonly venta_id: number;

@@ -4,6 +4,7 @@ import type {
   OpcionDesenlace,
   TransicionGarantia,
 } from "../../domain/catalogos";
+import type { GarantiaAbierta } from "../../domain/comandos";
 import { DomainError } from "../../domain/errors";
 import type {
   AccionDisponibleGarantia,
@@ -707,9 +708,26 @@ export function mapVentasDeCliente(raw: unknown): VentasDeClienteGarantia {
         : {}),
     };
   });
+  const domicilio =
+    cliente.domicilio && typeof cliente.domicilio === "object"
+      ? (cliente.domicilio as Obj)
+      : undefined;
+  const calle =
+    typeof domicilio?.calle === "string" ? domicilio.calle.trim() : "";
   return {
     cliente_id: numero(cliente.cliente_id, "ventas_cliente.cliente.cliente_id"),
     cliente_nombre: texto(cliente.nombre, "ventas_cliente.cliente.nombre"),
+    // Sin domicilio en la respuesta no se sabe: se deja al servidor decidir.
+    ...(domicilio !== undefined ? { requiere_calle: calle === "" } : {}),
     ventas,
+  };
+}
+
+/** Toma de la respuesta de `POST /garantias` sólo el id y el número. */
+export function mapGarantiaAbierta(raw: unknown): GarantiaAbierta {
+  const o = obj(raw, "garantia_abierta");
+  return {
+    id: texto(o.id, "garantia_abierta.id"),
+    folio: texto(o.folio, "garantia_abierta.folio"),
   };
 }

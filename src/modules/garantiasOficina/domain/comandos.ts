@@ -114,3 +114,27 @@ export type SolicitudComandoFolio =
       readonly tipo: "vincular-venta";
       readonly venta_id: number;
     };
+
+/**
+ * Cuerpo de `POST /garantias`. De cliente: el servidor toma de la venta el
+ * estado de cuenta, la vigencia y el domicilio; `calle` sólo viaja cuando
+ * Microsip no la tiene. De piso: sin cliente, sin venta ni domicilio.
+ */
+export type SolicitudAbrirGarantia =
+  | {
+      readonly origen: "cliente";
+      readonly cliente_id: number;
+      readonly venta_id: number;
+      readonly description: string;
+      readonly calle?: string;
+    }
+  | {
+      readonly origen: "piso";
+      readonly description: string;
+    };
+
+/** Lo que la pantalla necesita de la garantía recién abierta. */
+export interface GarantiaAbierta {
+  readonly id: string;
+  readonly folio: string;
+}

@@ -10,7 +10,11 @@ import type {
   Garantia,
   PaginaGarantias,
 } from "../domain/garantia";
-import { puedeLeerGarantias } from "../domain/permisos";
+import {
+  puedeAbrirGarantia,
+  puedeAbrirGarantiaDeCliente,
+  puedeLeerGarantias,
+} from "../domain/permisos";
 import { useCatalogosGarantiasContext } from "../presentation/context/useCatalogosGarantiasContext";
 import { useCatalogosGarantias } from "../presentation/hooks/useCatalogosGarantias";
 import { useContadoresGarantias } from "../presentation/hooks/useContadoresGarantias";
@@ -25,6 +29,7 @@ import {
 } from "./GarantiasBandejaEstados";
 import { GarantiasBandejaToolbar } from "./GarantiasBandejaToolbar";
 import { GarantiasTabla } from "./GarantiasTabla";
+import { NuevaGarantiaDialog } from "./NuevaGarantiaDialog";
 import {
   cargarColumnasVisibles,
   cargarDensidad,
@@ -133,6 +138,7 @@ function BandejaGarantiasAutorizada({
   const [cancelarObjetivo, setCancelarObjetivo] = useState<Garantia | null>(
     null,
   );
+  const [nuevaAbierta, setNuevaAbierta] = useState(false);
   const [revision, setRevision] = useState(0);
   const [reintentoBandeja, setReintentoBandeja] = useState(0);
   const ultimaPaginaRef = useRef<PaginaGarantias | null>(null);
@@ -449,6 +455,9 @@ function BandejaGarantiasAutorizada({
         onDensidadChange={setDensidad}
         columnasVisibles={columnasVisibles}
         onColumnasVisiblesChange={setColumnasVisibles}
+        onNuevaGarantia={
+          puedeAbrirGarantia(permisos) ? () => setNuevaAbierta(true) : undefined
+        }
       />
 
       <main className="flex-1 overflow-auto px-4 py-4 sm:px-6 lg:px-8">
@@ -497,6 +506,17 @@ function BandejaGarantiasAutorizada({
         permisos={permisos}
         onClose={() => setSeleccionado(null)}
         onSuccess={recargarTrasOperacion}
+      />
+
+      <NuevaGarantiaDialog
+        open={nuevaAbierta}
+        puedeCliente={puedeAbrirGarantiaDeCliente(permisos)}
+        onOpenChange={setNuevaAbierta}
+        onCreada={(id) => {
+          recargarTrasOperacion();
+          setSeleccionado(id);
+        }}
+        onVerGarantia={setSeleccionado}
       />
 
       <CancelarGarantiaDialog

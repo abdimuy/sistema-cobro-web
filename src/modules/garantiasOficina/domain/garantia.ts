@@ -208,5 +208,7 @@ export interface VentaParaGarantia {
 export interface VentasDeClienteGarantia {
   readonly cliente_id: number;
   readonly cliente_nombre: string;
+  /** El cliente no tiene calle en Microsip: hay que capturarla al abrir. */
+  readonly requiere_calle?: boolean;
   readonly ventas: readonly VentaParaGarantia[];
 }

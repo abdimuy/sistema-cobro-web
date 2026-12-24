@@ -1,6 +1,8 @@
 import type { CatalogosGarantias } from "../../domain/catalogos";
 import type {
+  GarantiaAbierta,
   IdentidadComando,
+  SolicitudAbrirGarantia,
   SolicitudAgregarArticulo,
   SolicitudAvanzarArticulo,
   SolicitudComandoArticulo,
@@ -353,6 +355,15 @@ export class FakeGarantiasPort implements GarantiasPort {
   descargarImagenResponse: Respuesta<Blob> = new Blob(["img"], {
     type: "image/png",
   });
+  abrirGarantiaResponse: Respuesta<GarantiaAbierta> = {
+    id: "garantia-nueva",
+    folio: "GA-000900",
+  };
+  abrirGarantiaCalls: Array<{
+    solicitud: SolicitudAbrirGarantia;
+    identidad: IdentidadComando;
+    signal?: AbortSignal;
+  }> = [];
   agregarArticuloResponse: Respuesta<unknown> = { ok: true };
   avanzarArticuloResponse: Respuesta<unknown> = { ok: true };
   ejecutarComandoArticuloResponse: Respuesta<unknown> = { ok: true };
@@ -502,6 +513,16 @@ export class FakeGarantiasPort implements GarantiasPort {
     });
     this.consumirError("descargarImagen");
     return resolver(this.descargarImagenResponse);
+  }
+
+  async abrirGarantia(
+    solicitud: SolicitudAbrirGarantia,
+    identidad: IdentidadComando,
+    signal?: AbortSignal,
+  ): Promise<GarantiaAbierta> {
+    this.abrirGarantiaCalls.push({ solicitud, identidad, signal });
+    this.consumirError("abrirGarantia");
+    return resolver(this.abrirGarantiaResponse);
   }
 
   async agregarArticulo(
