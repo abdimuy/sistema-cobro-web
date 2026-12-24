@@ -483,7 +483,7 @@ describe("GarantiasOficinaScreen", () => {
     const grupoOrigen = screen.getByRole("group", {
       name: "Filtrar por origen",
     });
-    await user.click(within(grupoOrigen).getByRole("button", { name: "Piso" }));
+    await user.click(within(grupoOrigen).getByRole("button", { name: "De la tienda" }));
 
     expect(screen.getByText("Sin resultados")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Limpiar filtros" }));
@@ -516,13 +516,13 @@ describe("GarantiasOficinaScreen", () => {
 
     montarPantalla();
 
-    expect(screen.getByText("Mostrando 1 folio")).toBeInTheDocument();
+    expect(screen.getByText("Mostrando 1 garantía")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Cargar más" }));
 
     expect(screen.getByText("G-001")).toBeInTheDocument();
     expect(screen.getByText("G-002")).toBeInTheDocument();
-    expect(screen.getByText("Mostrando 2 folios")).toBeInTheDocument();
+    expect(screen.getByText("Mostrando 2 garantías")).toBeInTheDocument();
     expect(
       (screen.getByRole("button", { name: "Cargar más" }) as HTMLButtonElement)
         .disabled,
@@ -544,7 +544,7 @@ describe("GarantiasOficinaScreen", () => {
     const grupoOrigen = screen.getByRole("group", {
       name: "Filtrar por origen",
     });
-    await user.click(within(grupoOrigen).getByRole("button", { name: "Piso" }));
+    await user.click(within(grupoOrigen).getByRole("button", { name: "De la tienda" }));
 
     expect(mocks.bandeja).toHaveBeenLastCalledWith(
       expect.objectContaining({ origen: "piso" }),
@@ -689,8 +689,8 @@ describe("GarantiasOficinaScreen", () => {
       .getAllByRole("button")
       .map((b) => b.textContent ?? "");
     expect(botonesOrigen).toEqual(["Todos", "Origen inventado W"]);
-    expect(botonesOrigen).not.toContain("Cliente");
-    expect(botonesOrigen).not.toContain("Piso");
+    expect(botonesOrigen).not.toContain("De un cliente");
+    expect(botonesOrigen).not.toContain("De la tienda");
 
     await user.click(screen.getByRole("button", { name: /^Filtros/ }));
 

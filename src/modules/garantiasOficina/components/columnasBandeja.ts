@@ -24,7 +24,7 @@ export const COLUMNAS_BANDEJA: readonly DefinicionColumnaBandeja[] = [
   { id: "articulo", etiqueta: "Artículo", ancho: 220 },
   { id: "siguiente_paso", etiqueta: "Siguiente paso", ancho: 185 },
   { id: "origen", etiqueta: "Origen", ancho: 95 },
-  { id: "folio", etiqueta: "Folio", ancho: 115 },
+  { id: "folio", etiqueta: "Garantía", ancho: 115 },
 ];
 
 export const COLUMNAS_VISIBLES_POR_DEFECTO: readonly ColumnaGarantiaId[] =

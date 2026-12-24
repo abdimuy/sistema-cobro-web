@@ -145,7 +145,7 @@ function construirPasosLineaFolio(
 
   const pasoActualResumen =
     garantia.estado === "cancelado"
-      ? `${fase.nombre} · ${fase.meta ?? "Folio cancelado"}`
+      ? `${fase.nombre} · ${fase.meta ?? "Garantía cancelada"}`
       : garantia.estado === "cerrado"
         ? `${fase.nombre} · Garantía concluida`
         : `${fase.nombre}${fase.meta ? ` · ${fase.meta}` : ""}`;

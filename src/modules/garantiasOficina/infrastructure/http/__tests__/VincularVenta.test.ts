@@ -147,7 +147,7 @@ describe("vincular venta: mensajes de error (forma Huma real vía adaptador)", (
   }
 
   it.each([
-    [422, "warranty_sale_already_linked", "Este folio ya tiene una venta vinculada."],
+    [422, "warranty_sale_already_linked", "Esta garantía ya tiene una venta vinculada."],
     [422, "warranty_sale_not_of_client", "La venta no pertenece a este cliente."],
     [422, "warranty_sale_not_linked", "Vincula la venta antes de continuar."],
   ])("%i %s", async (status, code, esperado) => {

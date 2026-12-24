@@ -103,7 +103,7 @@ describe("Venta por vincular (UI)", () => {
   it("detalle: badge y Folio capturado; nulos no rompen", async () => {
     montar(puertoConFolio(), ["garantias:leer"]);
     expect(await screen.findByText("Venta por vincular")).toBeInTheDocument();
-    expect(screen.getByText("Folio capturado: X-55")).toBeInTheDocument();
+    expect(screen.getByText("Venta capturada: X-55")).toBeInTheDocument();
     expect(screen.queryByText("Vigencia")).toBeNull();
     expect(screen.queryByText("Cuenta")).toBeNull();
   });
@@ -113,9 +113,9 @@ describe("Venta por vincular (UI)", () => {
       puertoConFolio(makeFakeGarantia({ id: "gar-pv", folio: "GA-1" })),
       ["garantias:leer"],
     );
-    await screen.findByTitle("Copiar folio");
+    await screen.findByTitle("Copiar número de garantía");
     expect(screen.queryByText("Venta por vincular")).toBeNull();
-    expect(screen.queryByText(/Folio capturado/)).toBeNull();
+    expect(screen.queryByText(/Venta capturada/)).toBeNull();
   });
 
   it("bandeja: badge sólo en folios por vincular", () => {
@@ -192,7 +192,7 @@ describe("Venta por vincular (UI)", () => {
   });
 
   it.each([
-    ["warranty_sale_already_linked", "Este folio ya tiene una venta vinculada."],
+    ["warranty_sale_already_linked", "Esta garantía ya tiene una venta vinculada."],
     ["warranty_sale_not_of_client", "La venta no pertenece a este cliente."],
   ])("error %s: no refresca (salvo ya vinculada) y reintento con otra venta usa otra clave", async (codigo, mensaje) => {
     const user = userEvent.setup();
@@ -313,7 +313,7 @@ describe("Venta por vincular (UI)", () => {
     const port = puertoConFolio();
     montar(port, ["garantias:leer", "garantias:crear", "clientes:leer"]);
     await user.click(await screen.findByRole("button", { name: "Vincular venta" }));
-    const campo = await screen.findByRole("textbox", { name: "Buscar por folio" });
+    const campo = await screen.findByRole("textbox", { name: "Buscar venta" });
     expect(campo).toHaveValue("X-55");
     await screen.findByRole("radio", { name: "Venta V-100" });
     expect(port.listarVentasClienteCalls).toHaveLength(1);
@@ -332,7 +332,7 @@ describe("Venta por vincular (UI)", () => {
     );
     montar(port, ["garantias:leer", "garantias:crear", "clientes:leer"]);
     await user.click(await screen.findByRole("button", { name: "Vincular venta" }));
-    const campo = await screen.findByRole("textbox", { name: "Buscar por folio" });
+    const campo = await screen.findByRole("textbox", { name: "Buscar venta" });
     expect(campo).toHaveValue("");
     await screen.findByRole("radio", { name: "Venta V-100" });
     expect(port.listarVentasClienteCalls[0].folio).toBeUndefined();

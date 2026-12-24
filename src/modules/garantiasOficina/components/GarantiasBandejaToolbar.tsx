@@ -50,6 +50,7 @@ import {
   type ColumnaGarantiaId,
   type DensidadBandeja,
 } from "./columnasBandeja";
+import { etiquetaOrigenGarantia } from "../domain/etiquetaOrigen";
 
 export const FILTRO_TODOS = "__todos__";
 const MAX_LONGITUD_BUSQUEDA = 60;
@@ -197,7 +198,7 @@ export function GarantiasBandejaToolbar({
             />
             <Input
               aria-label="Buscar garantías"
-              placeholder="Buscar folio, cliente o artículo..."
+              placeholder="Buscar garantía, cliente o artículo..."
               value={busqueda}
               maxLength={MAX_LONGITUD_BUSQUEDA}
               onChange={(e) => onBusquedaChange(e.target.value)}
@@ -241,7 +242,9 @@ export function GarantiasBandejaToolbar({
                   className="h-7 px-2.5 text-xs"
                   onClick={() => onOrigenChange(op.codigo)}
                 >
-                  {op.etiqueta}
+                  {etiquetaOrigenGarantia(op.codigo, op.etiqueta, {
+                    corta: true,
+                  })}
                 </Button>
               ))}
             </div>

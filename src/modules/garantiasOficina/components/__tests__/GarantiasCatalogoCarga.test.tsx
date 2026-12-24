@@ -56,7 +56,7 @@ describe("GarantiasOficinaScreen — espera y reintento de catálogos (sin 'Otro
     const fila = celdaFolio.closest("tr");
     expect(fila).not.toBeNull();
     expect(fila?.textContent).toContain("Abierto");
-    expect(fila?.textContent).toContain("Cliente");
+    expect(fila?.textContent).toContain("De un cliente");
     expect(screen.queryByText("Otro estado")).toBeNull();
   });
 
@@ -93,7 +93,7 @@ describe("GarantiasOficinaScreen — espera y reintento de catálogos (sin 'Otro
     const fila = celdaFolio.closest("tr");
     expect(fila).not.toBeNull();
     expect(fila?.textContent).toContain("En proceso");
-    expect(fila?.textContent).toContain("Piso");
+    expect(fila?.textContent).toContain("De la tienda");
     expect(port.obtenerCatalogosCalls.length).toBeGreaterThanOrEqual(2);
   });
 });

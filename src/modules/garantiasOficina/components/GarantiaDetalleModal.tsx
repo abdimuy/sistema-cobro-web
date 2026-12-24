@@ -55,6 +55,7 @@ import { RutaArticuloTimeline } from "./RutaArticuloTimeline";
 import { VentaPorVincularBadge } from "./VentaPorVincularBadge";
 import { VincularVentaDialog } from "./VincularVentaDialog";
 import { VisorImagenGarantia } from "./VisorImagenGarantia";
+import { etiquetaOrigenGarantia } from "../domain/etiquetaOrigen";
 
 interface Props {
   garantiaId: string | null;
@@ -311,7 +312,7 @@ export function GarantiaDetalleModal({
       );
       setComandoFooterPendiente(null);
       setErrorFooter(null);
-      toast.success("Operación de folio registrada correctamente.");
+      toast.success("Operación de la garantía registrada correctamente.");
       onSuccess();
     } catch (e) {
       const mensaje = mensajeErrorGarantias(e);
@@ -325,7 +326,7 @@ export function GarantiaDetalleModal({
 
   function copiarFolio(folio: string) {
     void navigator.clipboard?.writeText(folio);
-    toast.success("Folio copiado");
+    toast.success("Número de garantía copiado");
   }
 
   const garantia = detalle?.garantia ?? null;
@@ -418,7 +419,7 @@ export function GarantiaDetalleModal({
                   type="button"
                   onClick={() => copiarFolio(garantia.folio)}
                   className="group inline-flex items-center gap-1.5 font-mono tracking-wider text-foreground"
-                  title="Copiar folio"
+                  title="Copiar número de garantía"
                 >
                   {garantia.folio}
                   <Copy className="h-3 w-3 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
@@ -458,7 +459,10 @@ export function GarantiaDetalleModal({
                         variant="outline"
                         className="text-[10px] font-medium uppercase tracking-wider"
                       >
-                        {etiqueta("origen", garantia.origen)}
+                        {etiquetaOrigenGarantia(
+                          garantia.origen,
+                          etiqueta("origen", garantia.origen),
+                        )}
                       </Badge>
                       <span>·</span>
                       <span>
@@ -468,14 +472,17 @@ export function GarantiaDetalleModal({
                     </div>
                     {garantia.venta_folio_capturado && (
                       <p className="text-xs text-muted-foreground">
-                        Folio capturado: {garantia.venta_folio_capturado}
+                        Venta capturada: {garantia.venta_folio_capturado}
                       </p>
                     )}
                     <h2 className="text-2xl font-semibold tracking-tight text-foreground">
                       {garantia.cliente_nombre?.trim() ||
                         (garantia.cliente_id !== undefined
                           ? `Cliente #${garantia.cliente_id}`
-                          : etiqueta("origen", garantia.origen))}
+                          : etiquetaOrigenGarantia(
+                              garantia.origen,
+                              etiqueta("origen", garantia.origen),
+                            ))}
                     </h2>
                     <p className="text-sm text-muted-foreground">
                       {garantia.description}
@@ -573,7 +580,7 @@ export function GarantiaDetalleModal({
                 <TabsContent value="articulos" className="mt-5 space-y-4">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-sm font-semibold">
-                      Artículos del folio
+                      Artículos de la garantía
                     </h3>
                     {puedeAgregarArticulo && (
                       <Button
@@ -673,7 +680,7 @@ export function GarantiaDetalleModal({
 
                   {garantia.articulos.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
-                      Este folio no tiene artículos registrados.
+                      Esta garantía no tiene artículos registrados.
                     </p>
                   ) : (
                     garantia.articulos.map((art) => {
@@ -795,7 +802,7 @@ export function GarantiaDetalleModal({
                 <TabsContent value="historial" className="mt-5 space-y-3">
                   {detalle.eventos.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
-                      Este folio aún no tiene eventos registrados.
+                      Esta garantía aún no tiene eventos registrados.
                     </p>
                   ) : (
                     detalle.eventos.map((evento) => {
@@ -920,7 +927,7 @@ export function GarantiaDetalleModal({
                 <TabsContent value="imagenes" className="mt-5 space-y-3">
                   {imagenesPlanas.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
-                      Este folio no tiene imágenes adjuntas.
+                      Esta garantía no tiene imágenes adjuntas.
                     </p>
                   ) : (
                     <div className="grid gap-3 sm:grid-cols-2">

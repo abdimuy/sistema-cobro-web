@@ -257,7 +257,7 @@ export function GarantiaAuditoriaTab({
 
         <dl className="grid gap-2 border-t pt-3 text-xs sm:grid-cols-2">
           <div>
-            <dt className="text-muted-foreground">Estado del folio</dt>
+            <dt className="text-muted-foreground">Estado de la garantía</dt>
             <dd>{etiqueta("estado", garantia.estado)}</dd>
           </div>
           <div>

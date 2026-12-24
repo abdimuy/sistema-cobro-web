@@ -31,6 +31,7 @@ import {
   type ColumnaGarantiaId,
   type DensidadBandeja,
 } from "./columnasBandeja";
+import { etiquetaOrigenGarantia } from "../domain/etiquetaOrigen";
 
 interface Props {
   items: readonly Garantia[];
@@ -99,7 +100,11 @@ export function GarantiasTabla({
               const esCancelable =
                 puedeCancelar &&
                 g.acciones_disponibles.some((a) => a.accion === "cancelar");
-              const origenEtiqueta = etiqueta("origen", g.origen);
+              const origenEtiqueta = etiquetaOrigenGarantia(
+                g.origen,
+                etiqueta("origen", g.origen),
+                { corta: true },
+              );
 
               return (
                 <TableRow
@@ -228,7 +233,7 @@ export function GarantiasTabla({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          aria-label={`Acciones del folio ${g.folio}`}
+                          aria-label={`Acciones de la garantía ${g.folio}`}
                           className="h-7 w-7 text-muted-foreground hover:text-foreground"
                         >
                           <MoreHorizontal className="h-4 w-4" />
@@ -266,7 +271,7 @@ export function GarantiasTabla({
         className="flex flex-wrap items-center justify-between gap-3"
       >
         <span className="text-xs text-muted-foreground">
-          Mostrando {items.length} {items.length === 1 ? "folio" : "folios"}
+          Mostrando {items.length} {items.length === 1 ? "garantía" : "garantías"}
         </span>
         <Button
           type="button"

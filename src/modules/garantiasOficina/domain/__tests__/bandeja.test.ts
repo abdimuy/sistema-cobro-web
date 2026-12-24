@@ -77,7 +77,7 @@ describe("domain/bandeja", () => {
       }),
       catalogos,
     );
-    expect(pisoSinSeguimiento.clienteEtiqueta).toBe("Piso");
+    expect(pisoSinSeguimiento.clienteEtiqueta).toBe("Mueble de la tienda");
     expect(pisoSinSeguimiento.articuloPrincipal).toBe("Comedor 6 sillas");
   });
 });

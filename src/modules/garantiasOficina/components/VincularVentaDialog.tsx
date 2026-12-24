@@ -72,7 +72,7 @@ function VincularVentaContenido({
     setDatos(null);
     setErrorCarga(null);
     if (clienteId === undefined) {
-      setErrorCarga("El folio no tiene cliente.");
+      setErrorCarga("La garantía no tiene cliente.");
       return;
     }
     const controlador = new AbortController();
@@ -143,7 +143,7 @@ function VincularVentaContenido({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>Vincular venta</DialogTitle>
-          <DialogDescription>Folio {folio}</DialogDescription>
+          <DialogDescription>Garantía {folio}</DialogDescription>
         </DialogHeader>
 
         <form
@@ -154,8 +154,8 @@ function VincularVentaContenido({
           }}
         >
           <Input
-            aria-label="Buscar por folio"
-            placeholder="Buscar por folio"
+            aria-label="Buscar venta"
+            placeholder="Buscar venta"
             value={busqueda}
             disabled={enviando}
             onChange={(e) => setBusqueda(e.target.value)}

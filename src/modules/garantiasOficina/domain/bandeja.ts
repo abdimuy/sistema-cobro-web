@@ -8,6 +8,7 @@ import {
   type FaseGarantia,
 } from "./fase";
 import type { Garantia } from "./garantia";
+import { etiquetaOrigenGarantia } from "./etiquetaOrigen";
 
 export interface ResumenFilaBandeja {
   readonly fase: FaseGarantia;
@@ -33,7 +34,10 @@ export function construirResumenFilaBandeja(
     garantia.cliente_nombre?.trim() ||
     (garantia.cliente_id !== undefined
       ? `Cliente #${garantia.cliente_id}`
-      : obtenerEtiquetaCatalogo(catalogos, "origen", garantia.origen));
+      : etiquetaOrigenGarantia(
+          garantia.origen,
+          obtenerEtiquetaCatalogo(catalogos, "origen", garantia.origen),
+        ));
   const articuloPrimero = garantia.articulos[0];
   const articuloPrincipal =
     garantia.seguimiento?.articulo_principal?.trim() ||

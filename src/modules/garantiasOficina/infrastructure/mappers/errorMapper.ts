@@ -15,7 +15,7 @@ const MENSAJES_POR_CODIGO: Record<string, string> = {
 
 // Códigos cuyo mensaje se fija aquí y gana sobre el detalle del servidor.
 const MENSAJES_PRIORITARIOS: Record<string, string> = {
-  warranty_sale_already_linked: "Este folio ya tiene una venta vinculada.",
+  warranty_sale_already_linked: "Esta garantía ya tiene una venta vinculada.",
   warranty_sale_not_of_client: "La venta no pertenece a este cliente.",
   warranty_sale_not_linked: "Vincula la venta antes de continuar.",
 };

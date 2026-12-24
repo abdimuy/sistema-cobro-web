@@ -114,7 +114,7 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
     await user.click(screen.getByRole("button", { name: "Limpiar búsqueda" }));
     expect(onLimpiarBusqueda).toHaveBeenCalledTimes(1);
 
-    await user.click(screen.getByRole("button", { name: "Cliente" }));
+    await user.click(screen.getByRole("button", { name: "De un cliente" }));
     expect(onOrigenChange).toHaveBeenCalledWith("cliente");
 
     await user.click(
@@ -199,7 +199,7 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
     );
 
     await user.click(screen.getByRole("button", { name: /Columnas/ }));
-    await user.click(screen.getByRole("checkbox", { name: "Folio" }));
+    await user.click(screen.getByRole("checkbox", { name: "Garantía" }));
     expect(onColumnasVisiblesChange).not.toHaveBeenCalled();
   });
 
@@ -287,14 +287,14 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
     expect(screen.getByText("15/11/2026")).toBeInTheDocument();
     const filas = screen.getAllByRole("row");
     const filaAbierta = filas[1];
-    const chipCliente = within(filaAbierta).getByText("Cliente");
+    const chipCliente = within(filaAbierta).getByText("De un cliente");
     expect(chipCliente.className).toContain("text-sky-700");
 
-    // Folio de piso sin cliente_nombre usa "Piso" en columna Cliente (nunca la ciudad).
+    // Garantía de piso sin cliente_nombre: "Mueble de la tienda" en la columna
+    // Cliente (nunca la ciudad) y "De la tienda" en el origen.
     const filaPiso = filas[2];
-    expect(
-      within(filaPiso).getAllByText("Piso").length,
-    ).toBeGreaterThanOrEqual(1);
+    expect(within(filaPiso).getByText("Mueble de la tienda")).toBeInTheDocument();
+    expect(within(filaPiso).getByText("De la tienda")).toBeInTheDocument();
     expect(within(filaPiso).getByText("Uruapan")).toBeInTheDocument();
 
     await user.click(screen.getByText("GA-002799"));
@@ -302,7 +302,7 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
 
     // Folio abierto + permiso garantias:cerrar => muestra Cancelar garantía.
     await user.click(
-      screen.getByRole("button", { name: "Acciones del folio GA-002799" }),
+      screen.getByRole("button", { name: "Acciones de la garantía GA-002799" }),
     );
     await user.click(
       screen.getByRole("menuitem", { name: "Cancelar garantía" }),
@@ -311,7 +311,7 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
 
     // Folio cerrado => no ofrece Cancelar garantía.
     await user.click(
-      screen.getByRole("button", { name: "Acciones del folio GA-002750" }),
+      screen.getByRole("button", { name: "Acciones de la garantía GA-002750" }),
     );
     expect(
       screen.getByRole("menuitem", { name: "Ver detalle" }),
@@ -323,7 +323,7 @@ describe("Componentes de bandeja (Toolbar, Tabla y Estados)", () => {
     // Folio en proceso con artículo en proveedor => no ofrece Cancelar garantía.
     await user.keyboard("{Escape}");
     await user.click(
-      screen.getByRole("button", { name: "Acciones del folio GA-002760" }),
+      screen.getByRole("button", { name: "Acciones de la garantía GA-002760" }),
     );
     expect(
       screen.getByRole("menuitem", { name: "Ver detalle" }),
