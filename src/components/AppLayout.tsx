@@ -1,5 +1,10 @@
 import { useState } from "react"
-import { Outlet } from "react-router-dom"
+import { Outlet, useLocation } from "react-router-dom"
+import { ExternalLink } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { abrirEnVentanaNueva } from "@/lib/ventanas"
+import { useVersionPantalla } from "@/lib/refrescoPantalla"
 import { Separator } from "@/components/ui/separator"
 import {
   Breadcrumb,
@@ -41,6 +46,8 @@ function guardarCompacto(compacto: boolean) {
 export function AppLayout() {
   const [abierto, setAbierto] = useState(() => !leerCompacto())
   const moduleLabel = useEtiquetaModuloActual()
+  const location = useLocation()
+  const versionPantalla = useVersionPantalla()
 
   return (
     <UpdaterProvider>
@@ -72,12 +79,25 @@ export function AppLayout() {
               </Breadcrumb>
             </div>
             <div className="ml-auto flex items-center gap-1 pr-4">
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    aria-label="Abrir en ventana nueva"
+                    onClick={() => void abrirEnVentanaNueva(location.pathname + location.search)}
+                  >
+                    <ExternalLink className="size-4" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>Abrir en ventana nueva</TooltipContent>
+              </Tooltip>
               <ThemeToggle />
               <NotificationBell />
             </div>
           </header>
           <div className="flex-1 overflow-auto min-w-0">
-            <Outlet />
+            <Outlet key={versionPantalla} />
           </div>
         </SidebarInset>
         <AppUpdater />

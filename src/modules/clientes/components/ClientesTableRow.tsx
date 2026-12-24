@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { propsAbrirFila } from "@/lib/abrirFila";
 import { TableRow, TableCell } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { rowBackground } from "@/lib/rowBackground";
@@ -21,6 +22,8 @@ interface ClientesTableRowProps {
   pinnedOffsets?: Partial<Record<ColumnId, number>>;
   columnWidths: ColumnWidths;
   onRowClick: () => void;
+  /** Ruta del detalle: habilita Ctrl+clic, rueda y clic derecho (ventana nueva). */
+  rutaDetalle?: string;
   /** Fila par de la tabla (cebra). Lo decide la tabla, no el CSS. */
   zebra?: boolean;
 }
@@ -135,6 +138,7 @@ export function ClientesTableRow({
   pinnedOffsets = {},
   columnWidths,
   onRowClick,
+  rutaDetalle,
   zebra = false,
 }: ClientesTableRowProps) {
   const [hovered, setHovered] = useState(false);
@@ -149,7 +153,7 @@ export function ClientesTableRow({
       style={{ background }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onClick={onRowClick}
+      {...propsAbrirFila(rutaDetalle, onRowClick)}
     >
       {visibleColumns.map((columnId) => {
         const isPinned = pinnedColumns.includes(columnId);

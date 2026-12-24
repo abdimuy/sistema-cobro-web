@@ -1,6 +1,7 @@
 import axios, { type AxiosInstance } from "axios";
 import { URL_API_V2 } from "../../../../constants/api";
 import { auth } from "../../../../../firebase";
+import { cubrirInstancia } from "@/lib/cambiosEntreVentanas";
 
 // Una petición colgada termina aquí como `timeout` ("el servidor tardó
 // demasiado en responder", errorMapper) en vez de quedarse en vuelo para
@@ -9,6 +10,7 @@ import { auth } from "../../../../../firebase";
 export const TIEMPO_LIMITE_MS = 45_000;
 
 export const apiClient: AxiosInstance = axios.create({ baseURL: `${URL_API_V2}/v2`, timeout: TIEMPO_LIMITE_MS });
+cubrirInstancia(apiClient);
 
 apiClient.interceptors.request.use(async (config) => {
   // Igual que rutas: esperar a que Firebase restaure la sesión antes de leer el

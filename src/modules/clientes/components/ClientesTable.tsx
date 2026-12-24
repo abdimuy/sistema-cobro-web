@@ -360,6 +360,7 @@ export function ClientesTable({
             pinnedOffsets={pinnedOffsets}
             columnWidths={columnWidths}
             onRowClick={() => onRowClick(cliente.clienteId)}
+            rutaDetalle={`/clientes/${cliente.clienteId}`}
           />
         ))}
         {/* Infinite scroll trigger inside table */}

@@ -1,4 +1,5 @@
 import React, { useRef, useState } from "react";
+import { propsAbrirFila } from "@/lib/abrirFila";
 import dayjs from "dayjs";
 import {
   Eye,
@@ -769,7 +770,10 @@ export function VentasTableRow({
       style={{ background }}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
-      onClick={() => onViewDetails()}
+      {...propsAbrirFila(
+        esArchivo ? undefined : `/ventas-locales?ventaId=${encodeURIComponent(venta.LOCAL_SALE_ID)}`,
+        () => onViewDetails(),
+      )}
     >
       {/* Dynamic columns */}
       {visibleColumns.map((columnId) => (

@@ -1,4 +1,5 @@
 mod repintado;
+mod ventanas;
 
 use sha2::{Digest, Sha256};
 use std::process::Command;
@@ -148,7 +149,8 @@ fn get_cpu_info() -> String {
     }
 }
 
-fn get_ram_info() -> String {
+/// Memoria física total en bytes, por SO (misma fuente que siempre).
+fn memoria_total_bytes() -> Option<u64> {
     #[cfg(target_os = "macos")]
     {
         Command::new("sysctl")
@@ -158,8 +160,6 @@ fn get_ram_info() -> String {
             .ok()
             .and_then(|o| String::from_utf8(o.stdout).ok())
             .and_then(|s| s.trim().parse::<u64>().ok())
-            .map(|bytes| format!("{} GB", bytes / 1_073_741_824))
-            .unwrap_or_else(|| "Desconocido".to_string())
     }
     #[cfg(target_os = "windows")]
     {
@@ -169,8 +169,6 @@ fn get_ram_info() -> String {
             .ok()
             .and_then(|o| String::from_utf8(o.stdout).ok())
             .and_then(|s| s.lines().nth(1).and_then(|l| l.trim().parse::<u64>().ok()))
-            .map(|bytes| format!("{} GB", bytes / 1_073_741_824))
-            .unwrap_or_else(|| "Desconocido".to_string())
     }
     #[cfg(target_os = "linux")]
     {
@@ -182,9 +180,15 @@ fn get_ram_info() -> String {
                     .and_then(|l| l.split_whitespace().nth(1))
                     .and_then(|s| s.parse::<u64>().ok())
             })
-            .map(|kb| format!("{} GB", kb / 1_048_576))
-            .unwrap_or_else(|| "Desconocido".to_string())
+            .map(|kb| kb * 1024)
     }
+}
+
+// El texto es huella/info de dispositivo: no cambiarlo ("N GB", división entera).
+fn get_ram_info() -> String {
+    memoria_total_bytes()
+        .map(|bytes| format!("{} GB", bytes / 1_073_741_824))
+        .unwrap_or_else(|| "Desconocido".to_string())
 }
 
 fn get_username() -> String {
@@ -336,7 +340,14 @@ pub fn run() {
             get_device_info,
             update_tray_badge,
             close_splash,
-            repintado::registrar_frontend
+            repintado::registrar_frontend,
+            ventanas::abrir_ventana,
+            ventanas::ventana_cambio_ruta,
+            ventanas::listar_ventanas,
+            ventanas::enfocar_ventana,
+            ventanas::cerrar_ventanas_secundarias,
+            ventanas::fijar_topes,
+            ventanas::contar_ventanas_secundarias
         ])
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
@@ -350,6 +361,18 @@ pub fn run() {
         .setup(|app| {
             log::info!("arranque v{}", app.package_info().version);
             repintado::instalar(app.handle());
+
+            // Registro de ventanas. La memoria se lee una sola vez, en otro
+            // hilo: wmic puede tardar y no debe frenar el arranque.
+            app.manage(std::sync::Mutex::new(ventanas::Estado::nuevo(None)));
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let memoria = memoria_total_bytes();
+                let estado = handle.state::<ventanas::EstadoVentanas>();
+                if let Ok(mut e) = estado.lock() {
+                    e.fijar_memoria(memoria);
+                };
+            });
 
             // System tray
             let open_i = MenuItem::with_id(app, "open", "Abrir", true, None::<&str>)?;
@@ -400,9 +423,19 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+            match event {
+                // Las secundarias se cierran de verdad (si no, se acumularían
+                // escondidas); main y splash siguen escondiéndose en la bandeja.
+                WindowEvent::CloseRequested { api, .. }
+                    if !window.label().starts_with("ventana-") =>
+                {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+                WindowEvent::Destroyed if window.label().starts_with("ventana-") => {
+                    ventanas::al_destruirse(window.app_handle(), window.label());
+                }
+                _ => {}
             }
         });
 

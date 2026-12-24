@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { propsAbrirFila } from "@/lib/abrirFila";
 import {
   Table,
   TableBody,
@@ -354,10 +355,7 @@ function VentaRow({
           />
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onClienteClick(venta.clienteId);
-            }}
+            {...propsAbrirFila(`/clientes/${venta.clienteId}`, () => onClienteClick(venta.clienteId))}
             className="group flex items-center gap-1 text-left text-sm text-foreground hover:text-primary"
             aria-label={`Ver ficha de ${venta.clienteNombre || venta.clienteId}`}
           >

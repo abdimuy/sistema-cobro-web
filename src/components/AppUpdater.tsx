@@ -34,6 +34,8 @@ export function AppUpdater() {
                   ? "Error de actualización"
                   : state.status === "ready"
                   ? "Listo para reiniciar"
+                  : state.status === "waiting"
+                  ? "Actualización pendiente"
                   : "Nueva versión disponible"}
               </p>
               {state.status === "available" && (
@@ -57,6 +59,12 @@ export function AppUpdater() {
         {state.status === "available" && state.update.body && (
           <p className="text-xs text-muted-foreground mb-3 line-clamp-3">
             {state.update.body}
+          </p>
+        )}
+
+        {state.status === "waiting" && (
+          <p className="text-xs text-muted-foreground mb-3">
+            Hay una actualización; se instala al cerrar las demás ventanas
           </p>
         )}
 

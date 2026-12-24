@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PARAM_GARANTIA } from "../domain/rutaDeGarantia";
 import type {
   ClaveCatalogoEtiquetas,
   OpcionCatalogo,
@@ -134,7 +135,10 @@ function BandejaGarantiasAutorizada({
   const [itemsAcumulados, setItemsAcumulados] = useState<Garantia[]>([]);
   const [ultimoHasMore, setUltimoHasMore] = useState(false);
   const [ultimoNextCursor, setUltimoNextCursor] = useState("");
-  const [seleccionado, setSeleccionado] = useState<string | null>(null);
+  // Una ventana abierta con /garantias?garantia=<id> arranca con ese detalle abierto.
+  const [seleccionado, setSeleccionado] = useState<string | null>(() =>
+    new URLSearchParams(window.location.search).get(PARAM_GARANTIA),
+  );
   const [cancelarObjetivo, setCancelarObjetivo] = useState<Garantia | null>(
     null,
   );

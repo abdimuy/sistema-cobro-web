@@ -1,3 +1,5 @@
+import { propsAbrirFila } from "@/lib/abrirFila";
+import { rutaDeGarantia } from "../domain/rutaDeGarantia";
 import { Eye, MoreHorizontal, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -110,7 +112,7 @@ export function GarantiasTabla({
                 <TableRow
                   key={g.id}
                   data-state={seleccionadoId === g.id ? "selected" : undefined}
-                  onClick={() => onAbrirDetalle(g.id)}
+                  {...propsAbrirFila(rutaDeGarantia(g.id), () => onAbrirDetalle(g.id))}
                   className="cursor-pointer even:bg-muted/20 hover:bg-accent/40"
                 >
                   {columnas.map((col) => {

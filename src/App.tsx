@@ -32,6 +32,7 @@ import { AuthProvider } from "./context/AuthContext";
 import { NotificationProvider } from "./context/NotificationContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import { AppLayout } from "./components/AppLayout";
+import { CoordinadorVentanas } from "./components/ventanas/CoordinadorVentanas";
 
 function NavigationSetter() {
   const navigate = useNavigate();
@@ -66,6 +67,7 @@ function App() {
       <NotificationProvider>
       <Router>
         <NavigationSetter />
+        <CoordinadorVentanas />
         {/* Google Maps ya no envuelve la app: cada mapa lo carga con MapaConCarga. */}
           <Toaster
             richColors

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { propsAbrirFila } from "@/lib/abrirFila";
 import { useNavigate } from "react-router-dom";
 import useGetAlmacenes from "../../hooks/useGetAlmacenes";
 import { Button } from "@/components/ui/button";
@@ -76,7 +77,9 @@ const Traspasos = () => {
                 <Card
                   key={almacen.ALMACEN_ID}
                   className="hover:shadow-lg transition-shadow cursor-pointer"
-                  onClick={() => navigate(`/almacenes/${almacen.ALMACEN_ID}/inventario`)}
+                  {...propsAbrirFila(`/almacenes/${almacen.ALMACEN_ID}/inventario`, () =>
+                    navigate(`/almacenes/${almacen.ALMACEN_ID}/inventario`),
+                  )}
                 >
                   <CardHeader>
                     <div className="flex items-start justify-between">
